@@ -124,17 +124,19 @@ class Creation:
         self.note("PSD2Live 3.15.0 다운로드 및 설치 중…")
         self.after(500,self.poll_rig,True)
 
-    def rig(self,folder=None):
+    def rig(self,folder=None,*,clip=None):
         if self.job:
             return
         if folder is None:
             if len(self.parts)<2:
                 self.note("파츠가 한 개입니다. 먼저 현재 그림으로 AI 제작을 눌러 주세요.")
                 return
-            parent=fd.askdirectory(title="리깅 결과 저장 위치",initialdir=self.folder)
-            if not parent:
-                return
+            parent=engine.BASE.parent/"results"
+            parent.mkdir(parents=True,exist_ok=True)
             folder=Path(tempfile.mkdtemp(prefix="rig-",dir=parent))
+            self.write_file(folder/"character.lms",self.size,self.parts)
+        self.requested_clip=clip
+        self.requested_timing=self.gallery.prompted if clip else None
         self.pending_version=self.version
         self.rig_folder=folder
         source=folder/"character.psd"
@@ -168,7 +170,8 @@ class Creation:
             note=f"   ·   경고 {len(warnings)}건 {detail}   ·   rigging.log 확인" if warnings else ""
             self.note("CMO3 · MOC3 생성 완료"+note+"   ·   "+str(folder))
             if self.version==self.pending_version:
-                self.connect_result(folder,note or "모델 저장 완료")
+                self.connect_result(folder,note or "모델 저장 완료",
+                                    self.requested_clip,self.requested_timing)
             else:
                 os.startfile(folder)
 

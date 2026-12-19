@@ -78,6 +78,35 @@ def render(size, parts, scale=1, cache=None):
     return out
 
 
+def resting_face(parts):
+    """Merge one visible mouth into a copy of its face for non-speaking previews."""
+    faces=[i for i,p in enumerate(parts) if p.name.strip().lower() in ("face","얼굴")]
+    mouths=[i for i,p in enumerate(parts) if p.name.strip().lower() in ("mouth","입")]
+    if len(faces)!=1 or len(mouths)!=1 or faces[0]>=mouths[0]:
+        return None
+    face,mouth=parts[faces[0]],parts[mouths[0]]
+    if not (face.visible and face.opacity==255 and mouth.visible and mouth.opacity):
+        return None
+    x,y=mouth.x-face.x,mouth.y-face.y
+    if x<0 or y<0 or x+mouth.image.width>face.image.width or y+mouth.image.height>face.image.height:
+        return None
+    # Respect stacking when another layer overlaps the mouth.
+    for other in parts[faces[0]+1:mouths[0]]:
+        if other.visible and other.opacity:
+            a,b=mouth.x-other.x,mouth.y-other.y
+            if other.image.crop((a,b,a+mouth.image.width,b+mouth.image.height)).getbbox():
+                return None
+    merged=face.image.copy()
+    lip=mouth.image.copy()
+    if mouth.opacity!=255:
+        lip.putalpha(lip.getchannel("A").point(lambda v:v*mouth.opacity//255))
+    merged.alpha_composite(lip,(x,y))
+    result=list(parts)
+    result[faces[0]]=Part(face.name,merged,face.x,face.y)
+    result.pop(mouths[0])
+    return result
+
+
 def save(path, size, parts):
     path = Path(path)
     ext = path.suffix.lower()

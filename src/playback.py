@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Preview PSD2Live's raster export of the PSD used for rigging."""
 import os
+import json
+import layers
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,6 +16,34 @@ import tkinter as tk
 from tkinter import messagebox as mb
 
 FPS=20
+
+
+def mouth_preview(folder):
+    """Keep the resting lip line on the face when PSD2Live distorts small mouths."""
+    report=folder/"Cubism/character.psd2live.json"
+    try:
+        warnings=json.loads(report.read_text("utf-8-sig")).get("warnings",[])
+    except (ValueError,OSError,AttributeError):
+        return False
+    return isinstance(warnings,list) and any("ArtMeshMouth" in str(w) and "neutral pose" in str(w) for w in warnings)
+
+
+def preview_source(app,key):
+    root=app.completed
+    source=root/"character.psd"
+    normal=root/"previews"/key
+    if key not in ("idle","blink","nod","shake") or not mouth_preview(root):
+        return source,normal
+    parts=layers.resting_face(app.parts)
+    if parts is None:
+        return source,normal
+    # Keep the editable PSD, original caches and speech rig untouched.
+    base=root/"previews"/"resting-face-v1"
+    base.mkdir(parents=True,exist_ok=True)
+    merged=base/"character.psd"
+    if not merged.exists():
+        app.write_file(merged,app.size,parts)
+    return merged,base/key
 
 
 def render_clip(source,clip,dest):
@@ -82,17 +112,20 @@ class Playback:
             self.load(path=folder/"character.psd")
         for folder in items[:10]:
             stamp=datetime.fromtimestamp((folder/"character.psd").stat().st_mtime).strftime("%m.%d  %H:%M")
-            cached=(folder/"previews/idle/complete").is_file()
+            cached=(folder/("previews/resting-face-v1" if mouth_preview(folder) else "previews")/"idle/complete").is_file()
             button(d,stamp+"    "+folder.name+("   ·   바로 재생" if cached else ""),lambda f=folder:load(f)).pack(fill="x",pady=3)
 
-    def connect_result(self,folder,note="저장된 결과"):
+    def connect_result(self,folder,note="저장된 결과",requested=None,timing=None):
         self.completed=folder
         self.rig_version=self.version
         self.rig_note=note
         self.available=catalog(folder)
         self.workflow()
-        if self.available:
-            self.show_clip("idle" if "idle" in self.available else next(iter(self.available)))
+        if requested and requested not in self.available:
+            self.note("수정된 모델에는 선택한 모션이 없습니다. 목록에서 다른 모션을 선택하세요.")
+        elif self.available:
+            self.gallery.prompted=timing
+            self.show_clip(requested or ("idle" if "idle" in self.available else next(iter(self.available))))
         else:
             self.note("모델에서 재생할 수 있는 원본 모션을 찾지 못했습니다.")
 
@@ -115,7 +148,7 @@ class Playback:
             tip="리깅 완료 · 아래에서 모션을 보세요.\n세부 수정은 PSD2Live에서 할 수 있어요."
         elif done:
             action="수정한 파츠 다시 리깅"
-            tip="아래 모션은 이전 리깅 결과예요.\n수정한 파츠는 다시 리깅하면 반영돼요."
+            tip="모션을 선택하면 수정한 파츠로\n다시 리깅하고 새 폴더에 저장해요."
         else:
             action="현재 파츠로 Live2D 만들기"
             tip="파츠가 이미 나뉘어 있으면 이 버튼으로\n바로 PSD2Live 리깅을 시작하세요."
@@ -128,7 +161,7 @@ class Playback:
         self.gallery.update(done)
         title="모션 선택" if not self.clip else "WAV 립싱크" if self.clip=="custom" else CLIPS[self.clip][0]
         if done and not valid:
-            title="이전 · "+title
+            title="모션 선택"
         self.preview_title.config(text=title,fg=T.MINT if self.clip else T.FG)
 
     def next_action(self):
@@ -154,8 +187,11 @@ class Playback:
     def show_clip(self,key):
         if self.job or not self.completed or key not in self.available:
             return
+        if self.rig_version!=self.version:
+            self.rig(clip=key)
+            return
         self.edit_view()
-        folder=self.completed/"previews"/key
+        source,folder=preview_source(self,key)
         frames=sorted(folder.glob("character_*.png"))
         if (folder/"complete").is_file() and len(frames)>1 and all(f.stat().st_size for f in frames):
             self.use_clip(key,frames)
@@ -163,7 +199,7 @@ class Playback:
         if not rigging.ready():
             self.note("PSD2Live가 필요합니다. 설정 → AI 설치에서 설치하세요.")
             return
-        self.job=render_clip(self.completed/"character.psd",key,folder)
+        self.job=render_clip(source,key,folder)
         self.update_tools()
         self.activity.show("모션 미리보기",CLIPS[key][0]+" 프레임 생성 중")
         self.note("PSD2Live에서 "+CLIPS[key][0]+" 모션을 렌더링하고 있어요. 모델 파일은 이미 저장됐습니다.")
@@ -178,7 +214,7 @@ class Playback:
         self.update_tools()
         frames=sorted(folder.glob("character_*.png"))
         if code or len(frames)<2:
-            self.note("리깅 완료 · 미리보기 생성 실패. 결과 폴더의 previews에서 preview.log를 확인하세요.")
+            self.note("미리보기 생성 실패 · "+str(folder/"preview.log"))
             return
         (folder/"complete").touch()
         if self.version==version:
