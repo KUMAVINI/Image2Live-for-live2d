@@ -242,9 +242,11 @@ def layout(a):
     center.pack(fill="both",expand=True,padx=12,pady=(12,0))
     r=row(center,(2,10))
     a.info=label(r,"",T.DIM)
+    a.info.configure(width=1)
     a.info.pack(side="left",fill="x",expand=True)
-    a.bgbtn=button(r,"배경  ◐",a.cycle)
+    a.bgbtn=button(r,"캔버스  ◐",a.cycle)
     a.bgbtn.pack(side="right")
+    button(r,"배경 · 모자",a.review_input).pack(side="right",padx=5)
 
     a.canvas=tk.Canvas(center,bg=T.STAGE,highlightthickness=0,cursor="fleur")
     a.canvas.pack(fill="both",expand=True)

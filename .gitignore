@@ -13,6 +13,8 @@
 !/start.cmd
 !/install.cmd
 !/src/creation.py
+!/src/cutout.py
+!/src/matte.py
 !/src/engine.py
 !/src/external.py
 !/src/layers.py

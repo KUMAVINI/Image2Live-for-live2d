@@ -32,13 +32,20 @@ def preview_source(app,key):
     root=app.completed
     source=root/"character.psd"
     normal=root/"previews"/key
-    if key not in ("idle","blink","nod","shake") or not mouth_preview(root):
+    clean=[layers.trim_feature(p) for p in app.parts]
+    changed=any(x is not y for x,y in zip(clean,app.parts))
+    parts=None
+    if key in ("idle","blink","nod","shake") and (changed or mouth_preview(root)):
+        parts=layers.resting_face(clean)
+    if parts is None and not changed:
         return source,normal
-    parts=layers.resting_face(app.parts)
+    # Existing projects may contain old, oversized feature layers and cached frames.
     if parts is None:
-        return source,normal
-    # Keep the editable PSD, original caches and speech rig untouched.
-    base=root/"previews"/"resting-face-v1"
+        parts=clean
+        variant="trimmed-features-v2"
+    else:
+        variant="resting-face-v2" if changed else "resting-face-v1"
+    base=root/"previews"/variant
     base.mkdir(parents=True,exist_ok=True)
     merged=base/"character.psd"
     if not merged.exists():
@@ -58,7 +65,13 @@ def render_clip(source,clip,dest):
             cwd=rigging.ROOT,stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def write_clip(dest,frames,seconds,repeat):
+def write_clip(dest,frames,seconds,repeat,plate=None):
+    def background(size):
+        canvas=Image.new("RGB",size,"#25283a")
+        if plate is not None:
+            image=plate.resize(size,Image.Resampling.LANCZOS)
+            canvas.paste(image,mask=image.getchannel("A"))
+        return canvas
     # GIF timestamps use 1/100 s. Sample the original frames without synthesizing motion.
     count=min(len(frames),max(2,round(seconds*50)))
     delays=[10*(round((i+1)*seconds*100/count)-round(i*seconds*100/count)) for i in range(count)]
@@ -66,17 +79,23 @@ def write_clip(dest,frames,seconds,repeat):
         target=Path(tmp)/dest.name
         # Use one palette across the clip to avoid frame-to-frame color flicker.
         sample=Image.new("RGB",(512,512),"#25283a")
+        base=background((128,128))
         for j in range(16):
             with Image.open(frames[round(j*(len(frames)-1)/15)]) as im:
                 thumb=im.convert("RGBA").resize((128,128),Image.Resampling.BILINEAR)
-                sample.paste(thumb,((j%4)*128,(j//4)*128),thumb)
+                tile=base.copy()
+                tile.paste(thumb,mask=thumb)
+                sample.paste(tile,((j%4)*128,(j//4)*128))
         palette=sample.quantize(256)
         def images():
+            base=None
             for i in range(count):
                 path=frames[round(i*(len(frames)-1)/(count-1))]
                 with Image.open(path) as im:
                     rgba=im.convert("RGBA")
-                bg=Image.new("RGB",rgba.size,"#25283a")
+                if base is None or base.size!=rgba.size:
+                    base=background(rgba.size)
+                bg=base.copy()
                 bg.paste(rgba,mask=rgba.getchannel("A"))
                 yield bg.quantize(palette=palette,dither=Image.Dither.NONE)
         stream=images()
@@ -112,7 +131,7 @@ class Playback:
             self.load(path=folder/"character.psd")
         for folder in items[:10]:
             stamp=datetime.fromtimestamp((folder/"character.psd").stat().st_mtime).strftime("%m.%d  %H:%M")
-            cached=(folder/("previews/resting-face-v1" if mouth_preview(folder) else "previews")/"idle/complete").is_file()
+            cached=any((folder/"previews"/v/"idle/complete").is_file() for v in ("resting-face-v2","trimmed-features-v2","resting-face-v1",""))
             button(d,stamp+"    "+folder.name+("   ·   바로 재생" if cached else ""),lambda f=folder:load(f)).pack(fill="x",pady=3)
 
     def connect_result(self,folder,note="저장된 결과",requested=None,timing=None):

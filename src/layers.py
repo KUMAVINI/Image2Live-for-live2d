@@ -78,6 +78,33 @@ def render(size, parts, scale=1, cache=None):
     return out
 
 
+def trim_feature(part):
+    """Exclude distant, isolated faint pixels from facial rig bounds, preserving fine lines."""
+    if part.name.strip().lower() not in {
+        "mouth","nose","eyebrow","eyelash","irides","eyewhite","입","코","눈썹","속눈썹"
+    }:
+        return part
+    from PIL import ImageChops, ImageFilter, ImageOps
+    alpha=part.image.getchannel("A")
+    mask=alpha.point(lambda a:255 if a>32 else 0)
+    bounds=mask.getbbox()
+    if not bounds:
+        return part
+    # Pad first so the kernel also checks isolated pixels on the last row/column.
+    w,h=alpha.size
+    neighbors=ImageOps.expand(mask,1).filter(
+        ImageFilter.Kernel((3,3),(1,1,1,1,0,1,1,1,1),scale=1)
+    ).crop((1,1,w+1,h+1))
+    strong=alpha.point(lambda a:255 if a>=96 else 0)
+    core=ImageChops.darker(mask,ImageChops.lighter(neighbors,strong)).getbbox()
+    if not core or max(abs(a-b) for a,b in zip(bounds,core))<12:
+        return part
+    x,y,r,b=core
+    x,y=max(0,x-3),max(0,y-3)
+    cropped=part.image.crop((x,y,min(w,r+3),min(h,b+3)))
+    return Part(part.name,cropped,part.x+x,part.y+y,part.visible,part.opacity)
+
+
 def resting_face(parts):
     """Merge one visible mouth into a copy of its face for non-speaking previews."""
     faces=[i for i,p in enumerate(parts) if p.name.strip().lower() in ("face","얼굴")]
@@ -107,11 +134,30 @@ def resting_face(parts):
     return result
 
 
-def save(path, size, parts):
+def read_plate(path,size):
+    path=Path(path)
+    if path.suffix.lower()==".lms":
+        with zipfile.ZipFile(path) as z:
+            if "background.png" not in z.namelist():
+                return None
+            with z.open("background.png") as f, Image.open(f) as im:
+                if im.size==tuple(size):
+                    return im.convert("RGBA")
+    elif path.name=="character.psd" and (path.parent/"background.png").is_file():
+        with Image.open(path.parent/"background.png") as im:
+            if im.size==tuple(size):
+                return im.convert("RGBA")
+    return None
+
+
+def save(path, size, parts,plate=None):
     path = Path(path)
     ext = path.suffix.lower()
     if ext == ".lms":
         with zipfile.ZipFile(path, "w") as z:
+            if plate is not None:
+                with z.open("background.png","w") as f:
+                    plate.save(f,"PNG")
             data = {"size": size, "parts": []}
             for i, p in enumerate(parts):
                 data["parts"].append({k:v for k,v in vars(p).items() if k != "image"})

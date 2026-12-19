@@ -4,7 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/playback.py","src/activity.py", 
+FILES = ("src/cutout.py", "src/matte.py", "tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/playback.py","src/activity.py",
     ".gitignore", "LICENSE", "NOTICE.md", "README.md",
     "requirements.txt", "start.cmd", "install.cmd",
     "src/creation.py", "src/engine.py", "src/external.py", "src/layers.py",

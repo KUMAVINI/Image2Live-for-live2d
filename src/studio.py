@@ -28,7 +28,7 @@ import time
 import themes as T
 import tkinter as tk
 from tkinter import filedialog as fd, messagebox as mb
-from PIL import ImageTk
+from PIL import ImageTk, Image
 import external
 import rigging
 import layers
@@ -38,7 +38,7 @@ from copy import copy
 from workspace import prompt, layout, button, label, row, FONT
 
 
-from creation import Creation
+from creation import Creation, restore_hood
 
 
 from playback import Playback,write_clip
@@ -106,11 +106,13 @@ class Studio(Playback,Creation,tk.Tk):
         d.grab_set()
         label(d,"어디에 사용할까요?",T.FG,True).pack(fill="x",pady=(0,10))
         button(d,"Live2D    자동 리깅 · CMO3 + MOC3",lambda:(d.destroy(),self.rig()),True).pack(fill="x",pady=4)
-        for k,t in [("gif","GIF     움직이는 이미지   ·   어두운 배경"),("png","PNG    투명 이미지   ·   기본 자세"),("psd","PSD    파츠 레이어 편집")]:
+        for k,t in [("gif","GIF     움직이는 이미지   ·   현재 모션"),("png","PNG    정지 이미지   ·   기본 자세"),("psd","PSD    파츠 레이어 편집")]:
             button(d,t,lambda kind=k:(d.destroy(),self.export(kind)),k=="gif").pack(fill="x",pady=4)
         label(d,"GIF에는 현재 모션의 길이와 반복 횟수가 적용됩니다.",T.DIM).pack(pady=8)
 
-    def reset(self,size,parts,title):
+    def reset(self,size,parts,title,plate=None):
+        self.plate=plate
+        self.plate_cache=None
         self.version+=1
         self.completed=self.rig_version=None
         self.available={}
@@ -161,7 +163,7 @@ class Studio(Playback,Creation,tk.Tk):
     def cycle(self):
         self.backdrop=(self.backdrop+1)%3
         self.draw()
-        self.note("캔버스 배경은 미리보기에만 적용됩니다. GIF는 어두운 배경, PNG는 투명 배경입니다.")
+        self.note("캔버스 색상은 미리보기 전용입니다. 제작 시 선택한 고정 배경은 GIF와 PNG에 포함됩니다.")
 
     def timeline(self):
         bar=self.progress
@@ -215,6 +217,10 @@ class Studio(Playback,Creation,tk.Tk):
             return
         self.scale=min((w-38)/self.size[0],(h-38)/self.size[1])
         im=self.clip_image(w,h) if self.frames else layers.render(self.size,self.parts,self.scale,self.scaled)
+        if self.plate is not None:
+            if self.plate_cache is None or self.plate_cache.size!=im.size:
+                self.plate_cache=self.plate.resize(im.size,Image.Resampling.LANCZOS)
+            im=Image.alpha_composite(self.plate_cache,im)
         self.photo=ImageTk.PhotoImage(im)
         x,y=(w-im.width)//2,(h-im.height)//2
         key=(w,h,self.backdrop,im.size,T.STAGE)
@@ -343,11 +349,21 @@ class Studio(Playback,Creation,tk.Tk):
             self.dirty = True
             self.refresh()
         else:
-            self.reset(size,parts,Path(path).name)
+            self.reset(size,parts,Path(path).name,layers.read_plate(path,size))
             self.origin = Path(path)
         if not add and not self.job and Path(path).suffix.lower() in (".lms",".psd"):
             found=motion.recover(Path(path),size,parts)
             if found:
+                fixed=restore_hood(found,self.size,self.parts)
+                if fixed is not self.parts:
+                    self.record()
+                    self.parts=fixed
+                    self.idx=len(fixed)-1
+                    self.dirty=True
+                    self.refresh()
+                    self.note("후드와 목의 겹침을 보정했습니다. 원본을 유지하고 새 모션을 만듭니다.")
+                    self.rig()
+                    return
                 self.connect_result(found)
                 return
         self.note("현재 그림으로 AI 제작을 누르면 파츠 분리부터 모션까지 자동으로 진행됩니다." if len(self.parts)==1 else "PSD는 픽셀 레이어 중심으로 읽습니다. 그룹 · 효과 · 마스크는 원본과 다를 수 있어요. 별도 파일로 저장하세요.")
@@ -375,7 +391,7 @@ class Studio(Playback,Creation,tk.Tk):
                 self.preview()
             from concurrent.futures import ThreadPoolExecutor
             pool=ThreadPoolExecutor(1)
-            self.saving=pool.submit(write_clip,dest,tuple(self.frames),self.duration,self.repeat)
+            self.saving=pool.submit(write_clip,dest,tuple(self.frames),self.duration,self.repeat,self.plate)
             self.workflow()
             if not self.job:
                 self.activity.show("GIF 저장","PSD2Live 프레임 저장 중")
@@ -383,17 +399,20 @@ class Studio(Playback,Creation,tk.Tk):
             self.note("GIF 만드는 중…")
             self.after(100,self.check_export,dest)
             return
-        self.write_file(dest,self.size,self.parts)
+        parts=self.parts
+        if self.plate is not None and kind in ("png","psd"):
+            parts=[layers.Part("background",self.plate),*parts]
+        self.write_file(dest,self.size,parts,self.plate if kind=="lms" else None)
         self.folder = dest.parent
         if kind=="lms":
             self.dirty = False
         self.note("저장 완료   ·   "+str(dest))
 
     @staticmethod
-    def write_file(dest,size,parts):
+    def write_file(dest,size,parts,plate=None):
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             result = Path(tmp)/dest.name
-            layers.save(result,size,parts)
+            layers.save(result,size,parts,plate)
             result.replace(dest)
 
     def check_export(self,dest):
