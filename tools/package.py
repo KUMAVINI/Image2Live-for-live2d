@@ -8,7 +8,7 @@ FILES = ("tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/galle
     ".gitignore", "LICENSE", "NOTICE.md", "README.md",
     "requirements.txt", "start.cmd", "install.cmd",
     "src/creation.py", "src/engine.py", "src/external.py", "src/layers.py",
-    "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/studio.png", "docs/cutout.png", "docs/parts.png", "docs/start.png", "docs/settings.png", "docs/kuma-nod.gif", "src/studio.py",
+    "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/kuma-motion.png", "docs/cutout.png", "docs/kuma-parts.png", "docs/start.png", "docs/settings.png", "docs/kuma-hood-nod.gif", "src/studio.py",
     "src/workspace.py", "tests/test_studio.py", "tools/package.py",
 )
 

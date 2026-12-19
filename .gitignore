@@ -26,10 +26,10 @@
 !/src/kuma.png
 !/docs/
 /docs/*
-!/docs/studio.png
+!/docs/kuma-motion.png
 !/docs/cutout.png
-!/docs/parts.png
-!/docs/kuma-nod.gif
+!/docs/kuma-parts.png
+!/docs/kuma-hood-nod.gif
 !/docs/settings.png
 !/docs/start.png
 !/src/studio.py

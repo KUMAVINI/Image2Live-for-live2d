@@ -18,4 +18,4 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 - [LayerDiff3D NF4](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4)와 [Marigold NF4](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4)는 각각 기반 모델의 Open RAIL 계열 이용 제한도 적용됩니다. 개별 저장소의 LICENSE, NOTICE 및 모델 카드를 확인하세요. 추론에는 [별도 스케줄러 설정](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/tree/main/scheduler)도 사용합니다. 엔진과 캐시 폴더는 공개 소스 패키지와 분리하세요.
 - [Live2D 상표 안내](https://help.live2d.com/en/other/other_23/)와 [GPLv3 제5조](https://www.gnu.org/licenses/gpl-3.0.html#section5)를 참고하세요. 외부 프로그램과 분리하는 설계만으로 구체적인 법적 판단이 확정되지는 않습니다.
 
-[쿠마 샘플](src/kuma.png)은 OpenAI 이미지 생성 도구를 사용해 제작했습니다. 앱 아이콘, 실행 화면 및 [예제 GIF](docs/kuma-nod.gif)에 이 샘플을 사용했습니다. 사용자 입력 이미지, 모델과 출력물의 권리 및 공개 가능 여부는 배포자가 별도로 확인해야 합니다.
+[쿠마 샘플](src/kuma.png)은 OpenAI 이미지 생성 도구를 사용해 제작했습니다. 앱 아이콘, 실행 화면 및 [예제 GIF](docs/kuma-hood-nod.gif)에 이 샘플을 사용했습니다. 사용자 입력 이미지, 모델과 출력물의 권리 및 공개 가능 여부는 배포자가 별도로 확인해야 합니다.
