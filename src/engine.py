@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Per-user Windows installation for the pinned See-through NF4 pipeline."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import zipfile
+
+BASE = Path(os.environ.get("LOCALAPPDATA",Path.home()))/"LayerMotionStudio"/"engine"
+REV = "e4cb250dc69defe6f982168dab684aa461552b5b"
+SOURCE = BASE/("see-through-live2d-"+REV)
+PY = BASE/"env/Scripts/python.exe"
+UV = BASE/"tools/bin/uv.exe"
+MODELS = {
+    "layerdiff": ("24yearsold/seethroughv0.0.2_layerdiff3d_nf4","96f9311ff449dc86cfaba101ce4dfb4fd4958b80"),
+    "depth": ("24yearsold/seethroughv0.0.1_marigold_nf4","e53b344b5aa5beec7c141bd5601decaaff0898c9")
+}
+SCRIPT = "inference/scripts/inference_psd_quantized.py"
+MARK = BASE/"verified-v1.json"
+
+
+def run(*args,**kw):
+    subprocess.run([str(a) for a in args],check=True,**kw)
+
+
+def progress(msg):
+    print(msg,flush=True)
+    (BASE/"status.txt").write_text(msg,"utf8")
+
+
+def get(url,dest,digest=None,size=None):
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    tmp=dest.with_suffix(dest.suffix+".part")
+    for trial in range(3):
+        try:
+            if not dest.exists() or trial or (size and dest.stat().st_size!=size):
+                run("curl.exe","-fsSL","--proto","=https","--retry","3","--connect-timeout","25",
+                    "--speed-time","90","--speed-limit","512",url,"-o",tmp)
+                path=tmp
+            else:
+                path=dest
+            if size and path.stat().st_size!=size:
+                raise ValueError(f"Incomplete file: {path.name}")
+            if digest:
+                with path.open("rb") as f:
+                    if hashlib.file_digest(f,"sha256").hexdigest()!=digest:
+                        raise ValueError(f"Checksum mismatch: {path.name}")
+            if path==tmp:
+                tmp.replace(dest)
+            return
+        except (OSError,ValueError,subprocess.CalledProcessError):
+            if trial==2:
+                raise
+            time.sleep(2)
+
+
+def models():
+    manifest={}
+    for key,(repo,rev) in MODELS.items():
+        meta=BASE/(key+".json")
+        get(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true",meta)
+        files=json.loads(meta.read_bytes())["siblings"]
+        for i,item in enumerate(files,1):
+            name=item["rfilename"]
+            if name.startswith("."):
+                continue
+            dst=BASE/key/name
+            if not dst.resolve().is_relative_to((BASE/key).resolve()):
+                raise ValueError(name)
+            progress(f"{key} NF4   {i}/{len(files)}   {name}")
+            get(f"https://huggingface.co/{repo}/resolve/{rev}/{name}",dst,
+                item.get("lfs",{}).get("sha256"),item["size"])
+            manifest[key+"/"+name]=item["size"]
+    (BASE/"weights.json").write_text(json.dumps(manifest),"utf8")
+
+
+def weights_ready():
+    try:
+        data=json.loads((BASE/"weights.json").read_text("utf8"))
+        return all(k+"/unet/diffusion_pytorch_model.safetensors" in data for k in MODELS) and all(
+            (BASE/name).stat().st_size==size for name,size in data.items())
+    except (OSError,ValueError):
+        return False
+
+DEPS = "pycocotools==2.0.11 numpy==2.2.6 pillow==12.1.1 opencv-python==4.13.0.92 pillow-jxl-plugin==1.3.7 scipy==1.15.3 scikit-learn==1.7.2 scikit-image==0.25.2 einops==0.8.2 transformers==5.0.0 diffusers==0.37.0 huggingface-hub==1.7.2 tokenizers==0.22.2 accelerate==1.13.0 safetensors==0.7.0 kornia==0.8.2 omegaconf==2.3.0 natsort==8.4.0 termcolor==3.3.0 pyyaml==6.0.3 psd-tools[composite]==1.14.2 tqdm==4.67.3 bitsandbytes==0.49.2 matplotlib==3.9.4"
+
+
+def scheduler():
+    # This extra scheduler config is resolved by the upstream pipeline at startup.
+    run(PY,"-c","from huggingface_hub import hf_hub_download; from pathlib import Path; import sys; "
+        "p=hf_hub_download('frankjoshua/juggernautXL_version6Rundiffusion','scheduler/scheduler_config.json'); "
+        "Path(sys.argv[1]).write_text(p,encoding='utf8')", BASE/"scheduler-path.txt")
+
+
+def scheduler_ready():
+    try:
+        return Path((BASE/"scheduler-path.txt").read_text("utf8")).is_file()
+    except OSError:
+        return False
+
+
+def runtime_ready():
+    packages=BASE/"env/Lib/site-packages"
+    return (MARK.is_file() and PY.is_file() and MARK.read_text("utf8")==REV
+            and all((packages/name/"__init__.py").is_file() for name in
+                    ("torch","transformers","bitsandbytes","diffusers","psd_tools","pycocotools")))
+
+
+def ready():
+    return runtime_ready() and (SOURCE/SCRIPT).is_file() and weights_ready() and scheduler_ready()
+
+
+def config():
+    return dict(root=str(SOURCE),python=str(PY),nf4=True,managed=True)
+
+
+def environment(root):
+    env=os.environ.copy()
+    env["PYTHONPATH"]=os.pathsep.join(str(p) for p in (root,root/"common",root/"inference"))
+    env["PYTHONUTF8"]="0"
+    env["PYTHONIOENCODING"]="utf-8"
+    env["PYTHONUNBUFFERED"]="1"
+    env["PYTHONNOUSERSITE"]="1"
+    env["HF_HUB_DISABLE_TELEMETRY"]="1"
+    return env
+
+
+def verify():
+    progress("CUDA · See-through 설치 확인 중")
+    env=environment(SOURCE)
+    env["HF_HUB_OFFLINE"]="1"
+    run(PY,SOURCE/SCRIPT,"--help",cwd=SOURCE,env=env)
+    run(PY,"-c","import torch,bitsandbytes; assert torch.cuda.is_available(), 'CUDA unavailable';print(torch.cuda.get_device_name())",env=env)
+    if not weights_ready():
+        raise RuntimeError("Incomplete model files")
+    MARK.write_text(REV,"utf8")
+    progress("AI 준비 완료")
+
+
+def install():
+    BASE.mkdir(parents=True,exist_ok=True)
+    MARK.unlink(missing_ok=True)
+    progress("1/5   See-through · Apache 2.0")
+    archive=BASE/"source.zip"
+    get(f"https://codeload.github.com/qingkong151/see-through-live2d/zip/{REV}",archive,
+        "7e55ed21705ad76e6712c35a8c46f7362e262360cf41e684d392be3808a95163")
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(BASE)
+    progress("2/5   독립 Python 3.12 설치")
+    if not UV.is_file():
+        run(sys.executable,"-m","pip","install","--target",BASE/"tools","uv==0.14.0")
+    if not PY.is_file():
+        run(UV,"venv","--managed-python","--python","3.12",BASE/"env")
+    progress("3/5   PyTorch CUDA 12.8 설치")
+    run(UV,"pip","install","--python",PY,"torch==2.8.0+cu128","torchvision==0.23.0+cu128",
+        "--index-url","https://download.pytorch.org/whl/cu128")
+    progress("4/5   추론 라이브러리 설치")
+    run(UV,"pip","install","--python",PY,*DEPS.split())
+    progress("5/5   모델 준비")
+    models()
+    scheduler()
+    verify()
+    import rigging
+    progress("PSD2Live 3.15.0 설치 중")
+    rigging.install()
+    progress("AI 및 리깅 준비 완료")
+
+
+if __name__=="__main__":
+    install()

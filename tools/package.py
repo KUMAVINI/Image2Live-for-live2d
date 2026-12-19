@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-only
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = ("tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/playback.py","src/activity.py", 
+    ".gitignore", "LICENSE", "NOTICE.md", "README.md",
+    "requirements.txt", "start.cmd", "install.cmd",
+    "src/creation.py", "src/engine.py", "src/external.py", "src/layers.py",
+    "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/studio.png", "docs/start.png", "docs/settings.png", "docs/kuma-nod.gif", "src/studio.py",
+    "src/workspace.py", "tests/test_studio.py", "tools/package.py",
+)
+
+
+def build():
+    entries = {}
+    for name in FILES:
+        path = ROOT/name
+        if path.is_symlink() or path.resolve() != path or not path.is_relative_to(ROOT) or not path.is_file():
+            raise ValueError(name)
+        raw = path.read_bytes()
+        if path.suffix not in (".ico",".png",".gif") and re.search(rb"(?i)\b[a-z]:[\\/]", raw):
+            raise ValueError("Review absolute path in " + name)
+        entries[name] = raw
+    dist = ROOT / "dist"
+    dist.mkdir(exist_ok=True)
+    if dist.resolve() != dist:
+        raise ValueError("Invalid distribution directory")
+    target = dist / "LayerMotionStudio-source.zip"
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(dir=dist,delete=False) as f:
+        staged = Path(f.name)
+    with ZipFile(staged,"w", ZIP_DEFLATED) as archive:
+        for name, raw in entries.items():
+            archive.writestr("LayerMotionStudio/"+name, raw)
+    with ZipFile(staged) as archive:
+        if archive.testzip() or len(archive.namelist()) != len(FILES):
+            raise ValueError("Invalid source archive")
+    staged.replace(target)
+    print(target)
+
+
+if __name__ == "__main__":
+    build()
