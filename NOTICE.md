@@ -1,4 +1,4 @@
-# 배포 전 확인 사항
+# Image2Live for Live2D® · 라이선스와 출처
 
 Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public License version 3 only (SPDX-License-Identifier: GPL-3.0-only)로 배포합니다. 사용, 수정, 재배포 조건과 보증 부인 조항은 [LICENSE](LICENSE)를 참조하세요. 외부 프로그램과 모델은 각자의 이용 조건을 따릅니다. 사용자가 가져온 그림과 프로젝트에 이 소스의 라이선스를 일괄 부여하지 않습니다.
 
@@ -11,11 +11,21 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 - [psd-tools](https://github.com/psd-tools/psd-tools/blob/main/LICENSE) / MIT
 - 간접 의존성은 설치 버전에 따라 달라지므로 배포 시 실제 환경도 확인하세요.
 
+## 배경 제거 및 영역 선택
+
+- [OpenCV 4.13.0](https://opencv.org/license/) · Apache-2.0. 기본 이미지 엔진의 OpenCV를 사용해 GrabCut으로 전경을 분리하고, 캐릭터에 가려진 배경은 주변 픽셀로 채웁니다. Python 배포 패키지와 포함된 구성 요소의 조건은 [opencv-python 고지](https://github.com/opencv/opencv-python#licensing)를 참조하세요.
+- [Meta SAM 2.1 Hiera Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5) · 체크포인트에 [Apache-2.0](https://github.com/facebookresearch/sam2/blob/main/LICENSE)이 적용됩니다. [Meta의 라이선스 안내](https://github.com/facebookresearch/sam2#license)와 [모델 카드](https://huggingface.co/facebook/sam2.1-hiera-tiny)를 확인하세요. 선택 설치 시 설정 파일과 model.safetensors를 내려받습니다. Meta 데모 UI나 데모 자산은 포함하지 않습니다.
+- [Hugging Face Transformers 5.0.0](https://github.com/huggingface/transformers/blob/v5.0.0/LICENSE) · Apache-2.0. SAM의 점과 사각형 입력을 처리하고 선택 마스크를 생성합니다. 모델을 설치한 뒤에는 이미지를 로컬 프로세스에서 처리합니다.
+- 위 구성 요소와 가중치는 앱의 소스 ZIP에 포함되지 않습니다. 별도로 묶어 배포할 경우 각 구성 요소의 라이선스, 저작권 표시, 변경 내역 및 해당하는 NOTICE를 확인하세요.
+
 ## 선택 도구
 
 - [PSD2Live v3.15.0](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0)의 공식 Windows x64 포터블판을 설치 시 별도 다운로드해 자동 리깅과 Cubism 출력에 사용합니다. 프로그램 전체는 [GPL-3.0](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/LICENSE)이며 개별 모듈, 제3자 구성 요소와 관련된 고지는 [원본 소스](https://github.com/tsunehimatoi/psd2live/tree/v3.15.0) 및 [THIRD_PARTY_NOTICES](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/THIRD_PARTY_NOTICES.md)를 확인하세요. 본 소스 ZIP에 해당 바이너리를 재배포하지 않습니다.
-- [See-through](https://github.com/qingkong151/see-through-live2d)는 사용자가 설치를 선택하면 원본 저장소를 내려받아 별도 Python 프로세스로 실행합니다. 코드는 [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)입니다. 소스 ZIP에는 포함하지 않습니다.
+- [See-through](https://github.com/qingkong151/see-through-live2d)는 사용자가 설치를 선택하면 원본 저장소를 내려받아 별도 Python 프로세스로 실행합니다. 코드는 [Apache 2.0](https://github.com/qingkong151/see-through-live2d/blob/e4cb250dc69defe6f982168dab684aa461552b5b/LICENSE)입니다. 모자 착용 모드에서는 머리 분석 범위를 계산하는 호출을 실행 중에 교체합니다. 설치된 원본 파일은 수정하지 않습니다. 소스 ZIP에는 포함하지 않습니다.
 - [LayerDiff3D NF4](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4)와 [Marigold NF4](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4)는 각각 기반 모델의 Open RAIL 계열 이용 제한도 적용됩니다. 개별 저장소의 LICENSE, NOTICE 및 모델 카드를 확인하세요. 추론에는 [별도 스케줄러 설정](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/tree/main/scheduler)도 사용합니다. 엔진과 캐시 폴더는 공개 소스 패키지와 분리하세요.
-- [Live2D 상표 안내](https://help.live2d.com/en/other/other_23/)와 [GPLv3 제5조](https://www.gnu.org/licenses/gpl-3.0.html#section5)를 참고하세요. 외부 프로그램과 분리하는 설계만으로 구체적인 법적 판단이 확정되지는 않습니다.
 
-[쿠마 샘플](src/kuma.png)은 OpenAI 이미지 생성 도구를 사용해 제작했습니다. 앱 아이콘, 실행 화면 및 [예제 GIF](docs/kuma-hood-nod.gif)에 이 샘플을 사용했습니다. 사용자 입력 이미지, 모델과 출력물의 권리 및 공개 가능 여부는 배포자가 별도로 확인해야 합니다.
+## 상표와 샘플 이미지
+
+Live2D® 및 Live2D 로고는 Live2D Inc.의 등록상표입니다. 이 프로젝트는 Live2D Cubism 형식의 출력 기능을 설명하기 위해 상표를 사용합니다. Live2D Inc.의 공식 제품이 아니며 제휴나 후원을 받지 않습니다. [Live2D 공식 상표 사용 지침](https://www.live2d.jp/en/brand/)을 참고하세요.
+
+[쿠마 샘플](src/kuma.png)은 OpenAI 이미지 생성 도구를 사용해 제작했습니다. 앱 아이콘, 실행 화면 및 [예제 GIF](docs/kuma-hood-nod.gif)에 이 샘플을 사용했습니다. SAM 선택 화면은 같은 쿠마 원본에서 브로치를 선택한 예시입니다. 이 문서의 소스 코드 라이선스 표기만으로 쿠마 그림이나 상표에 관한 별도의 사용 권한을 부여하지 않습니다. 사용자 입력 이미지, 모델과 출력물의 권리 및 공개 가능 여부는 배포자가 별도로 확인해야 합니다.

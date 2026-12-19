@@ -34,6 +34,14 @@
 !/docs/kuma-hood-nod.gif
 !/docs/settings.png
 !/docs/start.png
+!/docs/sam-move.png
+!/docs/sam-refine.png
+!/docs/sam-select.png
+!/docs/separating.png
+!/docs/depth.png
+!/docs/rigging.png
+!/docs/idle.png
+!/docs/export.png
 !/src/studio.py
 !/src/workspace.py
 !/tests/test_studio.py
