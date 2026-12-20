@@ -5,43 +5,15 @@ import json
 import os
 import shutil
 from pathlib import Path
-import tkinter as tk
-from tkinter import filedialog as fd, messagebox as mb
+
+from PySide6 import QtCore, QtGui, QtWidgets as Q
+from PySide6.QtCore import Qt
+import panels as mb
 
 import director
 import rigging
 import themes as T
-from workspace import label, button, row, FONT
-
-
-def field(parent, value, width=8):
-    e=tk.Entry(parent,width=width,bg=T.BG,fg=T.FG,insertbackground=T.ACC,
-               relief="flat",font=FONT)
-    e.insert(0,value)
-    e.pack(side="left",ipady=5,padx=4)
-    return e
-
-
-def put(e,value):
-    e.delete(0,"end")
-    e.insert(0,value)
-
-
-def listbox(parent,height):
-    box=tk.Listbox(parent,height=height,exportselection=False,activestyle="none",
-                   font=FONT,relief="flat",bg=T.BG,fg=T.FG,highlightthickness=0,
-                   selectbackground=T.SELECT,selectforeground=T.MINT)
-    box.pack(fill="both",expand=True,pady=5)
-    return box
-
-
-def dialog(app,title):
-    win=tk.Toplevel(app,bg=T.PANEL,padx=18,pady=14)
-    win.title(title)
-    win.transient(app)
-    win.grab_set()
-    win.bind("<Escape>",lambda e:win.destroy())
-    return win
+from workspace import (Dial, Radios, box, button, check, clear, entry, label, line_pen, row, spin, stack)
 
 
 def number(value,low,high,kind=float):
@@ -97,207 +69,229 @@ NAMES={"Angle X":"고개 좌우","Angle Y":"고개 위아래","Angle Z":"고개 
        "Mouth Form":"입꼬리","Breath":"호흡","Body Angle X":"몸 좌우","Body Angle Z":"몸 기울기"}
 
 
+def listing(items=()):
+    item=Q.QListWidget()
+    item.setFrameShape(Q.QFrame.Shape.NoFrame)
+    item.setUniformItemSizes(True)
+    item.setMinimumHeight(80)
+    item.addItems(list(items))
+    return item
+
+
+class Curve(Q.QWidget):
+    """Keys of the selected parameter over time."""
+    def __init__(self,data,pick):
+        super().__init__()
+        self.data=data
+        self.pick=pick
+        self.setFixedHeight(64)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self,event):
+        self.pick((event.position().x()-12)/max(1,self.width()-24))
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.fillRect(self.rect(),QtGui.QColor(T.BG))
+        keys,param,mode=self.data()
+        if param and keys:
+            width=max(1,self.width()-24)
+            end=max(.2,max(keys))
+            points=[]
+            for t in sorted(keys):
+                part=(keys[t].get(param["id"],param["default"])-param["min"])/(param["max"]-param["min"])
+                points.append(QtCore.QPointF(12+width*t/end,54-44*part))
+            p.setPen(line_pen(T.SOFT))
+            p.drawLine(12,32,width+12,32)
+            p.setPen(line_pen(T.ACC,2))
+            for a,b in zip(points,points[1:]):
+                if mode=="smooth":
+                    steps=[QtCore.QPointF(a.x()+(b.x()-a.x())*i/20,a.y()+(b.y()-a.y())*(i/20)**2*(3-i/10)) for i in range(21)]
+                elif mode=="hold":
+                    steps=[a,QtCore.QPointF(b.x(),a.y()),b]
+                else:
+                    steps=[a,b]
+                p.drawPolyline(steps)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QtGui.QColor(T.MINT))
+            for point in points:
+                x,y=point.x(),point.y()
+                p.drawPolygon([QtCore.QPointF(x-5,y),QtCore.QPointF(x,y-5),QtCore.QPointF(x+5,y),QtCore.QPointF(x,y+5)])
+        p.end()
+
+
 def compose(app,source,data):
     params={p["id"]:p for p in data["parameters"] if p["min"]<p["max"]}
     if not params:
-        mb.showwarning("키프레임","조절할 수 있는 파라미터가 없습니다.")
+        mb.showwarning("키프레임","조절할 수 있는 파라미터가 없습니다.",parent=app)
         return
-    win=dialog(app,"모션 만들기   ·   PSD2Live")
-    bar=row(win,(0,8))
-    label(bar,"모션 이름").pack(side="left")
-    name=field(bar,"새 모션",19)
-    label(bar,"FPS").pack(side="left",padx=(8,0))
-    fps=field(bar,20,4)
-    label(bar,"최대 60초   ·   마지막 키가 종료 시점",T.DIM).pack(side="right")
-    label(win,"시간을 입력하고 자세를 조절한 뒤 키를 추가하세요. 같은 시간에 추가하면 기존 키가 바뀝니다.",T.MINT).pack(fill="x")
-    body=row(win,8)
-    left=tk.Frame(body,bg=T.PANEL,width=225,height=330)
-    left.pack(side="left",fill="y",padx=(0,14))
-    left.pack_propagate(False)
-    right=tk.Frame(body,bg=T.PANEL,width=455,height=330)
-    right.pack(side="left",fill="both",expand=True)
-    right.pack_propagate(False)
-    line=row(left)
-    label(line,"시간 (초)").pack(side="left")
-    time=field(line,"1.0",6)
     keys={0.:{}}
     pose={}
-    actions=tk.Frame(left,bg=T.PANEL)
-    actions.pack(side="bottom",fill="x")
-    timeline=listbox(left,7)
-    line=row(right)
-    label(line,"파라미터 검색",T.DIM).pack(side="left")
-    search=field(line,"",16)
-    dial=tk.Frame(right,bg=T.PANEL)
-    dial.pack(side="bottom",fill="x")
-    info=label(dial,"",T.ACC)
-    info.pack(fill="x")
-    line=row(dial)
-    scale=tk.Scale(line,orient="horizontal",showvalue=False,bg=T.PANEL,troughcolor=T.BG,
-                   activebackground=T.MINT,highlightthickness=0,bd=0,sliderlength=16)
-    scale.pack(side="left",expand=True,fill="x")
-    value=field(line,"0",8)
-    tracks=listbox(right,7)
-    ids=[]
-    current=[None]
-    line_curve=row(win,2)
-    label(line_curve,"키 사이 움직임",T.DIM).pack(side="left")
-    curve=tk.StringVar(value="linear")
-    for mode,title in [("linear","직선"),("smooth","부드럽게"),("hold","유지 후 전환")]:
-        tk.Radiobutton(line_curve,text=title,variable=curve,value=mode,bg=T.PANEL,fg=T.FG,
-                       selectcolor=T.BG,activebackground=T.PANEL,activeforeground=T.ACC,
-                       command=lambda:plot()).pack(side="left",padx=5)
-    graph=tk.Canvas(win,bg=T.BG,height=53,highlightthickness=0,cursor="hand2")
-    graph.pack(fill="x",pady=4)
-    status=label(win,"",T.DIM)
-    status.pack(fill="x")
+    saved=None
+    current=next(iter(params))
+    def document():
+        return name.text(),fps.value(),curve.get(),{t:dict(v) for t,v in keys.items()}
+    def leave():
+        if document()==saved or mb.confirm_leave(win,"저장하지 않은 키프레임이 사라집니다. 이 화면을 닫을까요?"):
+            win.dismiss()
+    win=mb.Panel(app,"모션 만들기   ·   PSD2Live",back=leave,surface="panel")
+    top=win.content
+    name=entry("새 모션")
+    name.setMaxLength(64)
+    name.setMaximumWidth(240)
+    fps=spin(20,1,60)
+    row(top,label("모션 이름"),(name,1),label("FPS"),fps,None,label("최대 60초   ·   마지막 키가 종료 시점","dim"),spacing=10)
+    top.addWidget(label("시간을 입력하고 자세를 조절한 뒤 키를 추가하세요. 같은 시간에 추가하면 기존 키가 바뀝니다.","mint",wrap=True))
+    body=row(top,spacing=14)
+    top.setStretch(top.count()-1,1)
+    left=box(width=240)
+    body.addWidget(left)
+    right=box()
+    body.addWidget(right,1)
+    time=spin(1.,0,60,.1,3)
+    row(left.column,label("시간 (초)"),(time,1))
+    timeline=listing()
+    left.column.addWidget(timeline,1)
+    search=entry("","파라미터 검색")
+    right.column.addWidget(search)
+    tracks=listing()
+    right.column.addWidget(tracks,1)
+    info=label("","accent",elide=True)
+    right.column.addWidget(info)
+    dial=Dial("",-1,1,0,.01)
+    dial.shown.hide()
+    value=spin(0,-1,1,1,2)
+    value.setMinimumWidth(90)
+    curve=Radios([("linear","직선"),("smooth","부드럽게"),("hold","유지 후 전환")],"linear",lambda:graph.update())
+    row(top,label("키 사이 움직임","dim"),*curve.items.values(),None,spacing=12)
+    status=label("","dim",elide=True)
 
-    def plot(event=None):
-        graph.delete("all")
-        k=current[0]
-        if not k or not keys:
-            return
-        p=params[k]
-        width=max(1,graph.winfo_width()-24)
-        end=max(.2,max(keys))
-        points=[]
-        for t in sorted(keys):
-            y=44-35*(keys[t].get(k,p["default"])-p["min"])/(p["max"]-p["min"])
-            points.append((12+width*t/end,y))
-        graph.create_line(12,26,width+12,26,fill=T.SOFT)
-        for (x,y),(xx,yy) in zip(points,points[1:]):
-            if curve.get()=="smooth":
-                coords=[]
-                for i in range(21):
-                    u=i/20
-                    coords.extend((x+(xx-x)*u,y+(yy-y)*u*u*(3-2*u)))
-            elif curve.get()=="hold":
-                coords=[x,y,xx,y,xx,yy]
-            else:
-                coords=[x,y,xx,yy]
-            graph.create_line(*coords,fill=T.ACC,width=2)
-        for x,y in points:
-            graph.create_polygon(x-5,y,x,y-5,x+5,y,x,y+5,fill=T.MINT)
-
-    def pick(event):
+    def pick(position):
+        t=max(.2,max(keys,default=0))*position
         if keys:
-            t=max(.2,max(keys))*(event.x-12)/max(1,graph.winfo_width()-24)
             times=sorted(keys)
-            index=min(range(len(keys)),key=lambda i:abs(times[i]-t))
-            timeline.selection_clear(0,"end")
-            timeline.selection_set(index)
-            timeline.see(index)
+            timeline.setCurrentRow(min(range(len(times)),key=lambda i:abs(times[i]-t)))
             load_pose()
+    graph=Curve(lambda:(keys,params.get(current),curve.get()),pick)
+    stack(top,graph,status)
 
-    graph.bind("<Configure>",plot)
-    graph.bind("<Button-1>",pick)
-
-    def redraw():
-        plot()
-        timeline.delete(0,"end")
+    def redraw(selected=None):
+        graph.update()
+        timeline.clear()
         for t in sorted(keys):
-            timeline.insert("end",f"  {t:6.2f} 초      ·    {len(keys[t])}개 변경")
-        status.config(text=f"키 {len(keys)}개    ·    길이 {max(keys,default=0):g}초    ·    현재 자세에서 변경한 값 {len(pose)}개")
+            timeline.addItem(f"{t:6.2f} 초      ·    {len(keys[t])}개 변경")
+        if selected in keys:
+            timeline.setCurrentRow(sorted(keys).index(selected))
+        status.setText(f"키 {len(keys)}개    ·    길이 {max(keys,default=0):g}초    ·    현재 자세에서 변경한 값 {len(pose)}개")
+
+    def show(v):
+        for item,change in ((dial,lambda:dial.set(v)),(value,lambda:value.setValue(v))):
+            item.blockSignals(True)
+            change()
+            item.blockSignals(False)
 
     def change(v):
-        k=current[0]
-        if not k:
+        if current not in params:
             return
-        if v==params[k]["default"]:
-            pose.pop(k,None)
+        v=round(float(v),2)
+        if v==params[current]["default"]:
+            pose.pop(current,None)
         else:
-            pose[k]=v
-        put(value,f"{v:g}")
-        status.config(text="현재 자세에서 변경한 값 "+str(len(pose))+"개    ·    키 추가로 확정하세요.")
+            pose[current]=v
+        show(v)
+        status.setText("현재 자세에서 변경한 값 "+str(len(pose))+"개    ·    키 추가로 확정하세요.")
 
-    def select(e=None):
-        sel=tracks.curselection()
-        if not sel:
+    def select(*_):
+        nonlocal current
+        item=tracks.currentItem()
+        enabled=item is not None
+        for widget in (dial,value):
+            widget.setEnabled(enabled)
+        if not enabled:
+            current=None
+            info.setText("검색 결과 없음")
+            graph.update()
             return
-        k=current[0]=ids[sel[0]]
-        p=params[k]
-        v=pose.get(k,p["default"])
-        info.config(text=f'{p["name"]}    {p["min"]:g} ~ {p["max"]:g}    기본 {p["default"]:g}')
-        scale.config(from_=p["min"],to=p["max"],resolution=.01)
-        scale.set(v)
-        put(value,f"{v:g}")
-        plot()
+        current=item.data(Qt.ItemDataRole.UserRole)
+        p=params[current]
+        info.setText(f'{p["name"]}    {p["min"]:g} ~ {p["max"]:g}    기본 {p["default"]:g}')
+        value.blockSignals(True)
+        value.setRange(p["min"],p["max"])
+        value.setSingleStep(max(.01,round((p["max"]-p["min"])/60,2)))
+        value.blockSignals(False)
+        dial.span(p["min"],p["max"],.01,p["default"])
+        show(pose.get(current,p["default"]))
+        graph.update()
 
-    def filter_tracks(e=None):
-        q=search.get().lower().strip()
-        ids.clear()
-        tracks.delete(0,"end")
+    def filter_tracks(*_):
+        query=search.text().lower().strip()
+        wanted=current
+        tracks.blockSignals(True)
+        tracks.clear()
         for k,p in params.items():
             title=NAMES.get(p["name"],"")
-            if q in (title+p["name"]+k).lower():
-                ids.append(k)
-                tracks.insert("end","  "+(title+"   ·   " if title else "")+p["name"])
-        if ids:
-            i=ids.index(current[0]) if current[0] in ids else 0
-            tracks.select_set(i)
-            tracks.see(i)
-            select()
-        else:
-            current[0]=None
-            info.config(text="검색 결과 없음")
+            if query in (title+p["name"]+k).lower():
+                item=Q.QListWidgetItem((title+"   ·   " if title else "")+p["name"])
+                item.setData(Qt.ItemDataRole.UserRole,k)
+                tracks.addItem(item)
+                if k==wanted:
+                    tracks.setCurrentItem(item)
+        if tracks.currentItem() is None and tracks.count():
+            tracks.setCurrentRow(0)
+        tracks.blockSignals(False)
+        select()
 
-    def commit(e=None):
-        if current[0]:
-            p=params[current[0]]
-            try:
-                v=number(value.get(),p["min"],p["max"])
-            except ValueError as err:
-                status.config(text=str(err))
-                select()
-                return False
-            scale.set(v)
-            change(v)
-        return True
-
-    def load_pose(e=None):
-        if timeline.curselection():
-            t=sorted(keys)[timeline.curselection()[0]]
-            put(time,f"{t:g}")
+    def load_pose(*_):
+        index=timeline.currentRow()
+        if index>=0:
+            t=sorted(keys)[index]
+            time.setValue(t)
             pose.clear()
             pose.update(keys[t])
             select()
-            status.config(text="선택한 키를 수정하거나 시간을 바꿔 복사할 수 있어요.")
+            status.setText("선택한 키를 수정하거나 시간을 바꿔 복사할 수 있어요.")
 
     def add():
-        if not commit():
-            return
-        try:
-            t=round(number(time.get(),0,60),3)
-        except ValueError as err:
-            status.config(text=str(err))
-            return
+        for item in (value,time):
+            item.interpretText()
+        t=round(time.value(),3)
         keys[t]=pose.copy()
-        redraw()
-        timeline.select_set(sorted(keys).index(t))
-        timeline.see(sorted(keys).index(t))
+        redraw(t)
 
     def remove():
-        if timeline.curselection():
-            del keys[sorted(keys)[timeline.curselection()[0]]]
+        index=timeline.currentRow()
+        if index>=0:
+            del keys[sorted(keys)[index]]
             redraw()
 
+    def reset_pose():
+        pose.clear()
+        select()
+
     def save(render):
+        nonlocal saved
         try:
-            spec=take(name.get(),fps.get(),keys,params)
+            spec=take(name.text(),fps.value(),keys,params)
             if render:
-                win.destroy()
+                win.dismiss()
                 director.create(app,dict(mode="record",take=interpolate(spec,curve.get()),
-                    keys=dict(spec,curve=curve.get()),name=spec["name"],fps=spec["fps"],
+                    keys=dict(spec,curve=curve_mode()),name=spec["name"],fps=spec["fps"],
                     existing=[c["id"] for c in data["clips"]],frame_count=round(spec["duration"]*spec["fps"])+1),source)
             else:
-                path=fd.asksaveasfilename(parent=win,defaultextension=".json",filetypes=[("키프레임","*.json")])
+                path=mb.save_file(win,"키 파일 저장",Path(app.folder)/(spec["name"]+".json"),"키프레임",".json")
                 if path:
                     Path(path).write_text(json.dumps(dict(spec,curve=curve.get()),ensure_ascii=False,indent=2),"utf8")
+                    saved=document()
+                    status.setText("키 파일을 저장했어요.   ·   "+Path(path).name)
         except (ValueError,OSError) as err:
-            mb.showwarning("모션 확인",str(err),parent=win if win.winfo_exists() else app)
+            mb.showwarning("모션 확인",str(err),parent=app)
+    def curve_mode():
+        return curve.get()
 
     def read(path=None):
-        path=path or fd.askopenfilename(parent=win,filetypes=[("키프레임","*.json")])
+        nonlocal saved
+        path=path or mb.open_file(win,"키 파일 열기",app.folder,[("키프레임","*.json")])
         if not path:
             return
         try:
@@ -310,30 +304,25 @@ def compose(app,source,data):
         curve.set(doc.get("curve") if doc.get("curve") in ("smooth","hold") else "linear")
         keys.clear()
         keys.update({s["time"]:{k:v for k,v in s["values"].items() if v!=params[k]["default"]} for s in spec["samples"]})
-        put(name,spec["name"])
-        put(fps,spec["fps"])
-        redraw()
-        timeline.select_set(0)
+        name.setText(spec["name"])
+        fps.setValue(spec["fps"])
+        redraw(min(keys))
         load_pose()
+        saved=document()
 
-    search.bind("<KeyRelease>",filter_tracks)
-    tracks.bind("<<ListboxSelect>>",select)
-    timeline.bind("<<ListboxSelect>>",load_pose)
-    scale.bind("<B1-Motion>",lambda e:win.after_idle(lambda:change(scale.get())))
-    scale.bind("<ButtonRelease-1>",lambda e:change(scale.get()))
-    scale.bind("<KeyRelease>",lambda e:change(scale.get()))
-    value.bind("<Return>",commit)
-    value.bind("<FocusOut>",commit)
-    value.bind("<Tab>",commit)
-    button(line,"자세 초기화",lambda:(pose.clear(),select())).pack(side="left")
-    button(actions,"＋ 키 추가 / 수정",add,True).pack(side="left",expand=True,fill="x")
-    button(actions,"삭제",remove).pack(side="right",padx=(4,0))
-    bar=row(win,(10,0))
-    button(bar,"키 파일 열기",read).pack(side="left")
-    button(bar,"키 파일 저장",lambda:save(False)).pack(side="left",padx=5)
-    button(bar,"모션 생성 후 재생",lambda:save(True),True).pack(side="right")
+    row(right.column,(dial,1),value,button("자세 초기화",reset_pose))
+    row(left.column,(button("＋ 키 추가 / 수정",add,True),1),button("삭제",remove))
+    search.textChanged.connect(filter_tracks)
+    tracks.currentItemChanged.connect(select)
+    timeline.itemClicked.connect(load_pose)
+    timeline.itemActivated.connect(load_pose)
+    dial.changed.connect(change)
+    value.valueChanged.connect(change)
+    row(top,button("키 파일 열기",lambda:read()),button("키 파일 저장",lambda:save(False)),None,
+        button("모션 생성 후 재생",lambda:save(True),True))
     filter_tracks()
     redraw()
+    saved=document()
     if app.clip=="custom":
         for filename in ("keys.json","take.json"):
             if (app.custom_folder/filename).is_file():
@@ -356,11 +345,12 @@ def project(app):
             data=json.loads(path.read_text("utf8"))
             return Path(data["project"]),data["clip"]
         return app.custom_folder/"motion.psd2live","Audio Lip Sync"
-    return rigging.source_for(app.completed),app.clip or "idle"
+    return rigging.source_for(app.completed),app.clip if app.clip and app.clip!="parts" else "idle"
 
 
 def open_tool(app,page,source=None):
     if app.job:
+        app.note("진행 중인 작업이 끝나면 모션을 편집할 수 있어요.")
         return
     if not app.completed or app.rig_version!=app.version or not rigging.ready():
         mb.showinfo("리깅 필요","먼저 현재 파츠로 모델을 만들어 주세요.",parent=app)
@@ -383,67 +373,60 @@ def open_tool(app,page,source=None):
 
 
 def library(app,source,data):
-    win=dialog(app,"모션 보관함   ·   PSD2Live")
-    label(win,"프로젝트 모션",T.FG,True).pack(fill="x")
-    label(win,source.name,T.DIM).pack(fill="x")
-    clips=listbox(win,6)
+    win=mb.Panel(app,"모션 보관함   ·   PSD2Live",surface="panel")
+    c=win.content
+    c.addWidget(label("프로젝트 모션",big=True))
+    c.addWidget(label(source.name,"dim",elide=True))
+    clips=listing(clip["name"] for clip in data["clips"])
+    c.addWidget(clips,3)
     active=project(app)[1]
-    selected=0
-    for i,c in enumerate(data["clips"]):
-        clips.insert("end","  "+c["name"])
-        if active.lower() in (c["name"].lower(),c["id"].lower()):
-            selected=i
-    clips.selection_set(selected)
-    line=row(win,5)
-    label(line,"FPS").pack(side="left")
-    fps=field(line,20,4)
-    label(line,"물리 잔동작 (초)").pack(side="left",padx=(10,0))
-    tail=field(line,.5,5)
+    clips.setCurrentRow(next((i for i,clip in enumerate(data["clips"])
+                              if active.lower() in (clip["name"].lower(),clip["id"].lower())),0))
+    fps=spin(20,1,60)
+    tail=spin(.5,0,10,.1,1)
+    row(c,label("FPS"),fps,label("물리 잔동작 (초)"),tail,None,spacing=10)
 
     def run(mode):
-        spec=dict(mode=mode,existing=[c["id"] for c in data["clips"]])
+        spec=dict(mode=mode,existing=[clip["id"] for clip in data["clips"]],fps=fps.value())
         if mode=="apply":
-            path=fd.askopenfilename(parent=win,filetypes=[("PSD2Live 템플릿","*.json")])
+            path=mb.open_file(win,"템플릿 적용",app.folder,[("PSD2Live 템플릿","*.json")])
             if not path:
                 return
             spec["template"]=path
-        elif not clips.curselection():
+        elif clips.currentRow()<0:
             return
         else:
-            spec["clip"]=data["clips"][clips.curselection()[0]]["id"]
+            spec["clip"]=data["clips"][clips.currentRow()]["id"]
             spec["baked"]=baked(app) and spec["clip"]==active and source==project(app)[0]
-        try:
-            spec["fps"]=number(fps.get(),1,60,int)
-            if mode=="physics":
-                spec["tail"]=number(tail.get(),0,10)
-        except ValueError as err:
-            mb.showwarning("입력 확인",str(err),parent=win)
-            return
+        if mode=="physics":
+            spec["tail"]=tail.value()
         if mode=="template":
-            dest=fd.asksaveasfilename(parent=win,defaultextension=".json",filetypes=[("PSD2Live 템플릿","*.json")])
+            dest=mb.save_file(win,"템플릿 저장",Path(app.folder)/(spec["clip"]+".json"),"PSD2Live 템플릿",".json")
             if not dest:
                 return
             def copied(folder):
                 shutil.copyfile(folder/"template.json",dest)
                 app.note("템플릿 저장 완료   ·   "+dest)
-            win.destroy()
+            win.dismiss()
             director.create(app,spec,source,copied)
         else:
-            win.destroy()
+            win.dismiss()
             director.create(app,spec,source)
 
     def browse():
-        path=fd.askopenfilename(parent=win,filetypes=[("PSD2Live","*.psd2live")])
+        path=mb.open_file(win,"프로젝트 열기",app.folder,[("PSD2Live","*.psd2live")])
         if path:
-            win.destroy()
+            win.dismiss()
             open_tool(app,library,Path(path))
 
-    line=row(win,4)
-    for title,mode in [("선택 재생","preview"),("물리 굽기","physics"),("템플릿 저장","template"),("템플릿 적용","apply")]:
-        button(line,title,lambda m=mode:run(m),mode=="preview").pack(side="left",padx=2,fill="x",expand=True)
-    label(win,"물리 굽기는 흔들림과 잔동작을 새 모션에 기록합니다.",T.DIM).pack(fill="x")
-    label(win,"이 모델에서 만든 모션",T.FG,True).pack(fill="x",pady=(12,0))
-    saved=listbox(win,4)
+    row(c,*[(button(title,lambda m=mode:run(m),mode=="preview"),1) for title,mode in
+            [("선택 재생","preview"),("물리 굽기","physics"),("템플릿 저장","template"),("템플릿 적용","apply")]])
+    clips.itemDoubleClicked.connect(lambda *_:run("preview"))
+    c.addWidget(label("물리 굽기는 흔들림과 잔동작을 새 모션에 기록합니다.","dim"))
+    c.addSpacing(8)
+    c.addWidget(label("이 모델에서 만든 모션",big=True))
+    saved=listing()
+    c.addWidget(saved,2)
     items=[]
     for meta in sorted(app.completed.glob("motion-*/sequence.json"),key=lambda p:p.stat().st_mtime,reverse=True):
         folder=meta.parent
@@ -456,26 +439,27 @@ def library(app,source,data):
             if not selection.exists() and "wav" not in spec:
                 continue
             items.append((folder,title,spec["fps"]))
-            saved.insert("end",f"  {title}   ·   {spec['fps']} FPS   ·   {folder.name}")
+            saved.addItem(f"{title}   ·   {spec['fps']} FPS   ·   {folder.name}")
         except (KeyError,ValueError,OSError):
             continue
-    def replay(e=None):
-        if saved.curselection():
-            folder,title,rate=items[saved.curselection()[0]]
+    def replay(*_):
+        if items and saved.currentRow()>=0:
+            folder,title,rate=items[saved.currentRow()]
             frames=sorted((folder/"frames").glob("*.png"))
             if frames:
-                win.destroy()
+                win.dismiss()
                 app.edit_view()
                 app.custom_folder,app.custom_name=folder,title
                 app.use_clip("custom",frames,rate)
     if items:
-        saved.selection_set(0)
+        saved.setCurrentRow(0)
     else:
-        saved.insert("end","  아직 저장된 모션이 없습니다.")
-    saved.bind("<Double-1>",replay)
-    line=row(win,4)
-    button(line,"프로젝트 열기…",browse).pack(side="left")
-    button(line,"저장한 모션 재생",replay).pack(side="right")
+        saved.addItem("아직 저장된 모션이 없습니다.")
+        saved.setEnabled(False)
+    saved.itemDoubleClicked.connect(replay)
+    again=button("저장한 모션 재생",replay)
+    again.setEnabled(bool(items))
+    row(c,button("프로젝트 열기…",browse),None,again)
 
 
 FORMATS=[
@@ -485,6 +469,7 @@ FORMATS=[
     ("게임 / 웹",["spine","dragonbones","gltf","unity","web","p2lrt"]),
 ]
 RASTER=FORMATS[1][1]+FORMATS[2][1]
+MEDIA=("mp4","webm","mov","apng","webp")
 TITLES={"psd-pose":"포즈 PSD","png-sequence":"PNG 연속","sprite-sheet":"시트",
         "vtube-studio":"VTube Studio","dragonbones":"DragonBones"}
 
@@ -497,31 +482,46 @@ def native_export(app):
     if not source.is_file():
         mb.showwarning("프로젝트 확인",str(source),parent=app)
         return
-    win=dialog(app,"PSD2Live 내보내기")
-    label(win,"출력 형식",T.FG,True).pack(fill="x")
-    label(win,"원본 프로젝트 기준입니다. 배경 합성·재생 길이·반복은 메인 화면의 GIF 저장을 사용하세요.",T.DIM).pack(fill="x",pady=6)
+    win=mb.Panel(app,"PSD2Live 내보내기",surface="panel")
+    c=win.content
+    c.addWidget(label("출력 형식",big=True))
+    c.addWidget(label("원본 프로젝트 기준입니다. 배경 합성·재생 길이·반복은 메인 화면의 GIF 저장을 사용하세요.","dim",wrap=True))
     buttons={}
+    settings={}
+    target=None
+    grid=Q.QGridLayout()
+    grid.setSpacing(6)
+    c.addLayout(grid)
+    for i,(title,group) in enumerate(FORMATS):
+        grid.addWidget(label(title,"dim"),i,0)
+        for j,k in enumerate(group):
+            buttons[k]=button(TITLES.get(k,k.upper()),lambda k=k:select(k))
+            grid.addWidget(buttons[k],i,j+1)
+    for j in range(1,max(len(group) for _,group in FORMATS)+1):
+        grid.setColumnStretch(j,1)
+    c.addSpacing(8)
+    opts=box(spacing=8)
+    c.addWidget(opts)
+    c.addStretch(1)
     def select(k):
-        target.set(k)
+        nonlocal target
+        target=k
         for key,b in buttons.items():
-            b.config(bg=T.SELECT if key==k else T.SOFT,fg=T.MINT if key==k else T.FG)
-            b.normal_color=b["bg"]
-        for child in opts.winfo_children():
-            child.destroy()
+            b.set(selected=key==k)
+        clear(opts.column)
         settings.clear()
-        label(opts,"선택한 모션   ·   "+str(getattr(app,"custom_name","") if app.clip=="custom" else clip),T.ACC).pack(fill="x")
-        line=row(opts,6)
+        opts.column.addWidget(label("선택한 모션   ·   "+str(getattr(app,"custom_name","") if app.clip=="custom" else clip),"accent",elide=True))
+        items=[]
+        def field(key,title,item):
+            settings[key]=item.value
+            items.extend((label(title),item))
         if k in RASTER or k in ("spine","dragonbones","gltf","unity"):
-            label(line,"FPS").pack(side="left")
-            settings["fps" if k in RASTER else "frame_rate" if k=="dragonbones" else "clip_fps"]=(field(line,24,5),1,60,int)
+            field("fps" if k in RASTER else "frame_rate" if k=="dragonbones" else "clip_fps","FPS",spin(24,1,60))
         if k in RASTER:
-            label(line,"긴 변 (px)").pack(side="left")
-            settings["size"]=(field(line,1024),16,8192,int)
+            field("size","긴 변 (px)",spin(1024,16,8192,64))
         if k=="psd-pose":
-            label(line,"시점 (초)").pack(side="left")
-            settings["time"]=(field(line,0),0,3600,float)
-            label(line,"배율").pack(side="left")
-            settings["scale"]=(field(line,1),.25,2,float)
+            field("time","시점 (초)",spin(0.,0,3600,.1,2))
+            field("scale","배율",spin(1.,.25,2,.25,2))
         flags=[]
         if k in RASTER or k in ("moc3","vtube-studio"):
             flags.append(("physics","물리 효과"))
@@ -532,61 +532,41 @@ def native_export(app):
         if k=="spine":
             flags.append(("atlas","아틀라스"))
         for key,title in flags:
-            v=tk.BooleanVar(value=not (key=="physics" and baked(app)))
-            tk.Checkbutton(line,text=title,variable=v,bg=T.PANEL,fg=T.FG,activebackground=T.PANEL,
-                           activeforeground=T.ACC,selectcolor=T.BG,font=FONT).pack(side="left")
-            settings[key]=v
+            item=check(title,not (key=="physics" and baked(app)))
+            settings[key]=item.isChecked
+            items.append(item)
+        row(opts.column,*items,None,spacing=12)
         if k=="vtube-studio":
-            v=tk.StringVar(value="standard")
-            settings["vts_mouth"]=v
-            line=row(opts)
-            label(line,"입 추적").pack(side="left")
-            for option in ("standard","voice","voice_hybrid","vbridger"):
-                tk.Radiobutton(line,text=option,value=option,variable=v,bg=T.PANEL,fg=T.FG,
-                               selectcolor=T.BG,activebackground=T.PANEL,activeforeground=T.ACC).pack(side="left")
-        if k in ("mp4","webm","mov","apng","webp"):
-            label(opts,"FFmpeg가 없으면 자동 설치하거나 실행 파일을 직접 선택할 수 있습니다.",T.DIM).pack(fill="x")
-    target=tk.StringVar()
-    settings={}
-    for title,group in FORMATS:
-        line=row(win,3)
-        label(line,title,T.DIM).pack(side="left")
-        for k in reversed(group):
-            b=buttons[k]=button(line,TITLES.get(k,k.upper()),lambda k=k:select(k))
-            b.config(padx=8)
-            b.pack(side="right",padx=2)
-    opts=row(win,12)
-    select("moc3")
+            mouth=opts.mouth=Radios([(v,v) for v in ("standard","voice","voice_hybrid","vbridger")],"standard")
+            settings["vts_mouth"]=mouth.get
+            row(opts.column,label("입 추적"),*mouth.items.values(),None,spacing=12)
+        if k in MEDIA:
+            opts.column.addWidget(label("FFmpeg가 없으면 자동 설치하거나 실행 파일을 직접 선택할 수 있습니다.","dim",wrap=True))
     def export():
-        k=target.get()
+        k=target
         options={}
-        try:
-            for key,item in settings.items():
-                if isinstance(item,tuple):
-                    options[key]=number(item[0].get(),*item[1:])
-                else:
-                    options[key]=str(item.get()).lower()
-        except ValueError as err:
-            mb.showwarning("입력 확인",str(err),parent=win)
-            return
+        for key,read in settings.items():
+            value=read()
+            options[key]=str(value).lower() if isinstance(value,bool) else value
         if k in RASTER or k=="psd-pose":
             options["clip"]=clip
         import setup_tools
         auto=False
-        if k in ("mp4","webm","mov","apng","webp"):
+        if k in MEDIA:
             path=setup_tools.ffmpeg_path()
             if not path:
-                auto=mb.askyesnocancel("FFmpeg 설치","FFmpeg를 전용 폴더에 설치할까요?\n예 — 자동 설치     아니요 — 파일 직접 선택",parent=win)
+                auto=mb.ask("FFmpeg 설치","영상 변환에 FFmpeg가 필요합니다. 전용 폴더에 자동으로 설치할 수 있어요.",
+                            [("자동 설치",True),("파일 직접 선택",False),("취소",None)],win)
                 if auto is None:
                     return
-                path=str(setup_tools.FFMPEG) if auto else fd.askopenfilename(parent=win,title="FFmpeg 선택",filetypes=[("FFmpeg","ffmpeg.exe")])
+                path=str(setup_tools.FFMPEG) if auto else mb.open_file(win,"FFmpeg 선택","",[("FFmpeg","ffmpeg.exe")])
                 if not path:
                     return
             options["ffmpeg"]=path
-        dest=fd.askdirectory(parent=win,title="새 결과 폴더를 만들 위치")
+        dest=mb.open_folder(win,"새 결과 폴더를 만들 위치",app.folder)
         if not dest:
             return
-        win.destroy()
+        win.dismiss()
         def convert():
             director.create(app,dict(mode="export",target=k,settings=options),source,
                             lambda folder:os.startfile(folder),Path(dest))
@@ -594,4 +574,5 @@ def native_export(app):
             app.start_install("ffmpeg",convert)
         else:
             convert()
-    button(win,"저장 위치 선택 후 내보내기",export,True).pack(fill="x")
+    c.addWidget(button("저장 위치 선택 후 내보내기",export,True))
+    select("moc3")

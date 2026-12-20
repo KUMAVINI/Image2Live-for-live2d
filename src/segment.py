@@ -6,7 +6,8 @@ import os
 import json
 from pathlib import Path
 
-MODEL=Path(os.getenv("LOCALAPPDATA") or Path.home())/"LayerMotionStudio"/"sam2.1-tiny"
+import paths
+MODEL=paths.ROOT/"sam2.1-tiny"
 REV="de431c4043854a71d8101e17995dfe596bf101a5"
 FILES={"model.safetensors":155908064,"config.json":5695,"preprocessor_config.json":683,"processor_config.json":95}
 
@@ -56,13 +57,15 @@ def serve(folder):
             prompts={k:v.to(device) for k,v in inputs.items() if k.startswith("input_")}
             pred=model(image_embeddings=list(features),multimask_output=True,**prompts)
             masks=processor.post_process_masks(pred.pred_masks.cpu(),inputs["original_sizes"])[0][0]
-            for old in folder.glob("mask-*.png"):
+            prefix=spec.get("actor")
+            prefix=prefix if prefix in ("A","B") else "mask"
+            for old in folder.glob(prefix+"-*.png"):
                 old.unlink()
             for index,j in enumerate(pred.iou_scores[0,0].argsort(descending=True).tolist()):
                 tile=Image.fromarray(masks[j].numpy().astype("uint8")*255)
                 mask=Image.new("L",source.size)
                 mask.paste(tile,(x,y))
-                mask.save(folder/f"mask-{index}.png")
+                mask.save(folder/f"{prefix}-{index}.png")
             (folder/"done").touch()
 
 

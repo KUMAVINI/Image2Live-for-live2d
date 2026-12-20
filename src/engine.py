@@ -10,7 +10,8 @@ import sys
 import time
 import zipfile
 
-BASE = Path(os.environ.get("LOCALAPPDATA",Path.home()))/"LayerMotionStudio"/"engine"
+import paths
+BASE = paths.ROOT/"engine"
 REV = "e4cb250dc69defe6f982168dab684aa461552b5b"
 SOURCE = BASE/("see-through-live2d-"+REV)
 PY = BASE/"env/Scripts/python.exe"
@@ -161,6 +162,9 @@ def install(repair=False):
         return
     need_packages=repair or not runtime_ready()
     MARK.unlink(missing_ok=True)
+    if paths.chosen():
+        os.environ["UV_CACHE_DIR"]=str(BASE/"cache"/"uv")
+        os.environ["PIP_CACHE_DIR"]=str(BASE/"cache"/"pip")
     os.environ["UV_HTTP_RETRIES"]="3"
     os.environ["UV_NO_CONFIG"]="1"
     if repair or not (SOURCE/SCRIPT).is_file():

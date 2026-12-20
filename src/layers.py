@@ -79,6 +79,45 @@ def render(size, parts, scale=1, cache=None):
     return out
 
 
+def bleed(image, rings=16):
+    """Give fully transparent pixels the colour of the nearest painted edge.
+
+    Visible pixels are unchanged. Texture filtering and mipmaps in Cubism and
+    PSD2Live sample neighbours across the edge. Black RGB under alpha 0 would
+    otherwise print a dark line where two parts meet."""
+    import numpy as np
+    data = np.array(image.convert("RGBA"))
+    alpha = data[:, :, 3]
+    known = alpha > 0
+    if known.all() or not known.any():
+        return image
+    rgb = data[:, :, :3].astype(np.int32)
+    weight = alpha.astype(np.int32) * known
+    h, w = alpha.shape
+    shifts = ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))
+    for _ in range(rings):
+        pad_rgb = np.pad(rgb * weight[:, :, None], ((1, 1), (1, 1), (0, 0)))
+        pad_w = np.pad(weight, 1)
+        sums = np.zeros((h, w, 3), np.int64)
+        count = np.zeros((h, w), np.int64)
+        for dy, dx in shifts:
+            sums += pad_rgb[1+dy:1+dy+h, 1+dx:1+dx+w]
+            count += pad_w[1+dy:1+dy+h, 1+dx:1+dx+w]
+        ring = ~known & (count > 0)
+        if not ring.any():
+            break
+        rgb[ring] = sums[ring] // count[ring, None]
+        # New ring pixels pass their colour on at full weight.
+        weight[ring] = 255
+        known |= ring
+    if not known.all():
+        painted = alpha > 0
+        total = (rgb[painted].astype(np.int64) * alpha[painted, None]).sum(axis=0)
+        rgb[~known] = total // max(1, int(alpha[painted].sum(dtype=np.int64)))
+    data[:, :, :3] = np.where((alpha == 0)[:, :, None], rgb, data[:, :, :3]).astype(np.uint8)
+    return Image.fromarray(data)
+
+
 def trim_feature(part):
     """Exclude distant, isolated faint pixels from facial rig bounds, preserving fine lines."""
     if part.name.strip().lower() not in {
@@ -194,7 +233,9 @@ def resting_face(parts):
     for other in parts[faces[0]+1:mouths[0]]:
         if other.visible and other.opacity:
             a,b=mouth.x-other.x,mouth.y-other.y
-            if other.image.crop((a,b,a+mouth.image.width,b+mouth.image.height)).getbbox():
+            from PIL import ImageChops
+            above=other.image.getchannel("A").crop((a,b,a+mouth.image.width,b+mouth.image.height))
+            if ImageChops.darker(above,mouth.image.getchannel("A")).getbbox():
                 return None
     merged=face.image.copy()
     lip=mouth.image.copy()
@@ -240,7 +281,7 @@ def save(path, size, parts,plate=None):
     elif ext == ".psd":
         doc = PSDImage.new("RGBA", size, (0, 0, 0, 0))
         for p in parts:
-            layer = doc.create_pixel_layer(p.image, name="Layer", left=p.x, top=p.y, opacity=p.opacity)
+            layer = doc.create_pixel_layer(bleed(p.image), name="Layer", left=p.x, top=p.y, opacity=p.opacity)
             layer.name = p.name
             layer.visible = p.visible
         doc.save(path)

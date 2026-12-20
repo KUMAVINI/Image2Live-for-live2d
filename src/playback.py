@@ -8,13 +8,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 from PIL import Image
+from PySide6.QtCore import Qt
 
 import rigging
-from motion import CLIPS,catalog,recent
-from workspace import label, button
-import themes as T
-import tkinter as tk
-from tkinter import messagebox as mb
+from motion import CLIPS,catalog,recent,trash
+from workspace import box, button, check, clear, label, mark, row, scrolled
+import panels as mb
 
 FPS=20
 
@@ -33,8 +32,9 @@ def preview_source(app,key):
     root=app.completed
     source=rigging.source_for(root)
     normal=root/"previews"/key
-    clean=[layers.trim_feature(p) for p in app.parts]
-    changed=any(x is not y for x,y in zip(clean,app.parts))
+    sealed=app.sealed()
+    clean=[layers.trim_feature(p) for p in sealed]
+    changed=any(x is not y for x,y in zip(clean,sealed))
     parts=None
     if key in ("idle","blink","nod","shake") and (changed or mouth_preview(root)):
         parts=layers.resting_face(clean)
@@ -114,7 +114,7 @@ def write_clip(dest,frames,seconds,repeat,plate=None):
                 bg.paste(rgba,mask=rgba.getchannel("A"))
                 yield bg.quantize(palette=palette,dither=Image.Dither.NONE)
         stream=images()
-        opts={"loop":repeat-1} if repeat>1 else {}
+        opts={"loop":0} if repeat==0 else {"loop":repeat-1} if repeat>1 else {}
         next(stream).save(target,save_all=True,append_images=stream,duration=delays,optimize=False,**opts)
         target.replace(dest)
 
@@ -124,6 +124,8 @@ class Playback:
     clip=None
     completed=None
     rig_version=None
+    part_motion=None
+    motion_setup=None
     preview_version=None
     duration=1
     repeat=1
@@ -131,38 +133,118 @@ class Playback:
 
     def history(self):
         if self.job:
+            self.note("진행 중인 작업이 끝나면 최근 작업을 열 수 있어요.")
             return
+        from concurrent.futures import ThreadPoolExecutor
         from datetime import datetime
-        d=tk.Toplevel(self,bg=T.PANEL,padx=18,pady=16)
-        d.title("최근 Live2D 결과")
-        d.transient(self)
-        d.grab_set()
-        label(d,"다시 볼 캐릭터를 고르세요",T.MINT,True).pack(fill="x")
-        items=recent()
-        if not items:
-            label(d,"아직 저장된 리깅 결과가 없습니다.").pack(pady=12)
+        from seams import strength
+        d=mb.Panel(self,"최근 작업",width=620,margins=(18,12,18,12))
+        d.content.addWidget(label("다시 볼 캐릭터를 고르세요","mint",True))
+        d.content.addWidget(label("다시 보정은 최초 AI 분리본을 사용합니다. 삭제한 작업은 Windows 휴지통에서 복원할 수 있어요.","dim",wrap=True))
+        rows=box("panel",(0,0,6,0),6)
+        d.content.addWidget(scrolled(rows),1)
+        status=label("","dim",wrap=True)
+        d.content.addWidget(status)
+        chosen={}
+        deleting=False
+
         def load(folder):
-            d.destroy()
-            self.load(path=folder/"character.psd")
+            if not deleting:
+                d.dismiss()
+                self.load(path=folder/"character.psd")
         def refine(folder):
-            d.destroy()
+            if deleting:
+                return
+            d.dismiss()
             if not self.discard():
                 return
             profile_path=folder/"profile.txt"
             profile=profile_path.read_text("ascii").strip() if profile_path.is_file() else "Balanced"
             self.load_separation(folder,profile,reuse=True)
-        label(d,"다시 보정은 최초 AI 분리본을 사용합니다. 기존 수동 편집은 원래 폴더에 남습니다.",T.DIM).pack(fill="x",pady=5)
-        for folder in items[:10]:
-            stamp=datetime.fromtimestamp((folder/"character.psd").stat().st_mtime).strftime("%m.%d  %H:%M")
-            from seams import strength
-            amount=strength(folder)
-            idle="idle" if amount==100 else f"idle-strength-{amount}"
-            cached=any((folder/"previews"/v/idle/"complete").is_file() for v in ("resting-face-v1-stable-eyes","resting-face-v2-stable-eyes","trimmed-features-v2-stable-eyes","resting-face-v2","trimmed-features-v2","resting-face-v1","resting-face-v1-paired","resting-face-v2-paired","trimmed-features-v2-paired",""))
-            line=tk.Frame(d,bg=T.PANEL)
-            line.pack(fill="x",pady=3)
-            if all((folder/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png")):
-                button(line,"다시 보정",lambda f=folder:refine(f)).pack(side="right",padx=(4,0))
-            button(line,stamp+"    "+folder.name+("   ·   바로 재생" if cached else ""),lambda f=folder:load(f)).pack(fill="x")
+
+        def in_use(folder):
+            # The open project still reads frames and the source picture from its folder.
+            paths=[self.completed,self.folder,self.origin and Path(self.origin).parent]
+            return any(p and Path(p)==folder for p in paths)
+
+        def update():
+            count=sum(c.isChecked() for c in chosen.values())
+            remove.set(text=f"선택한 작업 삭제 ({count})" if count else "선택한 작업 삭제",enabled=count and not deleting)
+            every.set(text="선택 해제" if chosen and count==len(chosen) else "모두 선택",enabled=chosen and not deleting)
+
+        def fill():
+            clear(rows.column)
+            chosen.clear()
+            items=recent()
+            if not items:
+                rows.column.addWidget(label("아직 저장된 리깅 결과가 없습니다."))
+            for folder in items:
+                stamp=datetime.fromtimestamp((folder/"character.psd").stat().st_mtime).strftime("%m.%d  %H:%M")
+                amount=strength(folder)
+                idle="idle" if amount==100 else f"idle-strength-{amount}"
+                cached=any((folder/"previews"/v/(idle+end)/"complete").is_file() for end in ("","-gaps") for v in ("resting-face-v1-stable-eyes","resting-face-v2-stable-eyes","trimmed-features-v2-stable-eyes","resting-face-v2","trimmed-features-v2","resting-face-v1","resting-face-v1-paired","resting-face-v2-paired","trimmed-features-v2-paired",""))
+                used=in_use(folder)
+                tick=check("",False,update)
+                tick.setEnabled(not used)
+                tick.setToolTip("현재 열려 있는 작업은 삭제할 수 없어요." if used else "삭제할 작업으로 선택")
+                if not used:
+                    chosen[folder]=tick
+                state="   ·   사용 중" if used else "   ·   바로 재생" if cached else ""
+                b=button(stamp+"    "+folder.name+state,lambda f=folder:load(f))
+                mark(b,left=True)
+                line=[tick,(b,1)]
+                if all((folder/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png")):
+                    line.append(button("다시 보정",lambda f=folder:refine(f)))
+                row(rows.column,*line)
+            rows.column.addStretch(1)
+            update()
+
+        def select_all():
+            value=not all(c.isChecked() for c in chosen.values())
+            for c in chosen.values():
+                c.setChecked(value)
+
+        def delete():
+            nonlocal deleting
+            folders=[f for f,c in chosen.items() if c.isChecked()]
+            if not folders or deleting:
+                return
+            if self.job or self.saving:
+                status.setText("진행 중인 작업이나 저장이 끝난 뒤 삭제하세요.")
+                return
+            names=folders[0].name if len(folders)==1 else f"{folders[0].name} 외 {len(folders)-1}개"
+            if not mb.ask("최근 작업 삭제",names+" 작업을 휴지통으로 옮길까요?\n모델, 파츠, 미리보기와 이 작업에서 만든 모션이 함께 이동합니다.",
+                          [("휴지통으로 이동",True),("취소",False)],d,False):
+                return
+            deleting=True
+            update()
+            status.setText(f"{len(folders)}개 작업을 휴지통으로 옮기는 중…")
+            pool=ThreadPoolExecutor(1)
+            task=pool.submit(trash,folders)
+            pool.shutdown(wait=False)
+            def finish():
+                nonlocal deleting
+                if not task.done():
+                    d.after(100,finish)
+                    return
+                deleting=False
+                left=[f for f in folders if f.exists()] if task.exception() else task.result()
+                fill()
+                done=len(folders)-len(left)
+                status.setText((f"{done}개 작업을 휴지통으로 옮겼어요." if done else "")+
+                    (f" {len(left)}개는 옮기지 못했어요. 폴더나 파일을 연 프로그램을 닫고 다시 시도하세요." if left else ""))
+            finish()
+
+        def leave():
+            if deleting:
+                status.setText("휴지통으로 옮기는 중이에요. 잠시만 기다려 주세요.")
+            else:
+                d.dismiss()
+        d.back=leave
+        every=button("모두 선택",select_all)
+        remove=button("선택한 작업 삭제",delete)
+        row(d.content,None,every,remove)
+        fill()
 
     def connect_result(self,folder,note="저장된 결과",requested=None,timing=None):
         from seams import strength
@@ -181,53 +263,92 @@ class Playback:
             self.note("모델에서 재생할 수 있는 원본 모션을 찾지 못했습니다.")
 
     def workflow(self):
-        if not hasattr(self,"parts"):
+        if not self.parts:
             return
         single=len(self.parts)==1
         done=self.completed is not None
         valid=done and self.rig_version==self.version
-        active="disabled" if self.job else "normal"
         if self.frames:
             action="파츠 편집으로 돌아가기"
-            tip="" if valid else "파츠가 바뀌었어요. 다시 리깅하세요."
+            tip="" if valid or self.clip=="parts" else "파츠가 바뀌었어요. 다시 리깅하세요."
         elif single:
             action="자동 배경 제거 후 제작"
-            tip="배경을 유지하려면 캔버스 위의 배경 제거 / 모자에서 설정하세요."
+            tip="배경을 유지하려면 그림 위의 배경 제거 / 모자에서 설정하세요."
         elif valid:
             action="기본 모션 재생"
             tip=""
         else:
             action="변경 사항으로 다시 리깅" if done else "모델 만들기"
-            tip="파츠를 확인한 뒤 모델을 만드세요."
-        self.step.config(text="모션 작업실" if valid else "그림 준비" if single else "모델 제작")
-        self.quick.normal_color=T.SOFT if valid else T.ACC
-        self.quick.config(state=active,text=action,command=self.next_action,
-                          bg=self.quick.normal_color,fg=T.FG if valid else T.BG)
-        if single and not self.frames:
-            if not self.manual.winfo_manager():
-                self.state_ai.pack(before=self.quick,fill="x")
-                self.manual.pack(before=self.help,fill="x",pady=(0,4))
-                self.split.pack(before=self.help,fill="x",pady=(0,4))
-            self.manual.config(state=active)
-        else:
-            for widget in (self.manual,self.split,self.state_ai):
-                widget.pack_forget()
-        self.help.config(text=tip,font=("맑은 고딕",-13 if tip else -1))
-        if done:
-            self.guide.pack_forget()
-            self.motion_panel.pack(fill="x")
-        else:
-            self.motion_panel.pack_forget()
-            self.guide.pack(fill="x")
-        for widget in (self.director,self.compose,self.editor):
-            widget.config(state=active if valid else "disabled")
-        self.folder_btn.config(state="normal" if done else "disabled")
-        self.gif_button.config(state=active if self.frames and not self.saving else "disabled")
+            tip="고개와 표정은 모델 만들기로, 고른 파츠만 움직이려면 파츠 모션으로 만드세요."
+        self.step.setText("모션 작업실" if valid or self.frames else "그림 준비" if single else "모델 제작")
+        idle=not self.job
+        self.quick.set(text=action,enabled=idle,primary=not valid)
+        start=single and not self.frames
+        for widget in (self.prepare_row,self.split,self.state_ai):
+            widget.setVisible(start)
+        for widget in (self.manual,self.parts_only):
+            widget.setEnabled(idle)
+        self.help.setText(tip)
+        self.help.setVisible(bool(tip))
+        self.guide.setVisible(not done and not self.frames and single)
+        self.motion_panel.setVisible(bool(done or self.frames))
+        self.more.setVisible(not start)
+        for widget in self.more_buttons:
+            widget.setEnabled(idle)
+        for widget in (self.director,self.compose):
+            widget.setEnabled(idle)
+        self.editor.setEnabled(idle and valid)
+        self.folder_btn.setEnabled(bool(done or self.motion_ready()))
+        self.gif_button.setEnabled(bool(idle and self.frames and not self.saving))
+        # An open page has its own history.
+        page=bool(self.tool_pages)
+        self.undo_btn.setEnabled(page or bool(self.past))
+        self.redo_btn.setEnabled(page or bool(self.future))
+        self.canvas.setCursor(Qt.CursorShape.ArrowCursor if self.frames or self.job else Qt.CursorShape.SizeAllCursor)
         self.gallery.update(done)
-        title="모션 선택" if not self.clip else getattr(self,"custom_name","내 모션")[:13] if self.clip=="custom" else CLIPS[self.clip][0]
-        if done and not valid:
+        title="모션 선택" if not self.clip else getattr(self,"custom_name","내 모션") if self.clip in ("custom","parts") else CLIPS[self.clip][0]
+        if done and not valid and self.clip!="parts":
             title="모션 선택"
-        self.preview_title.config(text=title,fg=T.MINT if self.clip else T.FG)
+        self.preview_title.setText(title)
+        mark(self.preview_title,role="mint" if self.clip else "")
+
+    def with_model(self,action):
+        """Run a tool that needs a current rig, or offer to build it."""
+        if self.job:
+            return
+        if self.completed and self.rig_version==self.version:
+            action()
+        elif len(self.parts)==1:
+            self.note("먼저 파츠를 분리하세요. 오른쪽의 자동 제작이나 파츠 분리를 사용할 수 있어요.")
+        elif mb.ask("모델 필요","현재 파츠로 만든 모델이 없어요. 지금 모델을 만들까요?",
+                    [("모델 만들기",True),("취소",False)],self,False):
+            self.rig()
+
+    def motion_ready(self):
+        return bool(self.part_motion and self.part_motion["version"]==self.version)
+
+    def use_scene(self,motion=None):
+        """Play a finished part motion with the editor's own player and exports."""
+        if motion:
+            self.part_motion=motion
+        motion=self.part_motion
+        self.edit_view()
+        if not all(f.is_file() for f in motion["frames"]):
+            self.part_motion=None
+            self.note("모션 파일이 없어요. 파츠 모션에서 다시 만들어 주세요.")
+            return
+        self.custom_name="파츠 모션"
+        self.preview_version=self.version
+        self.clip_fps=motion["fps"]
+        self.clip="parts"
+        self.frames=motion["frames"]
+        self.gallery.prompted=("parts",motion["seconds"],motion["repeat"])
+        self.gallery.loaded("parts",motion["seconds"])
+        self.workflow()
+        error=motion["root"]/"model-error.txt"
+        self.note("파츠 모션 완성 · GIF를 저장할 수 있어요. Live2D 모델은 만들지 못했어요. "+error.read_text("utf8")[:110] if error.is_file() else
+                  "파츠 모션 완성 · GIF 저장이나 내보내기의 파츠 모션 모델로 저장하세요.")
+        self.preview()
 
     def next_action(self):
         if self.frames:
@@ -246,6 +367,7 @@ class Playback:
         self.frames=()
         self.clip=None
         self.duration=1
+        self.player.setText("▶   미리보기")
         self.workflow()
         self.draw()
 
@@ -257,20 +379,21 @@ class Playback:
             return
         self.edit_view()
         source,folder=preview_source(self,key)
-        from seams import strength
+        from seams import repair_settings,strength
         percent=strength(self.completed)
         if percent!=100:
             folder=folder.parent/(folder.name+"-strength-"+str(percent))
+        import joints
+        repair=repair_settings(self.completed)
+        if repair and joints.read(self.completed) is None:
+            folder=folder.parent/(folder.name+"-gaps")  # Earlier previews were not repaired.
         frames=sorted(folder.glob("character_*.png"))
         if (folder/"complete").is_file() and len(frames)>1 and all(f.stat().st_size for f in frames):
             self.use_clip(key,frames)
             return
         if not rigging.ready():
-            self.note("PSD2Live가 필요합니다. 설정 → AI 설치에서 설치하세요.")
+            self.note("PSD2Live가 필요합니다. 환경 설정 → AI 설치에서 설치하세요.")
             return
-        import joints
-        cfg=joints.read(self.completed)
-        repair=cfg and cfg["gaps"] and cfg["amount"] and cfg["width"]
         self.job=render_clip(source,key,folder,percent,self.completed if repair else None)
         self.update_tools()
         self.activity.show("모션 미리보기",CLIPS[key][0]+" 프레임 생성 중")
@@ -280,7 +403,15 @@ class Playback:
     def poll_clip(self,key,folder,version):
         code=self.job.poll()
         if code is None:
+            # PSD2Live writes the frames one by one.
+            count=sum(1 for _ in folder.glob("character_*.png"))
+            total=round(self.available.get(key,0)*FPS)+1
+            self.activity.show("모션 미리보기",CLIPS[key][0]+" 프레임 생성 중"+(f"  {count}장" if count else ""),
+                               min(99,int(100*count/total)) if count and total>1 else None)
             self.after(250,self.poll_clip,key,folder,version)
+            return
+        from activity import cancelled
+        if cancelled(self):
             return
         self.job=None
         self.update_tools()
@@ -291,6 +422,7 @@ class Playback:
         (folder/"complete").touch()
         if self.version==version:
             self.use_clip(key,frames)
+            self.activity.celebrate("모션 완성")
 
     def use_clip(self,key,frames,fps=FPS):
         self.preview_version=self.version
@@ -299,12 +431,13 @@ class Playback:
         self.frames=frames
         self.gallery.loaded(key,self.available.get(key,max(1,len(frames)-1)/fps))
         self.workflow()
-        self.note("PSD2Live   ·   "+self.preview_title["text"]+"   ·   "+self.rig_note)
+        self.note("PSD2Live   ·   "+self.preview_title.full+"   ·   "+self.rig_note)
         self.preview()
 
     def clip_image(self,w,h):
+        """The current frame, fitted to w × h screen pixels."""
         i=round((self.phase or 0)*(len(self.frames)-1))
         with Image.open(self.frames[i]) as im:
-            scale=min((w-38)/im.width,(h-38)/im.height)
+            scale=min(w/im.width,h/im.height)
             return im.convert("RGBA").resize((max(1,round(im.width*scale)),max(1,round(im.height*scale))),
                                              Image.Resampling.BILINEAR)

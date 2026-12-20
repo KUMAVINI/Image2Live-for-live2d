@@ -37,13 +37,29 @@ def group(parts,mode):
     return result
 
 
-def pad_hidden(size,parts,radius):
-    """Grow colour only beneath an opaque neighbour. Leave visible pixels untouched."""
-    if radius<=0:
+CRACK=2
+FEATURES={"eyewhite","irides","eyelash","eyebrow","mouth","nose","입","코","눈썹","속눈썹"}
+
+
+def pad_hidden(size,parts,radius,crack=CRACK,every=False):
+    """Grow colour only beneath an upper neighbour. Leave exposed pixels untouched.
+
+    Known surfaces, or `every` layer but the face features, grow `radius` under
+    fully opaque cover so motion does not open a gap. Every other non-facial layer grows `crack` px, which also fills
+    under the soft edge of the part above. Two anti-aliased edges that meet
+    otherwise let the background show through as a thin line."""
+    if radius<=0 and crack<=0:
         return list(parts)
     import numpy as np
     from PIL import ImageOps
-    radius=max(1,min(32,round(radius*max(size)/1024)))
+    scale=max(size)/1024
+    radius=max(1,min(32,round(radius*scale))) if radius>0 else 0
+    crack=max(1,round(crack*scale)) if crack>0 else 0
+    # Inside the silhouette, including thin cracks, but not its outer soft edge.
+    k=2*crack+1
+    solid=layers.render(size,parts).getchannel("A").point(lambda v:255 if v else 0)
+    closed=solid.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
+    interior=joints.inside(closed,crack+1) if crack else Image.new("L",size)
     covered=Image.new("L",size)
     result=[]
     safe={"topwear","handwear","neck","face","ears","back hair","front hair","hood back",
@@ -53,16 +69,27 @@ def pad_hidden(size,parts,radius):
         if not p.visible or not p.opacity:
             continue
         alpha=p.image.getchannel("A")
-        if p.name.strip().lower() in safe and p.opacity==255:
-            x,y=p.x-radius,p.y-radius
-            box=x,y,p.x+p.image.width+radius,p.y+p.image.height+radius
-            cover=np.asarray(covered.crop(box))==255
+        key=p.name.strip().lower()
+        reach=max(radius if key in safe or every and key not in FEATURES else 0,0 if key in FEATURES else crack)
+        if reach and p.opacity==255:
+            x,y=p.x-reach,p.y-reach
+            box=x,y,p.x+p.image.width+reach,p.y+p.image.height+reach
+            above=np.asarray(covered.crop(box))
+            inner=np.asarray(interior.crop(box))==255
+            # Fully hidden pixels at any reach. Soft upper edges only within the crack reach.
+            cover=(above>=250)|((above>0)&inner)
+            data=np.array(ImageOps.expand(p.image,reach))
+            ring=np.asarray(ImageOps.expand(alpha.point(lambda v:255 if v else 0),reach)
+                            .filter(ImageFilter.MaxFilter(2*crack+1)))>0 if crack else np.zeros(cover.shape,bool)
+            cover&=(above>=250)|ring
             if cover.any():
-                data=np.array(ImageOps.expand(p.image,radius))
                 filled=data[:,:,3]>192
-                empty=cover & (data[:,:,3]==0)
+                soft=cover & filled & (data[:,:,3]<255)
+                data[soft,3]=255
+                empty=cover & ~filled
                 # Propagate interior colours in rings without sampling transparent RGB.
-                for _ in range(radius):
+                # `empty` already bounds the area. Extra rings cross a wide soft band.
+                for _ in range(reach+8):
                     edge=np.asarray(Image.fromarray(filled).convert("L").filter(ImageFilter.MaxFilter(3)))>0
                     rows,cols=np.nonzero(edge & empty)
                     if not len(rows):
@@ -83,20 +110,39 @@ def pad_hidden(size,parts,radius):
                 rect=image.getbbox()
                 if rect:
                     result[-1]=layers.Part(p.name,image.crop(rect),x+rect[0],y+rect[1])
-        if p.opacity==255:
-            covered.paste(255,(p.x,p.y,p.x+alpha.width,p.y+alpha.height),alpha.point(lambda a:255 if a==255 else 0))
+        effective=alpha if p.opacity==255 else alpha.point(lambda v:v*p.opacity//255)
+        rect=(p.x,p.y,p.x+alpha.width,p.y+alpha.height)
+        covered.paste(ImageChops.screen(covered.crop(rect),effective),(p.x,p.y))
     return result[::-1]
 
 
 def prepare(size,parts,profile,settings=None,reference=None,return_pair=False):
     cfg=settings or joints.DEFAULT
-    grouped=group(parts,profile)
-    if profile!="Advanced" and cfg["lock"]:
+    # Close soft cuts first. Merging two layers would bake the thin line into one.
+    grouped=group(pad_hidden(size,parts,0),profile)
+    if profile=="Advanced":
+        return (grouped,grouped) if return_pair else grouped
+    if cfg["lock"]:
         grouped=joints.bind(grouped)
-    fixed=pad_hidden(size,grouped,PROFILES[profile][0])
-    if profile!="Advanced":
-        fixed=joints.soften(size,fixed,cfg,reference)
+    fixed=joints.soften(size,pad_hidden(size,grouped,PROFILES[profile][0]),cfg,reference)
     return (grouped,fixed) if return_pair else fixed
+
+
+def seal(size,parts):
+    """Parts that were opened, cut or moved by hand. Only hidden pixels are added."""
+    return pad_hidden(size,parts,PROFILES["Balanced"][0])
+
+
+def repair_settings(folder):
+    """None when the rig asked for untouched parts."""
+    config=joints.read(folder)
+    if config is None:
+        profile=folder/"profile.txt"
+        if not (profile.is_file() and profile.read_text("ascii").strip()=="Advanced"):
+            config=joints.DEFAULT
+    if config and config["gaps"] and config["amount"] and config["width"] and (folder/"character.lms").is_file():
+        return config
+    return None
 
 
 def strength(folder):
@@ -211,6 +257,10 @@ def detail_job(app,original,fixed,done):
         if proc.poll() is None:
             app.after(200,poll)
             return
+        from activity import cancelled
+        if cancelled(app):
+            temp.cleanup()
+            return
         app.job=None
         app.update_tools()
         try:
@@ -222,7 +272,7 @@ def detail_job(app,original,fixed,done):
                     with Image.open(path.with_suffix(".out.png")) as im:
                         new.image.paste(im.convert("RGBA"),(0,0),extra)
             else:
-                from tkinter import messagebox
+                import panels as messagebox
                 if not messagebox.askyesno("AI 경계 보정 실패","기본 경계 확장만 적용하고 리깅할까요?",parent=app):
                     return
             done()
@@ -233,22 +283,18 @@ def detail_job(app,original,fixed,done):
 
 
 def options(app):
-    import tkinter as tk
-    import themes as T
-    from workspace import label,button,row
+    from panels import Panel, open_file
+    from workspace import Dial, Radios, box, button, check, label, row, scrolled, stack
     if app.job or app.saving:
         app.note("작업이 끝난 뒤 파츠 설정을 변경하세요.")
         return
-    win=tk.Toplevel(app,bg=T.PANEL,padx=20,pady=18)
-    win.title("파츠와 움직임")
-    win.transient(app)
-    win.grab_set()
-    win.bind("<Escape>",lambda e:win.destroy())
-    label(win,"파츠와 움직임",T.FG,True).pack(fill="x")
+    win=Panel(app,"파츠와 움직임",width=650,margins=(0,0,0,12))
+    page=box("panel",(16,12,16,6),8)
+    win.content.addWidget(scrolled(page),1)
+    c=page.column
     combined=len(app.parts)>1
-    profile=tk.StringVar(win,app.profile if not combined else "Balanced")
-    amount=tk.IntVar(win,app.motion_percent if not combined else 75)
-    summary=label(win,"",T.MINT)
+    start=app.profile if not combined else "Balanced"
+    percent=app.motion_percent if not combined else 75
     original=app.parts
     cached=getattr(app,"seam_base",None)
     if combined and not cached and app.completed and app.rig_version==app.version:
@@ -263,46 +309,34 @@ def options(app):
                 pass
     if cached and cached[0]==app.version:
         original=cached[1]
-        profile.set(cached[2])
-        amount.set(app.motion_percent)
-    def update():
-        name=profile.get()
-        width,value=PROFILES[name]
-        amount.set(value)
-        summary.config(text=f"경계 확장 {width}px  ·  1024px 캔버스 기준")
-    for name,text in [("Simple","옷과 장식, 얼굴 주변을 최대한 묶기"),
-                      ("Balanced","인접한 옷과 귀 장식을 묶기"),
-                      ("Advanced","파츠를 합치지 않고 그대로 유지")]:
-        tk.Radiobutton(win,text=name+"   ·   "+text,variable=profile,value=name,command=update,
-            anchor="w",bg=T.PANEL,fg=T.FG,selectcolor=T.BG,activebackground=T.SOFT,
-            activeforeground=T.ACC,font=("맑은 고딕",-14)).pack(fill="x",pady=4)
-    summary.pack(fill="x",pady=6)
-    summary.config(text=f"경계 확장 {PROFILES[profile.get()][0]}px  ·  1024px 캔버스 기준")
-    tk.Scale(win,label="머리와 몸의 움직임 (%)",from_=10,to=100,resolution=5,variable=amount,
-        orient="horizontal",bg=T.PANEL,fg=T.FG,troughcolor=T.SOFT,highlightthickness=0,
-        activebackground=T.ACC).pack(fill="x")
-    label(win,"눈 깜빡임과 입 모양은 유지합니다. WAV 립싱크에는 적용되지 않습니다.",T.DIM).pack(fill="x",pady=5)
-    label(win,"현재 파츠를 정리한 뒤 새 폴더에 리깅합니다. Ctrl+Z로 파츠를 되돌릴 수 있어요." if combined else
-          "다음 AI 파츠 분리부터 적용됩니다.",T.DIM).pack(fill="x")
+        start=cached[2]
+        percent=app.motion_percent
+    def describe():
+        summary.setText(f"경계 확장 {max(PROFILES[profile.get()][0],CRACK)}px  ·  1024px 캔버스 기준")
+        for item in switches:
+            item.setEnabled(profile.get()!="Advanced")
+    def picked():
+        amount.set(PROFILES[profile.get()][1])
+        describe()
+    profile=Radios([("Simple","Simple   ·   옷과 장식, 얼굴 주변을 최대한 묶기"),
+                    ("Balanced","Balanced   ·   인접한 옷과 귀 장식을 묶기"),
+                    ("Advanced","Advanced   ·   파츠를 합치지 않고 그대로 유지")],start,picked)
+    stack(c,*profile.items.values())
+    summary=label("","mint")
+    c.addWidget(summary)
+    amount=Dial("머리와 몸의 움직임",10,100,percent,5,"%")
+    stack(c,amount,label("눈 깜빡임과 입 모양은 유지합니다. WAV 립싱크에는 적용되지 않습니다.","dim",wrap=True),
+          label("현재 파츠를 정리한 뒤 새 폴더에 리깅합니다. Ctrl+Z로 파츠를 되돌릴 수 있어요." if combined else
+                "다음 AI 파츠 분리부터 적용됩니다.","dim",wrap=True))
     saved=joints.read(app.completed) if combined and app.completed and app.rig_version==app.version else None
-    settings=saved or (app.joint_settings if not combined or cached else joints.DEFAULT)
-    variables={key:(tk.BooleanVar if type(value) is bool else tk.IntVar)(win,value)
-               for key,value in settings.items()}
-    controls=row(win,4)
-    for key,caption,maximum in (("amount","경계 보정 (%)",100),("width","내부 블렌딩 (px)",12)):
-        tk.Scale(controls,label=caption,from_=0,to=maximum,variable=variables[key],orient="horizontal",
-                 bg=T.PANEL,fg=T.FG,troughcolor=T.SOFT,highlightthickness=0,activebackground=T.ACC
-                ).pack(side="left",expand=True,fill="x")
-    switches=row(win,3)
-    for key,caption in (("protect","원본 선 보호"),("lock","목 · 어깨 연결 고정"),("gaps","모션 틈새 보정")):
-        tk.Checkbutton(switches,text=caption,variable=variables[key],bg=T.PANEL,fg=T.FG,
-             selectcolor=T.BG,activebackground=T.PANEL,activeforeground=T.ACC).pack(side="left")
-    def state():
-        enabled="disabled" if profile.get()=="Advanced" else "normal"
-        for widget in (*controls.winfo_children(),*switches.winfo_children()):
-            widget.config(state=enabled)
-    state()
-    profile.trace_add("write",lambda *_:state())
+    settings=dict(saved or (app.joint_settings if not combined or cached else joints.DEFAULT))
+    amounts={"amount":Dial("경계 보정",0,100,settings["amount"],suffix="%"),
+             "width":Dial("내부 블렌딩",0,12,settings["width"],suffix="px")}
+    row(c,*[(d,1) for d in amounts.values()],spacing=18)
+    flags={"protect":check("원본 선 보호",settings["protect"]),"lock":check("목 · 어깨 연결 고정",settings["lock"]),
+           "gaps":check("모션 틈새 보정",settings["gaps"])}
+    row(c,*flags.values(),None,spacing=16)
+    switches=[*amounts.values(),*flags.values()]
     ref=None
     if combined:
         if app.seam_base and app.seam_base[0]==app.version:
@@ -314,44 +348,42 @@ def options(app):
             ref=merge_reference(app)
         def load_ref():
             nonlocal ref
-            from tkinter import filedialog as fd
             from PIL import ImageOps
             import cutout
-            path=fd.askopenfilename(parent=win,title="분리 전 같은 구도의 원본",initialdir=app.folder,
-                                    filetypes=[("원본 이미지","*.png *.jpg *.jpeg *.webp")])
+            path=open_file(win,"분리 전 같은 구도의 원본",app.folder)
             if path:
                 try:
                     with Image.open(path) as im:
                         ref=cutout.align(ImageOps.exif_transpose(im).convert("RGBA"),app.size)
                 except OSError:
-                    status.config(text="원본을 열 수 없어요. 다른 파일을 선택하세요.")
+                    status.setText("원본을 열 수 없어요. 다른 파일을 선택하세요.")
                     return
-                status.config(text="원본 색 복원 · "+Path(path).name[:26])
-        strip=row(win,2)
-        status=label(strip,"원본 색 복원 · 자동 연결" if ref is not None else "원본 없음 · 약한 색 차이만 보정",T.MINT)
-        status.pack(side="left")
-        button(strip,"원본 선택",load_ref).pack(side="right")
-
-    detail=tk.BooleanVar(win,False)
+                status.setText("원본 색 복원 · "+Path(path).name)
+        status=label("원본 색 복원 · 자동 연결" if ref is not None else "원본 없음 · 약한 색 차이만 보정","mint",elide=True)
+        row(c,(status,1),button("원본 선택",load_ref))
+    detail=None
     if combined:
         import background_ai as ai
         available=ai.LAMA.is_file() and ai.LAMA.stat().st_size==ai.LAMA_SIZE
-        tk.Checkbutton(win,text="숨은 경계 AI 채우기 · Big-LaMa" if available else "AI 채우기는 배경 복원에서 Big-LaMa 설치 후 사용 가능",
-            variable=detail,anchor="w",bg=T.PANEL,fg=T.FG,selectcolor=T.BG,activebackground=T.PANEL,
-            activeforeground=T.ACC,state="normal" if available else "disabled").pack(fill="x",pady=4)
+        detail=check("숨은 경계 AI 채우기 · Big-LaMa" if available else "AI 채우기는 배경 복원에서 Big-LaMa 설치 후 사용 가능")
+        detail.setEnabled(available)
+        c.addWidget(detail)
+    c.addStretch(1)
+    describe()
     def apply():
         name=profile.get()
-        config={k:v.get() for k,v in variables.items()}
+        config={**settings,**{k:d.value() for k,d in amounts.items()},**{k:f.isChecked() for k,f in flags.items()}}
         if combined:
             grouped,fixed=prepare(app.size,original,name,config,ref,True)
             if len(fixed)<2:
                 app.note("합치면 한 장만 남아요. Advanced를 선택하세요.")
-                win.destroy()
+                win.dismiss()
                 return
+        fill=bool(detail and detail.isChecked())
         app.joint_settings=config
         app.profile=name
-        app.motion_percent=amount.get()
-        win.destroy()
+        app.motion_percent=amount.value()
+        win.dismiss()
         def commit():
             clip=app.clip if app.clip in app.available else None
             app.record()
@@ -363,66 +395,60 @@ def options(app):
             app.refresh()
             app.rig(clip=clip)
         if combined:
-            if detail.get() and name!="Advanced":
+            if fill and name!="Advanced":
                 detail_job(app,grouped,fixed,commit)
             else:
                 commit()
         else:
             app.note(f"다음 분리 설정 · {name} · 움직임 {app.motion_percent}%")
-    actions=row(win,10)
-    button(actions,"취소",win.destroy).pack(side="left")
-    button(actions,"정리하고 다시 리깅" if combined else "설정 적용",apply,True).pack(side="right")
+    row(win.content,button("취소",win.dismiss),None,
+        button("정리하고 다시 리깅" if combined else "설정 적용",apply,True),margins=(16,0,16,0))
 
 
 def background(app):
-    import tkinter as tk
-    import themes as T
-    from tkinter import filedialog as fd
-    from workspace import button,label
     from PIL import ImageOps
+    from panels import Panel, IMAGES, open_file
+    from workspace import button, label
     if app.job or app.saving:
         app.note("제작 또는 저장이 끝난 뒤 배경을 변경하세요.")
         return
     if app.play:
         app.preview()
-    win=tk.Toplevel(app,bg=T.PANEL,padx=18,pady=16)
-    win.title("모션 배경")
-    win.transient(app)
-    win.grab_set()
-    win.bind("<Escape>",lambda e:win.destroy())
-    label(win,"모션 배경",T.FG,True).pack(fill="x")
-    label(win,"현재 모션과 길이를 유지합니다. GIF에도 함께 저장됩니다.",T.DIM).pack(fill="x",pady=7)
+    win=Panel(app,"모션 배경",width=480)
+    win.content.addWidget(label("현재 모션과 길이를 유지합니다. GIF에도 함께 저장됩니다.","dim",wrap=True))
     def set_plate(image):
         app.plate=image
         app.plate_cache=None
         app.dirty=True
-        win.destroy()
+        win.dismiss()
         app.draw()
-        app.note("배경을 바꿨어요. Ctrl+S로 LMS 프로젝트에 저장하세요.")
+        app.note("배경을 바꿨어요. Ctrl+S로 LMS 프로젝트에 저장하세요." if image is not None else "배경을 제거했어요.")
     def choose():
-        path=fd.askopenfilename(parent=win,title="모션에 사용할 배경",initialdir=app.folder,
-            filetypes=[("배경 이미지","*.png *.jpg *.jpeg *.webp *.bmp")])
+        path=open_file(win,"모션에 사용할 배경",app.folder,[("배경 이미지",IMAGES+" *.bmp")])
         if not path:
             return
         try:
             with Image.open(path) as im:
                 bg=ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"),app.size,method=Image.Resampling.LANCZOS)
         except (ValueError,OSError):
-            app.note("배경 이미지를 읽을 수 없어요.")
+            note.setText("배경 이미지를 읽을 수 없어요. 다른 파일을 선택하세요.")
             return
         set_plate(bg)
     def restore():
-        win.destroy()
+        win.dismiss()
         from cutout import Review
         ui=Review(app)
         ui.mode.set("keep")
         ui.mode_changed()
-    button(win,"배경 이미지 추가 · 교체",choose,True).pack(fill="x",pady=3)
+    win.content.addWidget(button("배경 이미지 추가 · 교체",choose,True))
     if len(app.parts)>1:
-        button(win,"원래 배경에서 빈자리 채우기",restore).pack(fill="x",pady=3)
+        win.content.addWidget(button("원래 배경에서 빈자리 채우기",restore))
     if app.plate is not None:
-        button(win,"배경 제거",lambda:set_plate(None)).pack(fill="x",pady=3)
-    button(win,"닫기",win.destroy).pack(fill="x",pady=3)
+        win.content.addWidget(button("배경 제거",lambda:set_plate(None)))
+    win.content.addWidget(button("닫기",win.dismiss))
+    note=label("","warn",wrap=True)
+    win.content.addWidget(note)
+    win.content.addStretch(1)
 
 
 if __name__=="__main__":
@@ -433,6 +459,6 @@ if __name__=="__main__":
         render(Path(sys.argv[1]),sys.argv[2],dest,int(sys.argv[4]),int(sys.argv[5]))
         if len(sys.argv)>6:
             folder=Path(sys.argv[6])
-            config=joints.read(folder)
+            config=repair_settings(folder)
             if config:
                 joints.repair_frames(dest,folder,config)

@@ -155,14 +155,14 @@ def bridge(frame,interior,radius,amount):
     return (Image.fromarray(result) if count else frame),count
 
 
-def repair_frames(dest,folder,config):
+def repair_frames(dest,folder,config,pattern="character_*.png",rest=None):
     if not config["gaps"] or not config["width"] or not config["amount"]:
         return
-    size,parts=layers.read(folder/"character.lms")
+    size,parts=rest or layers.read(folder/"character.lms")
     rest=layers.render(size,parts).getchannel("A")
     interior=None
     total=0
-    for path in sorted(dest.glob("character_*.png")):
+    for path in sorted(dest.glob(pattern)):
         with Image.open(path) as im:
             frame=im.convert("RGBA")
         if interior is None:

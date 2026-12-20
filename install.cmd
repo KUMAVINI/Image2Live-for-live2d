@@ -21,11 +21,11 @@ if /i not "%PROCESSOR_ARCHITECTURE%"=="AMD64" if /i not "%PROCESSOR_ARCHITEW6432
 call :check 2>nul && goto done
 echo [1/3] Preparing a private Python 3.14 environment...
 if exist ".venv\Scripts\pythonw.exe" if exist "%PY%" (
-  "%PY%" -I -c "import sys,tkinter,pip; assert sys.version_info[:2]==(3,14) and sys.maxsize>2**32; tkinter.Tcl()" 2>nul && goto packages
+  "%PY%" -I -c "import sys,pip; assert sys.version_info[:2]==(3,14) and sys.maxsize>2**32" 2>nul && goto packages
 )
 rem Use a working system interpreter if present. Skip Store installer aliases.
 for /f "delims=" %%P in ('where.exe $PATH:python.exe 2^>nul ^| findstr.exe /i /v "WindowsApps"') do (
-  "%%P" -I -c "import sys,tkinter,venv; assert sys.version_info[:2]==(3,14) and sys.maxsize>2**32; tkinter.Tcl()" 2>nul && (
+  "%%P" -I -c "import sys,venv; assert sys.version_info[:2]==(3,14) and sys.maxsize>2**32" 2>nul && (
     "%%P" -I -m venv .venv && goto packages
   )
 )
@@ -40,7 +40,7 @@ call :verifyuv || goto fail
 :packages
 echo [2/3] Installing GUI packages...
 "%PY%" -I -m pip install --disable-pip-version-check --only-binary=:all: --retries 3 -r requirements.txt || goto fail
-echo [3/3] Verifying Python, Tk and image support...
+echo [3/3] Verifying Python, Qt and image support...
 call :check || goto fail
 echo Image2Live is ready.
 :done
@@ -50,7 +50,7 @@ exit /b 0
 :check
 if not exist ".venv\Scripts\pythonw.exe" exit /b 1
 if not exist "%PY%" exit /b 1
-"%PY%" -I -c "import sys,tkinter,numpy,PIL,psd_tools,importlib.metadata as m; assert sys.version_info[:2]==(3,14) and sys.maxsize>2**32 and m.version('Pillow')=='13.0.0' and m.version('psd-tools')=='1.28.0'; tkinter.Tcl()"
+"%PY%" -I -c "import sys,numpy,PySide6.QtWidgets,PIL,psd_tools,importlib.metadata as m; assert sys.version_info[:2]==(3,14) and sys.maxsize>2**32 and m.version('Pillow')=='13.0.0' and m.version('psd-tools')=='1.28.0' and m.version('JPype1')=='1.8.1' and m.version('PySide6-Essentials')=='6.12.1'"
 exit /b %errorlevel%
 
 :verifyuv

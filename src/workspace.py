@@ -1,286 +1,823 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
-"""Desktop layout for the layer and motion workspace."""
+"""Shared Qt widgets and the desktop layout for the layer and motion workspace."""
+from collections import namedtuple
+from pathlib import Path
+import sys
+
+from PySide6 import QtCore, QtGui, QtWidgets as Q
+from PySide6.QtCore import Qt
 import themes as T
-import tkinter as tk
-from PIL import ImageTk
 
-FONT = ("맑은 고딕",-14)
+Point = namedtuple("Point","x y")
 
 
-def label(parent, text, color=None, big=False):
-    color=color or T.FG
-    return tk.Label(parent,text=text,bg=parent["bg"],fg=color,anchor="w",
-                    font=("맑은 고딕",-17 if big else -13,"bold" if big else "normal"))
+def stylesheet():
+    """Only simple surfaces use QSS. Fusion draws inputs and scroll bars from the palette."""
+    return f"""
+    QFrame[surface="bg"] {{ background:{T.BG}; }}
+    QFrame[surface="panel"] {{ background:{T.PANEL}; }}
+    QFrame[surface="soft"] {{ background:{T.SOFT}; border-radius:8px; }}
+    QFrame[surface="rule"] {{ background:{T.SOFT}; }}
+    QFrame[edge="side"] {{ border-left:1px solid {T.DOT}; }}
+    QLabel {{ background:transparent; color:{T.FG}; }}
+    QLabel[role="dim"] {{ color:{T.DIM}; }}
+    QLabel[role="accent"] {{ color:{T.ACC}; }}
+    QLabel[role="mint"] {{ color:{T.MINT}; }}
+    QLabel[role="warn"] {{ color:{T.WARN}; }}
+    QLabel[big="true"] {{ font-size:17px; font-weight:bold; }}
+    QPushButton {{ background:{T.SOFT}; color:{T.FG}; border:1px solid transparent; border-radius:6px;
+                   padding:6px 10px; font-weight:bold; }}
+    QPushButton[small="true"] {{ padding:3px 6px; }}
+    QPushButton[left="true"] {{ text-align:left; }}
+    QPushButton:hover {{ background:{T.HOVER}; }}
+    QPushButton:focus {{ border:1px solid {T.ACC}; }}
+    QPushButton[primary="true"] {{ background:{T.ACC}; color:{T.BG}; }}
+    QPushButton[primary="true"]:hover {{ background:{T.MINT}; }}
+    QPushButton[primary="true"]:focus {{ border:1px solid {T.FG}; }}
+    QPushButton[selected="true"] {{ background:{T.SELECT}; color:{T.ACC}; }}
+    QPushButton:disabled, QPushButton[primary="true"]:disabled {{ background:{T.SOFT}; color:{T.OFF}; }}
+    QPushButton::menu-indicator {{ image:none; width:0; }}
+    QMenu {{ background:{T.PANEL}; color:{T.FG}; border:1px solid {T.DOT}; padding:4px; }}
+    QMenu::item {{ padding:6px 22px; }}
+    QMenu::item:selected {{ background:{T.SELECT}; color:{T.ACC}; }}
+    QMenu::item:disabled {{ color:{T.OFF}; }}
+    QToolTip {{ background:{T.PANEL}; color:{T.FG}; border:1px solid {T.DOT}; }}
+    """
 
 
-def button(parent,text,fn,primary=False):
-    b = tk.Button(parent,text=text,command=fn,bg=T.ACC if primary else T.SOFT,
-                  fg=T.BG if primary else T.FG,activebackground=T.MINT,activeforeground=T.BG,
-                  bd=0,padx=11,pady=7,cursor="hand2",font=("맑은 고딕",-13,"bold"),
-                  disabledforeground="#9290aa",highlightthickness=0)
-    def highlight(event):
-        if str(b["state"]) != "disabled":
-            b.normal_color = b["bg"]
-            b.config(bg=T.MINT if primary else T.HOVER)
-    def leave(event):
-        if b["bg"] in (T.MINT,T.HOVER):
-            b.config(bg=getattr(b,"normal_color",T.SOFT))
-    b.bind("<Enter>",highlight)
-    b.bind("<Leave>",leave)
-    return b
+def style():
+    app=Q.QApplication.instance()
+    colors=QtGui.QPalette()
+    R=QtGui.QPalette.ColorRole
+    for role,value in ((R.Window,T.PANEL),(R.WindowText,T.FG),(R.Base,T.BG),(R.AlternateBase,T.SOFT),
+                       (R.Text,T.FG),(R.Button,T.SOFT),(R.ButtonText,T.FG),(R.BrightText,T.MINT),
+                       (R.Highlight,T.ACC),(R.HighlightedText,T.BG),(R.PlaceholderText,T.DIM),
+                       (R.ToolTipBase,T.PANEL),(R.ToolTipText,T.FG),(R.Link,T.ACC),(R.Accent,T.ACC)):
+        colors.setColor(role,QtGui.QColor(value))
+    for role in (R.WindowText,R.Text,R.ButtonText):
+        colors.setColor(QtGui.QPalette.ColorGroup.Disabled,role,QtGui.QColor(T.OFF))
+    colors.setColor(QtGui.QPalette.ColorGroup.Disabled,R.Highlight,QtGui.QColor(T.DOT))
+    app.setPalette(colors)
+    app.setStyleSheet(stylesheet())
 
 
-def row(parent,pady=0):
-    f=tk.Frame(parent,bg=parent["bg"])
-    f.pack(fill="x",pady=pady)
-    return f
+class Look(Q.QProxyStyle):
+    """Fusion outlines a check box darker than its surface, which vanishes on a black theme."""
+    def drawPrimitive(self,element,option,painter,widget=None):
+        radio=element==Q.QStyle.PrimitiveElement.PE_IndicatorRadioButton
+        if not radio and element!=Q.QStyle.PrimitiveElement.PE_IndicatorCheckBox:
+            super().drawPrimitive(element,option,painter,widget)
+            return
+        S=Q.QStyle.StateFlag
+        on=bool(option.state&S.State_On)
+        enabled=bool(option.state&S.State_Enabled)
+        active=bool(option.state&(S.State_HasFocus|S.State_MouseOver))
+        fill=T.ACC if enabled else T.OFF
+        side=min(option.rect.width(),option.rect.height())-1.
+        area=QtCore.QRectF(0,0,side,side)
+        area.moveCenter(QtCore.QRectF(option.rect).center())
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setPen(line_pen(fill if on or active and enabled else T.DIM if enabled else T.OFF))
+        painter.setBrush(QtGui.QColor(fill if on and not radio else T.BG))
+        radius=side/2 if radio else 3
+        painter.drawRoundedRect(area,radius,radius)
+        if on and radio:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QtGui.QColor(fill))
+            painter.drawEllipse(area.center(),side*.26,side*.26)
+        elif on:
+            x,y=area.x(),area.y()
+            painter.setPen(line_pen(T.BG,2))
+            painter.drawPolyline([QtCore.QPointF(x+side*a,y+side*b) for a,b in ((.24,.53),(.43,.71),(.77,.31))])
+        painter.restore()
 
 
-def prompt(app,title,description,initial=None,limits=None,accept="적용"):
-    dialog=tk.Toplevel(app,bg=T.PANEL,padx=22,pady=18)
-    dialog.withdraw()
-    dialog.title(title)
-    dialog.transient(app)
-    dialog.resizable(False,False)
-    label(dialog,title,T.ACC,True).pack(fill="x")
-    info=label(dialog,description)
-    info.config(wraplength=330,justify="left")
-    info.pack(fill="x",pady=(7,12))
-    result=None
-    focus=None
-    if initial is not None:
-        value=tk.StringVar(dialog,value=str(initial))
-        focus=tk.Entry(dialog,textvariable=value,bg=T.BG,fg=T.FG,insertbackground=T.ACC,
-                       selectbackground=T.ACC,selectforeground=T.BG,relief="flat",width=32,
-                       highlightthickness=1,highlightcolor=T.ACC,highlightbackground=T.SOFT,font=FONT)
-        focus.pack(fill="x",ipady=7)
-        focus.selection_range(0,"end")
-        if limits:
-            lo,hi=limits
-            def sync(raw):
-                try:
-                    n=float(raw)
-                    if lo<=n<=hi and (type(initial) is float or n.is_integer()):
-                        scale.set(n)
-                except ValueError:
-                    pass
-            def slide(raw):
-                n=type(initial)(float(raw))
-                try:
-                    if float(value.get())==n:
-                        return
-                except ValueError:
-                    pass
-                value.set(str(n))
-            scale=tk.Scale(dialog,from_=lo,to=hi,resolution=1 if type(initial) is int else .1,
-                           orient="horizontal",showvalue=False,bg=T.ACC,activebackground=T.MINT,
-                           troughcolor=T.SOFT,highlightthickness=0,bd=0,sliderrelief="flat",
-                           width=10,sliderlength=16)
-            scale.set(initial)
-            scale.config(command=slide)
-            scale.pack(fill="x",pady=(12,0))
-            focus.bind("<KeyRelease>",lambda e:sync(value.get()))
-        error=label(dialog,"",T.MINT)
-        error.pack(fill="x",pady=3)
-    def submit(event=None):
-        nonlocal result
-        if initial is None:
-            result=True
+def application():
+    app=Q.QApplication.instance()
+    if app is None:
+        app=Q.QApplication(sys.argv[:1])
+    if not app.property("image2live"):
+        app.setProperty("image2live",True)
+        app.setStyle(Look("Fusion"))
+        font=QtGui.QFont("맑은 고딕")
+        font.setPixelSize(13)
+        app.setFont(font)
+        korean=QtCore.QTranslator(app)
+        if korean.load("qtbase_ko",QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.LibraryPath.TranslationsPath)):
+            app.installTranslator(korean)
+        style()
+    return app
+
+
+def after(owner,ms,fn,*args):
+    """Run once on the UI thread. Stops with its owner. Call .stop() to cancel."""
+    timer=QtCore.QTimer(owner)
+    timer.setSingleShot(True)
+    def fire():
+        timer.deleteLater()
+        if not getattr(owner,"closed",False):
+            fn(*args)
+    timer.timeout.connect(fire)
+    timer.start(int(ms))
+    return timer
+
+
+def mark(widget,**values):
+    """Change style properties and repaint."""
+    changed=False
+    for key,value in values.items():
+        if widget.property(key)!=value:
+            widget.setProperty(key,value)
+            changed=True
+    if changed:
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+        widget.update()
+
+
+class ElideLabel(Q.QLabel):
+    """One line that never widens its parent. The full text stays in the tooltip."""
+    def __init__(self,text="",mode=Qt.TextElideMode.ElideRight):
+        super().__init__()
+        self.mode=mode
+        self.full=""
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(Q.QSizePolicy.Policy.Ignored,Q.QSizePolicy.Policy.Preferred)
+        self.setText(text)
+
+    def setText(self,text):
+        self.full=str(text)
+        self.fit()
+
+    def fit(self):
+        shown=self.fontMetrics().elidedText(self.full.replace("\n"," "),self.mode,max(20,self.width()-2))
+        super().setText(shown)
+        self.setToolTip(self.full if shown!=self.full else "")
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self.fit()
+
+
+def label(text="",role="",big=False,wrap=False,elide=False):
+    item=ElideLabel(text) if elide else Q.QLabel(str(text))
+    item.setTextFormat(Qt.TextFormat.PlainText)
+    item.setProperty("role",role)
+    item.setProperty("big",big)
+    item.setWordWrap(wrap)
+    if elide:
+        item.ensurePolished()
+    return item
+
+
+class Button(Q.QPushButton):
+    """Takes focus from Tab only, so Space keeps controlling playback after a click."""
+    def __init__(self,text,action,primary=False,small=False):
+        super().__init__(text)
+        self.action=action
+        self.setProperty("primary",primary)
+        self.setProperty("small",small)
+        self.setAutoDefault(False)  # Enter belongs to the focused control.
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clicked.connect(lambda *_:self.action() if self.action else None)
+
+    def keyPressEvent(self,event):
+        if event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):
+            self.click()
         else:
-            try:
-                item=type(initial)(value.get().strip())
-                if limits and not lo<=item<=hi or not limits and not item:
-                    raise ValueError
-            except ValueError:
-                error.config(text=f"{lo} ~ {hi} 범위의 숫자를 입력하세요." if limits else "이름을 입력하세요.")
-                return
-            result=item
-        dialog.destroy()
-    actions=row(dialog)
-    cancel=button(actions,"취소",dialog.destroy)
-    cancel.pack(side="left",expand=True,fill="x",padx=(0,5))
-    button(actions,accept,submit,True).pack(side="left",expand=True,fill="x")
-    dialog.bind("<Escape>",lambda e:dialog.destroy())
-    if focus:
-        focus.bind("<Return>",submit)
-    dialog.update_idletasks()
-    x=app.winfo_rootx()+(app.winfo_width()-dialog.winfo_reqwidth())//2
-    y=app.winfo_rooty()+(app.winfo_height()-dialog.winfo_reqheight())//2
-    dialog.geometry(f"+{max(0,x)}+{max(0,y)}")
-    dialog.deiconify()
-    dialog.grab_set()
-    (focus or cancel).focus_set()
-    app.wait_window(dialog)
+            super().keyPressEvent(event)
+
+    def set(self,text=None,enabled=None,primary=None,selected=None,action=None):
+        if text is not None:
+            self.setText(text)
+        if enabled is not None:
+            self.setEnabled(bool(enabled))
+        if primary is not None:
+            mark(self,primary=primary)
+        if selected is not None:
+            mark(self,selected=selected)
+        if action is not None:
+            self.action=action
+
+
+def button(text,action=None,primary=False,small=False):
+    return Button(text,action,primary,small)
+
+
+def box(surface="",margins=(0,0,0,0),spacing=6,width=None):
+    """A frame with a vertical layout in .column."""
+    frame=Q.QFrame()
+    frame.setProperty("surface",surface)
+    frame.column=Q.QVBoxLayout(frame)
+    frame.column.setContentsMargins(*margins)
+    frame.column.setSpacing(spacing)
+    if width:
+        frame.setFixedWidth(width)
+    return frame
+
+
+def row(parent,*items,spacing=6,margins=(0,0,0,0)):
+    """Add a horizontal line. Items are widgets, (widget, stretch) pairs or None for a spacer."""
+    line=Q.QHBoxLayout()
+    line.setContentsMargins(*margins)
+    line.setSpacing(spacing)
+    for item in items:
+        if item is None:
+            line.addStretch(1)
+        elif isinstance(item,tuple):
+            line.addWidget(*item)
+        else:
+            line.addWidget(item)
+    if parent is not None:
+        parent.addLayout(line)
+    return line
+
+
+def stack(parent,*items):
+    for item in items:
+        parent.addWidget(item)
+
+
+def rule():
+    line=Q.QFrame()
+    line.setProperty("surface","rule")
+    line.setFixedHeight(1)
+    return line
+
+
+def scrolled(content,width=None):
+    """Keep every control reachable in a short window."""
+    area=Q.QScrollArea()
+    area.setWidget(content)
+    area.setWidgetResizable(True)
+    area.setFrameShape(Q.QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    if width:
+        area.setFixedWidth(width)
+    return area
+
+
+def clear(layout):
+    while layout.count():
+        item=layout.takeAt(0)
+        if item.widget():
+            item.widget().hide()
+            item.widget().deleteLater()
+        elif item.layout():
+            clear(item.layout())
+
+
+def check(text,value=False,action=None):
+    item=Q.QCheckBox(text)
+    item.setChecked(bool(value))
+    item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+    if action:
+        item.toggled.connect(lambda *_:action())
+    return item
+
+
+def spin(value,low,high,step=1,decimals=0):
+    item=Q.QDoubleSpinBox() if decimals else Q.QSpinBox()
+    if decimals:
+        item.setDecimals(decimals)
+    item.setRange(low,high)
+    item.setSingleStep(step)
+    item.setValue(value)
+    item.setMinimumHeight(28)
+    return item
+
+
+def entry(text="",hint=""):
+    item=Q.QLineEdit(str(text))
+    item.setPlaceholderText(hint)
+    item.setMinimumHeight(30)
+    return item
+
+
+class Radios:
+    """A set of radio buttons that reads like one value. Only user clicks call the action."""
+    def __init__(self,options,value,action=None):
+        self.group=Q.QButtonGroup()
+        self.items={}
+        for key,text in options:
+            item=self.items[key]=Q.QRadioButton(text)
+            item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            self.group.addButton(item)
+        self.set(value)
+        if action:
+            self.group.buttonClicked.connect(lambda *_:action())
+
+    def get(self):
+        return next((k for k,item in self.items.items() if item.isChecked()),None)
+
+    def set(self,value):
+        self.items[value].setChecked(True)
+
+
+class Slider(Q.QSlider):
+    def __init__(self):
+        super().__init__(Qt.Orientation.Horizontal)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setMinimumHeight(20)
+
+    def wheelEvent(self,event):
+        event.ignore()  # Scrolling a panel must not change its settings.
+
+
+class Dial(Q.QWidget):
+    """Caption, current value and slider. Supports fractional steps."""
+    changed=QtCore.Signal(float)
+
+    def __init__(self,caption,low,high,value,step=1,suffix=""):
+        super().__init__()
+        self.caption=caption
+        self.suffix=suffix
+        column=Q.QVBoxLayout(self)
+        column.setContentsMargins(0,0,0,0)
+        column.setSpacing(2)
+        self.text=label("")
+        self.shown=label("","accent")
+        row(column,self.text,None,self.shown)
+        self.slider=Slider()
+        column.addWidget(self.slider)
+        self.slider.valueChanged.connect(self.moved)
+        self.span(low,high,step,value)
+
+    def span(self,low,high,step,value):
+        self.low,self.high,self.step=low,high,step
+        self.slider.blockSignals(True)
+        self.slider.setRange(0,round((high-low)/step))
+        self.slider.blockSignals(False)
+        self.set(value)
+
+    def value(self):
+        raw=self.low+self.slider.value()*self.step
+        return int(raw) if isinstance(self.step,int) else round(raw,4)
+
+    def set(self,value,quiet=True):
+        self.slider.blockSignals(quiet)
+        self.slider.setValue(round((value-self.low)/self.step))
+        self.slider.blockSignals(False)
+        self.show_value()
+
+    def nudge(self,delta):
+        self.set(max(self.low,min(self.high,self.value()+delta)),False)
+
+    def show_value(self):
+        self.text.setText(self.caption)
+        self.shown.setText(f"{self.value():g}{self.suffix}")
+
+    def moved(self,*_):
+        self.show_value()
+        self.changed.emit(self.value())
+
+
+def pixmap(image,ratio=1.):
+    """PIL image to a pixmap whose pixels match the screen."""
+    if image.mode!="RGBA":
+        image=image.convert("RGBA")
+    data=image.tobytes()
+    raw=QtGui.QImage(data,image.width,image.height,image.width*4,QtGui.QImage.Format.Format_RGBA8888)
+    result=QtGui.QPixmap.fromImage(raw)
+    result.setDevicePixelRatio(ratio)
     return result
 
 
-def rule(parent):
-    tk.Frame(parent,bg=T.SOFT,height=1).pack(fill="x",pady=9)
+def line_pen(color,width=1.,dash=None):
+    pen=QtGui.QPen(QtGui.QColor(color),width)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    if dash:
+        pen.setDashPattern(dash)
+    return pen
 
 
-class Stack(tk.Canvas):
-    def __init__(self,parent,app):
-        super().__init__(parent,bg=T.PANEL,highlightthickness=0,width=210,height=100)
-        self.app = app
-        self.pack(fill="both",expand=True)
-        self.bind("<Button-1>",self.click)
-        self.bind("<Double-1>",lambda e:app.rename())
-        self.bind("<MouseWheel>",lambda e:self.yview_scroll(-1 if e.delta>0 else 1,"units"))
-        self.config(yscrollincrement=46)
-        self.cache = {}
+class View(Q.QWidget):
+    """A drawing surface. Owners assign the handlers they need."""
+    def __init__(self,paint,resized=None,cursor=Qt.CursorShape.CrossCursor):
+        super().__init__()
+        self.paint=paint
+        self.resized=resized
+        self.press={}
+        self.drag={}
+        self.release=self.hover=self.leave=self.wheel=None
+        self.setCursor(cursor)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setMinimumSize(60,60)
 
-    def click(self,e):
-        i=len(self.app.parts)-1-int(self.canvasy(e.y)//46)
-        if i not in range(len(self.app.parts)):
+    @staticmethod
+    def at(event):
+        return Point(event.position().x(),event.position().y())
+
+    def paintEvent(self,event):
+        painter=QtGui.QPainter(self)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(),QtGui.QColor(T.STAGE))
+        self.paint(painter)
+        painter.end()
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if self.resized:
+            self.resized()
+
+    def mousePressEvent(self,event):
+        handler=self.press.get(event.button())
+        if handler:
+            handler(self.at(event))
+
+    def mouseMoveEvent(self,event):
+        for key,handler in self.drag.items():
+            if event.buttons() & key:
+                handler(self.at(event))
+                return
+        if self.hover:
+            self.hover(self.at(event))
+
+    def mouseReleaseEvent(self,event):
+        if self.release and event.button()==Qt.MouseButton.LeftButton:
+            self.release(self.at(event))
+
+    def leaveEvent(self,event):
+        if self.leave:
+            self.leave()
+
+    def wheelEvent(self,event):
+        if self.wheel and event.angleDelta().y():
+            self.wheel(self.at(event),event.angleDelta().y())
+
+
+def prompt(parent,title,description,initial=None,limits=None,accept="적용"):
+    """Ask in a separate window. Returns True, the entered value or None."""
+    from panels import Dialog
+    dialog=Dialog(parent,title)
+    dialog.text(description)
+    result=None
+    focus=None
+    if initial is not None:
+        error=label("","warn")
+        error.hide()
+        if limits:
+            fraction=type(initial) is float
+            focus=spin(initial,*limits,.1 if fraction else 1,1 if fraction else 0)
+            dial=Dial("",*limits,initial,.1 if fraction else 1)
+            dial.shown.hide()
+            dial.changed.connect(lambda v:focus.setValue(type(initial)(v)))
+            focus.valueChanged.connect(dial.set)
+            stack(dialog.body,focus,dial)
+            line=focus.lineEdit()
+        else:
+            focus=line=entry(initial)
+            dialog.body.addWidget(focus)
+        dialog.body.addWidget(error)
+        line.returnPressed.connect(lambda:submit())
+    def submit():
+        nonlocal result
+        if initial is None:
+            result=True
+        elif limits:
+            focus.interpretText()
+            result=type(initial)(focus.value())
+        else:
+            result=focus.text().strip()
+            if not result:
+                result=None
+                error.setText("이름을 입력하세요.")
+                error.show()
+                return
+        dialog.accept()
+    cancel=button("취소",dialog.reject)
+    row(dialog.body,None,cancel,button(accept,submit,True),spacing=8,margins=(0,10,0,0))
+    (focus or cancel).setFocus()
+    if focus:
+        focus.selectAll()
+    dialog.run()
+    return result
+
+
+# ---------------------------------------------------------------- main window
+
+class Stage(View):
+    """Character preview with its backdrop."""
+    def __init__(self,app):
+        super().__init__(self.picture,app.draw,Qt.CursorShape.SizeAllCursor)
+        self.app=app
+        self.back=None
+        self.key=None
+        left=Qt.MouseButton.LeftButton
+        self.press[left]=app.start_drag
+        self.drag[left]=app.drag
+        self.release=app.end_drag
+
+    def backdrop(self):
+        w,h,ratio=self.width(),self.height(),self.devicePixelRatioF()
+        key=(w,h,ratio,self.app.backdrop,T.STAGE)
+        if key!=self.key:
+            self.key=key
+            self.back=QtGui.QPixmap(round(w*ratio),round(h*ratio))
+            self.back.setDevicePixelRatio(ratio)
+            bg,dot,halo=[(T.STAGE,T.DOT,T.HALO),("#f3eeff","#d7ceed","#e5dafa"),("#181a20","#32353f","#232630")][self.app.backdrop]
+            self.back.fill(QtGui.QColor(bg))
+            p=QtGui.QPainter(self.back)
+            p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+            r=min(w,h)*.415
+            p.setPen(line_pen(dot))
+            p.setBrush(QtGui.QColor(halo))
+            p.drawEllipse(QtCore.QPointF(w/2,h/2),r,r)
+            for i in range(12,w,24):
+                for j in range(12,h,24):
+                    p.fillRect(i,j,2,2,QtGui.QColor(dot))
+            p.end()
+            self.dot=dot
+        return self.back
+
+    def picture(self,p):
+        a=self.app
+        p.drawPixmap(0,0,self.backdrop())
+        if a.photo is None:
+            return
+        x,y,w,h=a.sprite
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(line_pen(self.dot,1,[3,7]))
+        p.drawRect(QtCore.QRectF(x,y,w,h))
+        p.drawPixmap(QtCore.QPointF(x,y),a.photo)
+        part=a.part
+        if not a.play and not a.frames and part.visible:
+            p.setPen(line_pen(T.MINT,1.2,[4,3]))
+            p.drawRect(QtCore.QRectF(x+part.x*a.scale,y+part.y*a.scale,
+                                     part.image.width*a.scale,part.image.height*a.scale))
+
+
+class Timeline(Q.QWidget):
+    def __init__(self,app):
+        super().__init__()
+        self.app=app
+        self.setFixedHeight(30)
+        self.setMinimumWidth(80)
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        w=self.width()
+        p.setPen(line_pen(T.SOFT,4))
+        p.drawLine(5,15,w-5,15)
+        if self.app.frames:
+            x=5+(w-10)*(self.app.phase or 0)
+            p.setPen(line_pen(T.ACC,4))
+            p.drawLine(QtCore.QPointF(5,15),QtCore.QPointF(x,15))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QtGui.QColor(T.ACC))
+            p.drawEllipse(QtCore.QPointF(x,15),6,6)
+        p.end()
+
+    def mousePressEvent(self,event):
+        if self.app.frames:
+            self.app.seek((event.position().x()-5)/max(1,self.width()-10))
+
+    def mouseMoveEvent(self,event):
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self.mousePressEvent(event)
+
+
+class Rows(Q.QWidget):
+    HEIGHT=46
+
+    def __init__(self,app,owner):
+        super().__init__()
+        self.app=app
+        self.owner=owner
+        self.cache={}
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def at(self,y):
+        i=len(self.app.parts)-1-int(y//self.HEIGHT)
+        return i if 0<=i<len(self.app.parts) else None
+
+    def on_eye(self,x,y):
+        return x>=self.width()-38 and 6<=y%self.HEIGHT<=38
+
+    def choose(self,x,y):
+        i=self.at(y)
+        if i is None:
             return
         self.app.idx=i
-        if 184<=e.x<=206 and 12<=self.canvasy(e.y)%46<=32:
+        if self.on_eye(x,y):
             self.app.toggle()
         else:
             self.app.update_selection()
             if not self.app.frames:
                 self.app.draw()
 
-    def rebuild(self):
-        self.delete("all")
-        a=self.app
-        cache={}
-        for i,p in enumerate(reversed(a.parts)):
-            y=i*46
-            selected = p is a.part
-            if selected:
-                self.create_rectangle(0,y,214,y+44,fill=T.SELECT,outline="")
-                self.create_rectangle(0,y,3,y+44,fill=T.ACC,outline="")
-            key=id(p.image)
-            if key not in self.cache:
-                small=p.image if max(p.image.size)<=34 else p.image.resize(tuple(max(1,round(34*v/max(p.image.size))) for v in p.image.size))
-                self.cache[key]=ImageTk.PhotoImage(small)
-            cache[key]=self.cache[key]
-            self.create_image(25,y+22,image=cache[key])
-            self.create_text(49,y+13,text=p.name[:10],fill=T.FG if p.visible else T.DIM,anchor="w",font=FONT)
-            self.create_text(49,y+32,text=f"{p.image.width} × {p.image.height}" if p.visible else "숨김",fill=T.DIM,anchor="w",font=("맑은 고딕",-11))
-            self.create_oval(187,y+17,203,y+27,outline=T.DIM,width=1)
-            if p.visible:
-                self.create_oval(192,y+19,198,y+25,fill=T.ACC,outline="")
+    def double(self,x,y):
+        # Two quick clicks on the eye are two toggles, not a rename.
+        if self.on_eye(x,y):
+            self.choose(x,y)
+        elif self.at(y) is not None:
+            self.app.rename()
+
+    def mousePressEvent(self,event):
+        if event.button()==Qt.MouseButton.LeftButton:
+            self.choose(event.position().x(),event.position().y())
+
+    def mouseDoubleClickEvent(self,event):
+        if event.button()==Qt.MouseButton.LeftButton:
+            self.double(event.position().x(),event.position().y())
+
+    def thumbnail(self,part):
+        key=id(part.image)
+        if key not in self.cache:
+            ratio=self.devicePixelRatioF()
+            limit=34*ratio/max(part.image.size)
+            small=part.image if limit>=1 else part.image.resize(tuple(max(1,round(v*limit)) for v in part.image.size))
+            self.cache[key]=pixmap(small,ratio if limit<1 else max(1.,ratio))
+        return self.cache[key]
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        w=self.width()
+        name=QtGui.QFont(self.font())
+        name.setPixelSize(14)
+        small=QtGui.QFont(self.font())
+        small.setPixelSize(11)
+        for n,part in enumerate(reversed(self.app.parts)):
+            y=n*self.HEIGHT
+            if not event.rect().intersects(QtCore.QRect(0,y,w,self.HEIGHT)):
+                continue
+            if part is self.app.part:
+                p.fillRect(0,y,w,44,QtGui.QColor(T.SELECT))
+                p.fillRect(0,y,3,44,QtGui.QColor(T.ACC))
+            image=self.thumbnail(part)
+            size=image.deviceIndependentSize()
+            p.drawPixmap(QtCore.QPointF(25-size.width()/2,y+22-size.height()/2),image)
+            room=w-49-42
+            p.setFont(name)
+            p.setPen(QtGui.QColor(T.FG if part.visible else T.DIM))
+            text=QtGui.QFontMetrics(name).elidedText(part.name,Qt.TextElideMode.ElideRight,room)
+            p.drawText(QtCore.QRect(49,y+3,room,21),Qt.AlignmentFlag.AlignVCenter,text)
+            p.setFont(small)
+            p.setPen(QtGui.QColor(T.DIM))
+            p.drawText(QtCore.QRect(49,y+23,room,18),Qt.AlignmentFlag.AlignVCenter,
+                       f"{part.image.width} × {part.image.height}" if part.visible else "숨김")
+            eye=QtCore.QPointF(w-21,y+22)
+            p.setPen(line_pen(T.DIM,1.2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(eye,8,5)
+            if part.visible:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QtGui.QColor(T.ACC))
+                p.drawEllipse(eye,3,3)
             else:
-                self.create_line(187,y+29,203,y+15,fill=T.DIM)
-        self.cache=cache
-        height=len(a.parts)*46
-        self.configure(scrollregion=(0,0,210,height))
-        top=(len(a.parts)-1-a.idx)*46
-        if self.winfo_height()>46 and not self.canvasy(0)<=top<=self.canvasy(self.winfo_height())-44:
-            self.yview_moveto(max(0,top-46)/height)
+                p.drawLine(eye+QtCore.QPointF(-8,7),eye+QtCore.QPointF(8,-7))
+        p.end()
+
+
+class Stack(Q.QScrollArea):
+    def __init__(self,app):
+        super().__init__()
+        self.app=app
+        self.rows=Rows(app,self)
+        self.setWidget(self.rows)
+        self.setWidgetResizable(True)
+        self.setFrameShape(Q.QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.verticalScrollBar().setSingleStep(Rows.HEIGHT//2)
+        self.setMinimumHeight(Rows.HEIGHT*2)
+
+    def rebuild(self):
+        a=self.app
+        used={id(p.image) for p in a.parts}
+        self.rows.cache={k:v for k,v in self.rows.cache.items() if k in used}
+        self.rows.setMinimumHeight(len(a.parts)*Rows.HEIGHT)
+        self.rows.update()
+        self.ensureVisible(0,(len(a.parts)-1-a.idx)*Rows.HEIGHT+22,0,24)
 
 
 def layout(a):
-    a.geometry(f"{min(1280,a.winfo_screenwidth()-30)}x{min(810,a.winfo_screenheight()-80)}")
-    a.minsize(985,650)
-    a.configure(bg=T.BG)
-    bar=tk.Frame(a,bg=T.PANEL,padx=17,pady=11)
-    bar.pack(fill="x")
-    from PIL import Image
-    from pathlib import Path
-    with Image.open(Path(__file__).with_name("image2live.ico")) as icon:
-        a.brand=ImageTk.PhotoImage(icon.resize((32,32),Image.Resampling.LANCZOS))
-    tk.Label(bar,image=a.brand,bg=T.PANEL).pack(side="left",padx=(0,7))
-    label(bar,"Image2Live",T.FG,True).pack(side="left")
-    label(bar,"for Live2D",T.DIM).pack(side="left",padx=(4,22))
-    for text,fn in [("저장",lambda:a.export("lms")),("↶",a.undo),("↷",a.redo)]:
-        button(bar,text,fn).pack(side="left",padx=3)
-    import seams
-    button(bar,"리깅 설정",lambda:seams.options(a)).pack(side="left",padx=(8,3))
-    button(bar,"배경 합성",lambda:seams.background(a)).pack(side="left",padx=3)
-    a.gif_button=button(bar,"GIF 저장",lambda:a.export("gif"),True)
-    a.gif_button.pack(side="right")
-    button(bar,"내보내기",a.exports).pack(side="right",padx=(4,6))
-
-    a.status=label(a,"",T.DIM)
-    a.status.pack(side="bottom",fill="x",padx=16,pady=7)
-    def panel(side,w):
-        box=tk.Frame(a,bg=T.PANEL,width=w,padx=14,pady=12)
-        box.pack(side=side,fill="y",padx=(12,0) if side=="left" else (0,12),pady=(12,0))
-        box.pack_propagate(False)
-        return box
-    left=panel("left",242)
-    right=panel("right",316)
-    button(left,"파일 열기",a.load).pack(fill="x",pady=(2,5))
-    button(left,"최근 작업",a.history).pack(fill="x")
-    rule(left)
-    button(left,"환경 설정",a.setup).pack(side="bottom",fill="x",pady=(10,2))
-    header=row(left)
-    label(header,"파츠",T.FG,True).pack(side="left")
-    a.count=label(header,"",T.ACC)
-    a.count.pack(side="right")
-    from part_editor import open_editor, open_merge
-    tools=row(left,7)
-    button(tools,"＋ 파츠 추가",lambda:a.load(True)).pack(side="left",fill="x",expand=True)
-    button(tools,"파츠 합치기",lambda:open_merge(a)).pack(side="left",fill="x",expand=True,padx=(4,0))
-    button(left,"파츠 영역 편집",lambda:open_editor(a)).pack(fill="x",pady=(0,6))
-    actions=tk.Frame(left,bg=T.PANEL)
-    actions.pack(side="bottom",fill="x",pady=(7,0))
-    for t,fn in [("↑",lambda:a.move(1)),("↓",lambda:a.move(-1)),("이름",a.rename),("삭제",a.remove)]:
-        button(actions,t,fn).pack(side="left",expand=True,fill="x",padx=2)
-    a.name=label(left,"",T.FG,True)
-    a.pos=label(left,"",T.DIM)
-    a.effects=button(left,"불투명도",a.effect_menu)
-    for widget in (a.effects,a.pos,a.name):
-        widget.pack(side="bottom",fill="x",pady=2)
-    a.list=Stack(left,a)
     import motion_lab as lab
-    a.step=label(right,"",T.FG,True)
-    a.step.pack(fill="x",pady=(0,3))
-    a.state_ai=label(right,"",T.MINT)
-    a.quick=button(right,"모델 만들기",a.next_action)
-    a.quick.pack(fill="x",pady=4)
-    a.split=button(right,"다른 그림 열기",a.ai)
-    a.manual=button(right,"배경 직접 보정",lambda:a.review_input(refine=True))
-    a.help=label(right,"",T.DIM)
-    a.help.config(justify="left",wraplength=285)
-    a.help.pack(fill="x",pady=(0,4))
-    a.guide=tk.Frame(right,bg=T.PANEL)
+    import motion_ui
+    import seams
+    from gallery import Gallery
+    from part_editor import open_editor, open_merge
+    screen=a.screen().availableGeometry()
+    a.setMinimumSize(985,650)
+    a.resize(min(1280,screen.width()-30),min(810,screen.height()-60))
+    page=box("bg",spacing=0)
+    a.setCentralWidget(page)
+
+    bar=a.topbar=box("panel",(17,9,17,9))
+    page.column.addWidget(bar)
+    brand=Q.QLabel()
+    brand.setPixmap(QtGui.QIcon(str(Path(__file__).with_name("image2live.ico"))).pixmap(32,32))
+    a.undo_btn=button("↶",a.undo)
+    a.undo_btn.setToolTip("실행 취소   Ctrl+Z")
+    a.redo_btn=button("↷",a.redo)
+    a.redo_btn.setToolTip("다시 실행   Ctrl+Y")
+    save=button("저장",lambda:a.export("lms"))
+    save.setToolTip("LMS 프로젝트 저장   Ctrl+S")
+    a.parts_btn=button("파츠 모션",lambda:motion_ui.open_page(a))
+    a.gif_button=button("GIF 저장",lambda:a.export("gif"),True)
+    row(bar.column,brand,label("Image2Live",big=True),label("for Live2D","dim"),save,a.undo_btn,a.redo_btn,
+        button("리깅 설정",lambda:seams.options(a)),button("배경 합성",lambda:seams.background(a)),
+        a.parts_btn,None,button("내보내기",a.exports),a.gif_button)
+
+    middle=row(page.column,spacing=12,margins=(12,12,12,0))
+    page.column.setStretch(1,1)
+
+    left=a.sidebar=box("panel",(14,12,14,12),width=242)
+    middle.addWidget(left)
+    c=left.column
+    row(c,(button("파일 열기",a.load),1),(button("최근 작업",a.history),1))
+    c.addWidget(rule())
+    a.count=label("","accent")
+    row(c,label("파츠",big=True),None,a.count)
+    row(c,(button("＋ 파츠 추가",lambda:a.load(True)),1),(button("파츠 합치기",lambda:open_merge(a)),1))
+    c.addWidget(button("파츠 영역 편집",lambda:open_editor(a)))
+    a.list=Stack(a)
+    c.addWidget(a.list,1)
+    a.name=label("",big=True,elide=True)
+    a.pos=label("","dim",elide=True)
+    a.effects=button("불투명도",a.effect_menu)
+    stack(c,a.name,a.pos,a.effects)
+    up,down=button("↑",lambda:a.move(1),small=True),button("↓",lambda:a.move(-1),small=True)
+    up.setToolTip("한 칸 위로")
+    down.setToolTip("한 칸 아래로")
+    row(c,(up,1),(down,1),(button("이름",a.rename,small=True),1),(button("삭제",a.remove,small=True),1),spacing=4)
+    c.addWidget(button("환경 설정",a.setup))
+
+    center=a.center=Q.QVBoxLayout()
+    center.setSpacing(10)
+    middle.addLayout(center,1)
+    a.info=label("","dim",elide=True)
+    row(center,(a.info,1),button("배경 제거 / 모자",a.review_input),button("미리보기 배경",a.cycle))
+    a.canvas=Stage(a)
+    center.addWidget(a.canvas,1)
+    a.player=button("▶   미리보기",a.preview)
+    a.progress=Timeline(a)
+    a.clock=label("","dim")
+    row(center,a.player,(a.progress,1),a.clock,spacing=14)
+
+    right=a.side=box("panel",(14,12,14,12),width=316)
+    middle.addWidget(right)
+    content=box("panel",spacing=5)
+    right.column.addWidget(scrolled(content),1)
+    c=content.column
+    a.step=label("",big=True)
+    a.state_ai=label("","mint",elide=True)
+    a.quick=button("모델 만들기",a.next_action,True)
+    a.split=button("다른 그림 열기",a.ai)
+    a.prepare_row=box()
+    a.manual=button("배경 직접 보정",lambda:a.review_input(refine=True))
+    a.parts_only=button("파츠 분리만",lambda:a.review_input(parts_only=True))
+    row(a.prepare_row.column,(a.manual,1),(a.parts_only,1))
+    a.help=label("","dim",wrap=True)
+    stack(c,a.step,a.state_ai,a.quick,a.prepare_row,a.split,a.help)
+    a.guide=box(spacing=2)
     for title,detail in [("01   그림 준비","이미지 한 장 또는 레이어 PSD를 열어요."),
                          ("02   모델 만들기","파츠 위치를 확인하고 리깅하세요."),
-                         ("03   모션 만들기","기본 모션, 키프레임, 음성을 사용할 수 있어요."),
+                         ("03   모션 만들기","파츠 모션, 기본 모션, 키프레임, 음성을 사용할 수 있어요."),
                          ("04   내보내기","GIF, 영상, Live2D 모델로 저장하세요.")]:
-        label(a.guide,title,T.ACC,True).pack(fill="x",pady=(10,2))
-        label(a.guide,detail,T.DIM).pack(fill="x")
-    a.motion_panel=tk.Frame(right,bg=T.PANEL)
-    tools=row(a.motion_panel,(3,4))
-    a.compose=button(tools,"모션 만들기",lambda:lab.open_tool(a,lab.compose),True)
-    a.compose.pack(side="left",fill="x",expand=True,padx=(0,4))
-    a.director=button(tools,"WAV 립싱크",a.direct)
-    a.director.pack(side="left",fill="x",expand=True)
-    from gallery import Gallery
-    a.gallery=Gallery(a,a.motion_panel)
-    links=tk.Frame(right,bg=T.PANEL)
-    links.pack(side="bottom",fill="x",pady=(5,0))
-    a.editor=button(links,"PSD2Live 열기 ↗",a.launch)
-    a.editor.pack(side="left",fill="x",expand=True,padx=(0,3))
-    a.folder_btn=button(links,"결과 폴더",a.open_result)
-    a.folder_btn.pack(side="right",fill="x",expand=True)
-    center=tk.Frame(a,bg=T.BG)
-    center.pack(fill="both",expand=True,padx=12,pady=(12,0))
-    r=row(center,(2,10))
-    a.info=label(r,"",T.DIM)
-    a.info.configure(width=1)
-    a.info.pack(side="left",fill="x",expand=True)
-    a.bgbtn=button(r,"캔버스 색",a.cycle)
-    a.bgbtn.pack(side="right")
-    button(r,"배경 제거 / 모자",a.review_input).pack(side="right",padx=5)
+        a.guide.column.addSpacing(8)
+        stack(a.guide.column,label(title,"accent"),label(detail,"dim",wrap=True))
+    c.addWidget(a.guide)
+    a.motion_panel=box()
+    a.compose=button("모션 만들기",lambda:a.with_model(lambda:lab.open_tool(a,lab.compose)),True)
+    a.director=button("WAV 립싱크",lambda:a.with_model(a.direct))
+    row(a.motion_panel.column,(a.compose,1),(a.director,1))
+    a.gallery=Gallery(a,a.motion_panel.column)
+    c.addWidget(a.motion_panel)
+    # A finished result still offers every way to start again.
+    a.more=box()
+    a.more.column.addWidget(label("다른 작업",big=True))
+    a.more_buttons=[button("파츠 모션",lambda:motion_ui.open_page(a)),
+                    button("파츠 다시 분리",lambda:a.review_input(parts_only=True)),
+                    button("배경 직접 보정",lambda:a.review_input(refine=True)),
+                    button("다른 그림 열기",a.ai)]
+    for i in (0,2):
+        row(a.more.column,*[(b,1) for b in a.more_buttons[i:i+2]])
+    c.addWidget(a.more)
+    c.addStretch(1)
+    a.editor=button("PSD2Live 열기 ↗",a.launch)
+    a.folder_btn=button("결과 폴더",a.open_result)
+    row(right.column,(a.editor,1),(a.folder_btn,1))
 
-    a.canvas=tk.Canvas(center,bg=T.STAGE,highlightthickness=0,cursor="fleur")
-    a.canvas.pack(fill="both",expand=True)
-    a.canvas.bind("<Configure>",lambda e:a.draw())
-    a.canvas.bind("<Button-1>",a.start_drag)
-    a.canvas.bind("<B1-Motion>",a.drag)
-    r=row(center,(10,0))
-    a.player=button(r,"▶   미리보기",a.preview)
-    a.player.pack(side="left")
-    a.progress=tk.Canvas(r,bg=T.BG,height=30,width=100,highlightthickness=0,cursor="hand2")
-    a.progress.pack(side="left",fill="x",expand=True,padx=14)
-    a.progress.bind("<Button-1>",a.seek)
-    a.progress.bind("<B1-Motion>",a.seek)
-    a.progress.bind("<Configure>",lambda e:a.timeline())
-    a.clock=label(r,"",T.DIM)
-    a.clock.pack(side="right")
+    from panels import active,through
+    for item in bar.findChildren(Button)+left.findChildren(Button):
+        if item not in (a.undo_btn,a.redo_btn,a.parts_btn):
+            item.action=through(a,item.action)
+    def parts_page():
+        if not hasattr(active(a),"motion_page"):
+            through(a,lambda:motion_ui.open_page(a))()
+    def travel(key,fallback):
+        page=active(a)
+        (page.shortcuts.get(key,lambda:None) if page else fallback)()
+    a.parts_btn.action=parts_page
+    a.undo_btn.action=lambda:travel("Ctrl+z",a.undo)
+    a.redo_btn.action=lambda:travel("Ctrl+y",a.redo)
+    a.status=label("","dim",elide=True)
+    row(page.column,(a.status,1),margins=(16,7,16,7))

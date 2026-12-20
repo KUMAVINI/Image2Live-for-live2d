@@ -5,7 +5,7 @@ setlocal
 cd /d "%~dp0" || goto fail
 set "PYTHONHOME="
 set "PYTHONPATH="
-call install.cmd --auto
+call "%~dp0install.cmd" --auto
 if errorlevel 1 goto fail
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "tools\shortcut.ps1" 2>nul || echo Desktop shortcut unavailable.
 start "" ".venv\Scripts\pythonw.exe" -X utf8 "src\studio.py" || goto fail

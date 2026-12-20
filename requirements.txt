@@ -2,3 +2,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 Pillow==13.0.0
 psd-tools==1.28.0
+JPype1==1.8.1
+PySide6-Essentials==6.12.1

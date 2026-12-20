@@ -13,7 +13,56 @@ import layers
 import external
 
 
+def open_studio():
+    """A laid-out window that never appears on the desktop."""
+    import panels
+    from PySide6.QtCore import Qt
+    class HiddenDialog(panels.Dialog):
+        def __init__(self,*args):
+            super().__init__(*args)
+            self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    if panels.Dialog.__name__=="Dialog":
+        panels.Dialog=HiddenDialog
+    from studio import Studio
+    from workspace import application
+    application()
+    app=Studio()
+    app.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    app.show()
+    settle()
+    return app
+
+
+def settle():
+    from PySide6.QtWidgets import QApplication
+    for _ in range(3):
+        QApplication.processEvents()
+
+
 class InstallerTests(unittest.TestCase):
+    def test_parts_only_install_skips_rig_and_media(self):
+        import setup_tools as s
+        with tempfile.TemporaryDirectory() as d, patch.object(s.engine,"BASE",Path(d)), \
+                patch.object(s,"ERROR",Path(d)/"error"),patch.object(s,"gpu_check",return_value=(True,"GPU")), \
+                patch.object(s,"ensure_ffmpeg") as ff,patch.object(s.rigging,"install") as rig, \
+                patch.object(s.engine,"install") as ai:
+            s.setup("ai")
+            ai.assert_called_once_with(repair=False)
+            rig.assert_not_called()
+            ff.assert_not_called()
+
+    def test_cancel_before_next_stage(self):
+        from unittest.mock import Mock
+        import creation
+        app=Mock()
+        app.job.poll.return_value=0
+        app.job.stop_requested=True
+        app.installing=False
+        creation.Creation.poll(app)
+        self.assertIsNone(app.job)
+        app.load_separation.assert_not_called()
+        app.rig.assert_not_called()
+
     def test_no_cuda_does_not_start_downloads(self):
         import setup_tools as s
         with tempfile.TemporaryDirectory() as d, patch.object(s.engine,"BASE",Path(d)), \
@@ -204,7 +253,139 @@ class TestStudio(unittest.TestCase):
         self.assertGreater(result[0].image.height,10)
         self.assertEqual(layers.render((80,80),parts).tobytes(),layers.render((80,80),result).tobytes())
         self.assertEqual(under.image.size,(8,10))
-        self.assertEqual(seams.prepare((80,80),parts,"Advanced"),parts)
+        kept=seams.prepare((80,80),parts,"Advanced")
+        self.assertEqual([p.name for p in kept],[p.name for p in parts])
+        self.assertEqual(layers.render((80,80),parts).tobytes(),layers.render((80,80),kept).tobytes())
+
+    def test_soft_edges_meeting_leave_no_crack(self):
+        import seams,numpy as np
+        size=(40,20)
+        ramp=[255]*9+[128]
+        lower=Image.new("RGBA",(12,12),"red")
+        lower.putalpha(Image.fromarray(np.tile(np.array(ramp+[0,0],np.uint8),(12,1))))
+        upper=Image.new("RGBA",(12,12),"blue")
+        upper.putalpha(Image.fromarray(np.tile(np.array(ramp[::-1]+[128,0],np.uint8),(12,1))))
+        parts=[layers.Part("topwear",lower,0,4),layers.Part("neck",upper,9,4)]
+        before=layers.render(size,parts)
+        self.assertLess(before.getpixel((9,10))[3],250)
+        for profile in ("Advanced","Balanced"):
+            after=layers.render(size,seams.prepare(size,parts,profile,dict(seams.joints.DEFAULT,amount=0)))
+            self.assertEqual(after.getpixel((9,10))[3],255,profile)
+            # The outer soft edges of the character keep their alpha.
+            self.assertEqual(after.getpixel((19,10)),before.getpixel((19,10)))
+            self.assertEqual(after.getpixel((9,4))[3],before.getpixel((9,4))[3])
+
+    def test_merged_soft_cut_has_no_line(self):
+        import seams,numpy as np
+        size=(60,40)
+        cut=np.clip((np.arange(60)-29.5)/4+.5,0,1)
+        def half(share,name):
+            image=Image.new("RGBA",size,"#c08060")
+            image.putalpha(Image.fromarray(np.tile(np.rint(share*255).astype(np.uint8),(40,1))))
+            return layers.Part(name,image)
+        # Two complementary soft cuts of one surface, which Balanced merges.
+        parts=[half(1-cut,"topwear"),half(cut,"handwear"),
+               layers.Part("face",Image.new("RGBA",(4,4),"red"))]
+        self.assertLess(min(layers.render(size,parts).getchannel("A").crop((10,10,50,30)).tobytes()),200)
+        for profile in seams.PROFILES:
+            done=layers.render(size,seams.prepare(size,parts,profile,dict(seams.joints.DEFAULT,amount=0)))
+            self.assertEqual(min(done.getchannel("A").crop((10,10,50,30)).tobytes()),255,profile)
+
+    @patch("external.settings",return_value={})
+    def test_editor_shows_no_line_between_parts(self,settings):
+        import time
+        app=open_studio()
+        try:
+            left=layers.Part("left",Image.new("RGBA",(301,400),"#c08060"),50,50)
+            right=layers.Part("right",Image.new("RGBA",(299,400),"#c08060"),351,50)
+            app.reset((700,500),[left,right],"test")
+            def lowest(image,scale):
+                box=[round(v*scale) for v in (70,70,630,430)]
+                return min(image.getchannel("A").crop(box).tobytes())
+            for scale in (.808,.409,.37):
+                self.assertLess(lowest(layers.render(app.size,app.parts,scale),scale),250)
+                self.assertEqual(lowest(app.still(scale),scale),255)
+            # The closed copy arrives later. The editable parts never change.
+            end=time.monotonic()+10
+            while not app.sealed_copy and time.monotonic()<end:
+                settle()
+            self.assertTrue(app.sealed_copy)
+            # Timers of the window still run afterwards.
+            fired=[]
+            app.after(0,fired.append,1)
+            while not fired and time.monotonic()<end:
+                settle()
+            self.assertEqual(fired,[1])
+            self.assertEqual([p.image.size for p in app.parts],[(301,400),(299,400)])
+            self.assertGreater(app.sealed()[0].image.width,301)
+            self.assertEqual(layers.render(app.size,app.sealed()).tobytes(),layers.render(app.size,app.parts).tobytes())
+            first=app.sealed_copy
+            app.update_selection()
+            app.sealed()
+            self.assertIs(app.sealed_copy,first)
+            app.part.x+=40
+            app.sealed()
+            self.assertIsNot(app.sealed_copy,first)
+            app.seam_base=(app.version,app.parts,"Balanced")
+            self.assertIs(app.sealed(),app.parts)
+        finally:
+            app.shutdown()
+
+    def test_gap_repair_settings(self):
+        import seams
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            self.assertIsNone(seams.repair_settings(folder))
+            (folder/"character.lms").touch()
+            self.assertEqual(seams.repair_settings(folder),seams.joints.DEFAULT)
+            (folder/"profile.txt").write_text("Advanced","ascii")
+            self.assertIsNone(seams.repair_settings(folder))
+            # A person of a two-person motion passes the rig's own layers.
+            rest=(64,64),[layers.Part("topwear",Image.new("RGBA",(64,64),"red"))]
+            frame=Image.new("RGBA",(256,256),"red")
+            frame.paste((0,0,0,0),(128,0,129,256))
+            frame.save(folder/"0000.png")
+            seams.joints.repair_frames(folder,folder,seams.joints.DEFAULT,"*.png",rest)
+            with Image.open(folder/"0000.png") as done:
+                self.assertEqual(done.getpixel((128,128)),(255,0,0,255))
+
+    def test_transparent_pixels_take_edge_colour(self):
+        image=Image.new("RGBA",(30,10),(0,0,0,0))
+        image.paste((200,40,10,255),(0,0,10,10))
+        image.putpixel((10,5),(200,40,10,90))
+        fixed=layers.bleed(image)
+        self.assertEqual(fixed.getpixel((12,5)),(200,40,10,0))
+        self.assertEqual(fixed.getpixel((29,0))[:3],(200,40,10))
+        self.assertEqual(fixed.getchannel("A").tobytes(),image.getchannel("A").tobytes())
+        self.assertEqual(layers.render((30,10),[layers.Part("a",image)]).tobytes(),
+                         layers.render((30,10),[layers.Part("a",fixed)]).tobytes())
+        with tempfile.TemporaryDirectory() as tmp:
+            from psd_tools import PSDImage
+            layers.save(Path(tmp)/"a.psd",(30,10),[layers.Part("a",image)])
+            layer=next(iter(PSDImage.open(Path(tmp)/"a.psd")))
+            red=layer.numpy("color")[5,12-layer.left,0]
+            self.assertGreater(red,.5)
+
+    def test_install_location(self):
+        import paths
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            with patch.object(paths,"APPDATA",base/"app"),patch.object(paths,"POINTER",base/"app"/"location.json"):
+                self.assertEqual(paths.chosen(),"")
+                self.assertEqual(paths.root(),base/"app")
+                self.assertEqual(paths.problem(base/"tools"),"")
+                self.assertTrue(paths.problem(base/"도구"))
+                self.assertTrue(paths.problem("relative"))
+                paths.save(base/"tools")
+                self.assertEqual(paths.root(),base/"tools")
+                # The launcher alone puts uv here on a new computer.
+                (base/"tools"/"engine"/"tools"/"bin").mkdir(parents=True)
+                self.assertFalse(paths.installed(base/"tools"))
+                (base/"tools"/"psd2live-3.15.0"/"portable").mkdir(parents=True)
+                self.assertTrue(paths.installed(base/"tools"))
+                paths.save("")
+                self.assertEqual(paths.root(),base/"app")
+                self.assertGreater(paths.free_space(base/"missing"/"deeper"),0)
 
     def test_motion_range_preserves_blink(self):
         import seams
@@ -240,20 +421,251 @@ class TestStudio(unittest.TestCase):
             self.assertEqual(merged[index].name,parts[1-source].name)
             self.assertEqual(layers.render((10,10),merged).tobytes(),expected.tobytes())
 
+    def test_trash_stays_inside_results(self):
+        import motion
+        with tempfile.TemporaryDirectory() as tmp, patch.object(motion.engine,"BASE",Path(tmp)/"engine"), \
+                patch.object(motion,"_recycle",side_effect=lambda p:p.rmdir()) as recycle:
+            inside=Path(tmp)/"results"/"rig-a"
+            nested=inside/"previews"
+            outside=Path(tmp)/"other"
+            for folder in (nested,outside):
+                folder.mkdir(parents=True)
+            self.assertEqual(motion.trash([nested,outside,inside.parent]),[nested,outside,inside.parent])
+            recycle.assert_not_called()
+            nested.rmdir()
+            self.assertEqual(motion.trash([inside]),[])
+            recycle.assert_called_once_with(inside.resolve())
+
+    @patch("external.settings",return_value={})
+    def test_unsaved_pages_and_eye_clicks(self,settings):
+        import panels
+        from part_editor import Editor
+        app=open_studio()
+        try:
+            app.reset((80,80),[layers.Part(n,Image.new("RGBA",(80,80),"red")) for n in ("a","b")],"test")
+            settle()
+            rows=app.list.rows
+            eye=rows.width()-21,22
+            with patch.object(app,"rename") as rename:
+                rows.choose(*eye)
+                self.assertFalse(app.parts[-1].visible)
+                rows.double(*eye)
+                rename.assert_not_called()
+                rows.double(60,22)
+                rename.assert_called_once()
+            self.assertTrue(app.parts[-1].visible)
+            self.assertTrue(app.undo_btn.isEnabled())
+            editor=Editor(app)
+            editor.remember()
+            with patch.object(panels,"confirm_leave",return_value=False):
+                app.leave()
+                self.assertIs(panels.active(app),editor.win)
+            with patch.object(panels,"confirm_leave",return_value=True),patch.object(app,"shutdown") as shutdown, \
+                    patch.object(app,"discard",return_value=True):
+                app.leave()
+                self.assertIsNone(panels.active(app))
+                shutdown.assert_called_once()
+        finally:
+            app.shutdown()
+
+    def test_progress_messages(self):
+        from activity import measure
+        self.assertEqual(measure("1/3  몸 파츠 분리    12/30  ·  40%"),((1,3),"몸 파츠 분리  12/30",40))
+        self.assertEqual(measure("1/2  움직임 만들기  ·  30/60")[::2],((1,2),50))
+        self.assertEqual(measure("모션 합성  ·  5/20")[::2],(None,25))
+        self.assertEqual(measure("A · 인물 단독 AI 파츠 분리   2/3  깊이와 순서 계산"),((2,3),"A · 인물 단독 AI 파츠 분리  깊이와 순서 계산",None))
+        self.assertEqual(measure("Live2D 모델 저장 중")[::2],(None,None))
+        self.assertIsNone(measure("모션  ·  0/0")[2])
+
+    @patch("external.settings",return_value={})
+    def test_progress_over_previews(self,settings):
+        import motion_ui
+        from unittest.mock import Mock
+        app=open_studio()
+        errors=[]
+        try:
+            with patch.object(sys,"excepthook",lambda *e:errors.append(e)):
+                app.reset((80,80),[layers.Part(n,Image.new("RGBA",(80,80),"red")) for n in ("a","b")],"test")
+                scene=motion_ui.Page(app)
+                for host in (app.activity,scene.activity):
+                    for size in ((1280,810),(985,650)):
+                        app.resize(*size)
+                        settle()
+                        app.job=Mock(stop_requested=False)
+                        scene.busy=True
+                        for message in ("1/3  몸 파츠 분리    12/30  ·  40%","준비 중"):
+                            host.show("AI 파츠 분리",message)
+                            host.shown=host.percent or 0
+                            self.assertFalse(host.grab().isNull())
+                            self.assertEqual(host.size(),host.view.size())
+                            self.assertTrue(host.rect().contains(host.card().toRect()))
+                            self.assertTrue(host.card().toRect().contains(host.stop.geometry()))
+                        app.job=None
+                        host.hide()
+                        self.assertFalse(host.isVisible())
+                    host.celebrate("완료")
+                    host.hide()
+                    self.assertTrue(host.isVisible())
+                    host.grab()
+                    host.since-=5
+                    host.refresh()
+                    self.assertFalse(host.isVisible())
+                # Work that cannot be stopped has no stop button.
+                scene.activity.show("저장","GIF 만드는 중")
+                self.assertFalse(scene.activity.stop.isVisible())
+                scene.busy=False
+                scene.activity.hide()
+                scene.close()
+            self.assertEqual(errors,[])
+        finally:
+            app.job=None
+            app.shutdown()
+
+    @patch("external.settings",return_value={})
+    def test_keys_and_prompts(self,settings):
+        import panels
+        from PySide6.QtCore import QTimer,Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication,QPushButton
+        from workspace import prompt
+        app=open_studio()
+        try:
+            app.reset((80,80),[layers.Part(n,Image.new("RGBA",(80,80),"red")) for n in ("a","b")],"test")
+            app.toggle()
+            QTest.keyClick(app,Qt.Key.Key_Z,Qt.KeyboardModifier.ControlModifier)
+            self.assertTrue(app.part.visible)
+            QTest.keyClick(app,Qt.Key.Key_Z,Qt.KeyboardModifier.ControlModifier|Qt.KeyboardModifier.ShiftModifier)
+            self.assertFalse(app.part.visible)
+            def answer(key):
+                page=QApplication.activeModalWidget()
+                self.assertTrue(page.isWindow())
+                self.assertIsNone(panels.active(app))
+                settle()
+                buttons=page.findChildren(QPushButton)
+                self.assertEqual(len(buttons),2)
+                for b in buttons:
+                    corner=b.mapTo(page,b.rect().bottomRight())
+                    self.assertGreater(b.height(),20)
+                    self.assertTrue(page.rect().contains(corner))
+                QTest.keyClick(page,key)
+            QTimer.singleShot(0,lambda:answer(Qt.Key.Key_Escape))
+            self.assertIsNone(prompt(app,"t","d","name"))
+            def enter():
+                from PySide6.QtWidgets import QLineEdit
+                page=QApplication.activeModalWidget()
+                field=page.findChild(QLineEdit)
+                field.setText("")
+                QTest.keyClick(field,Qt.Key.Key_Return)
+                self.assertTrue(page.isVisible())
+                field.setText("new name")
+                QTest.keyClick(field,Qt.Key.Key_Return)
+            QTimer.singleShot(0,enter)
+            self.assertEqual(prompt(app,"t","d","name"),"new name")
+            QTimer.singleShot(0,lambda:QApplication.activeModalWidget().close())
+            self.assertEqual(panels.ask("t","d",[("yes",1),("no",2)],app,3),3)
+            import motion_ui
+            for size in ((1280,810),(985,650)):
+                app.resize(*size)
+                settle()
+                scene=motion_ui.Page(app)
+                settle()
+                self.assertEqual(scene.view.size(),app.canvas.size())
+                self.assertEqual(scene.view.mapTo(app,scene.view.rect().topLeft()),
+                                 app.canvas.mapTo(app,app.canvas.rect().topLeft()))
+                self.assertFalse(app.list.isEnabled())
+                scene.close()
+                self.assertTrue(app.list.isEnabled())
+                import cutout
+                review=cutout.Review(app)
+                settle()
+                self.assertEqual(review.view.size(),app.canvas.size())
+                self.assertEqual(review.view.mapTo(app,review.view.rect().topLeft()),
+                                 app.canvas.mapTo(app,app.canvas.rect().topLeft()))
+                review.leave()
+                self.assertTrue(app.list.isEnabled())
+        finally:
+            app.shutdown()
+
+    def test_themes_stay_readable(self):
+        import themes as T
+        def level(color):
+            parts=[int(color[i:i+2],16)/255 for i in (1,3,5)]
+            return sum(w*(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4) for w,v in zip((.2126,.7152,.0722),parts))
+        def contrast(a,b):
+            a,b=sorted((level(a),level(b)))
+            return (b+.05)/(a+.05)
+        self.assertEqual(len(T.PALETTES),6)
+        self.assertEqual(T.ABOUT.keys(),T.PALETTES.keys())
+        for name in T.PALETTES:
+            c=T.palette(name)
+            for text,back in (("FG","PANEL"),("FG","SOFT"),("DIM","PANEL"),("DIM","SOFT"),("DIM","BG"),("ACC","PANEL"),("ACC","SELECT"),
+                              ("MINT","PANEL"),("WARN","PANEL"),("BG","ACC"),("BG","MINT")):
+                self.assertGreaterEqual(contrast(c[text],c[back]),4.5,(name,text,back))
+        for saved in (*T.RENAMED,"","?"):
+            self.assertIn(T.known(saved),T.PALETTES)
+        with patch.object(T,"LIGHT",True):
+            for color in ("#d7b1ff","#ffcf93","#9ecaff","#ffa6c5","#58d8ee","#f5ac67","#c3a4ff","#93eabe","#8b88a3"):
+                self.assertGreaterEqual(contrast(T.tint(color),"#e6e6e9"),4.5,color)
+
+    @patch("external.settings",return_value={})
+    def test_theme_cards(self,settings):
+        import preferences
+        import themes as T
+        app=open_studio()
+        before=T.current
+        try:
+            with tempfile.TemporaryDirectory() as tmp,patch.object(T,"FILE",Path(tmp)/"theme.txt"),patch.object(external,"configure"):
+                preferences.open_settings(app)
+                settle()
+                cards=app.preferences.theme_cards
+                self.assertEqual([c.chosen for c in cards.values()].count(True),1)
+                cards["모노크롬 페이퍼"].click()
+                self.assertEqual([k for k,c in cards.items() if c.chosen],["모노크롬 페이퍼"])
+                self.assertEqual(T.current,before)
+                for card in cards.values():
+                    self.assertFalse(card.grab().isNull())
+                next(b for b in app.preferences.findChildren(type(app.parts_btn)) if b.text()=="저장").click()
+                self.assertEqual(T.current,"모노크롬 페이퍼")
+                self.assertTrue(T.LIGHT)
+                self.assertEqual(T.FILE.read_text("utf8"),"모노크롬 페이퍼")
+                T.apply_theme(app,before)
+        finally:
+            app.shutdown()
+
     def test_script_opens_window(self):
-        import runpy
-        import tkinter as tk
+        import studio
+        from PySide6.QtWidgets import QApplication
 
-        def close_window(app):
-            app.withdraw()
-            app.update()
-            self.assertIn("Image2Live", app.title())
-            app.destroy()
+        def close_window():
+            app=next(w for w in QApplication.topLevelWidgets() if isinstance(w,studio.Studio) and not w.quitting)
+            self.assertIn("Image2Live",app.windowTitle())
+            app.shutdown()
+            return 0
 
-        with patch.object(sys, "excepthook"), patch("external.settings", return_value={}), \
-                patch.object(tk.Tk, "mainloop", autospec=True, side_effect=close_window) as loop:
-            runpy.run_path(str(SRC / "studio.py"), run_name="__main__")
+        with patch.object(sys,"excepthook"),patch("external.settings",return_value={}), \
+                patch.object(studio.Studio,"show"),patch.object(studio.Studio,"setup"), \
+                patch.object(QApplication,"exec",side_effect=close_window) as loop:
+            self.assertEqual(studio.main(),0)
             loop.assert_called_once()
+
+    def test_workers_do_not_need_the_gui(self):
+        import subprocess
+        code="import sys;sys.path.insert(0,sys.argv[1]);import director,seams,motion,rigging,part_motion;assert 'PySide6' not in sys.modules"
+        subprocess.run([sys.executable,"-c",code,str(SRC)],check=True)
+
+    def test_unhandled_errors_are_shown(self):
+        import panels
+        with patch("external.settings",return_value={}),tempfile.TemporaryDirectory() as tmp, \
+                patch.dict("os.environ",{"LOCALAPPDATA":tmp}):
+            app=open_studio()
+            try:
+                with patch.object(panels,"showerror") as shown:
+                    app.report_error(ValueError,ValueError("sample"),None)
+                    settle()
+                    shown.assert_called_once()
+                    self.assertIn("sample",shown.call_args.args[1])
+            finally:
+                app.shutdown()
 
     def test_native_selection(self):
         from motion import choose
@@ -337,12 +749,9 @@ class TestStudio(unittest.TestCase):
     def test_ai_flow(self):
         import engine
         import creation
-        from studio import Studio
         with tempfile.TemporaryDirectory() as tmp, patch("external.settings",return_value={}):
-            app=Studio()
-            app.withdraw()
+            app=open_studio()
             try:
-                app.update()
                 with patch("engine.ready",return_value=False), patch.object(app,"setup") as setup:
                     app.ai()
                     setup.assert_called_once()
@@ -368,19 +777,16 @@ class TestStudio(unittest.TestCase):
                     app.poll()
                     show.assert_called_once()
             finally:
-                app.destroy()
+                app.shutdown()
 
     @patch("external.settings",return_value={})
     @patch("external.subprocess.Popen")
     def test_gui(self, popen, settings):
-        from studio import Studio
-        app = Studio()
-        app.withdraw()
+        app = open_studio()
         try:
-            app.update()
-            self.assertEqual(str(app.editor["state"]), "disabled")
-            self.assertEqual(str(app.split["state"]), "normal")
-            app.adjust("opacity",120,app.pos)
+            self.assertFalse(app.editor.isEnabled())
+            self.assertTrue(app.split.isEnabled())
+            app.set_opacity(47)
             self.assertEqual(app.part.opacity,120)
             app.move(-1)
             app.toggle()
@@ -393,10 +799,10 @@ class TestStudio(unittest.TestCase):
             self.assertFalse(app.part.visible)
             app.reset((80,80),[layers.Part("single",Image.new("RGBA",(80,80),"red"))],"test")
             self.assertFalse(app.frames)
-            self.assertEqual(str(app.gif_button["state"]),"disabled")
+            self.assertFalse(app.gif_button.isEnabled())
             popen.assert_not_called()
         finally:
-            app.destroy()
+            app.shutdown()
 
 
 if __name__ == "__main__":

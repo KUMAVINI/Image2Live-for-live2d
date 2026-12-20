@@ -1,244 +1,344 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
-"""One settings window with persistent navigation and a shared draft."""
+"""One settings page with persistent navigation and a shared draft."""
 import os
-import tkinter as tk
-from tkinter import filedialog, messagebox
 from pathlib import Path
 import webbrowser
+
+from PySide6 import QtCore, QtGui, QtWidgets as Q
+from PySide6.QtCore import Qt
+
 import engine, external, rigging
+import panels as messagebox
 import themes as T
-from workspace import label, button, row, FONT
+from workspace import Button, box, button, entry, label, line_pen, mark, row, scrolled, stack
+
+PAGES=("일반","AI 설치","외부 도구","모션 검색","라이선스")
+
+
+class ThemeCard(Button):
+    """A small picture of the window in one theme, with its name and colours."""
+    def __init__(self,name,action):
+        super().__init__("",action)
+        self.name=name
+        self.colors=T.palette(name)
+        self.chosen=False
+        self.setFixedHeight(86)
+        self.setMinimumWidth(200)
+        self.setAccessibleName(name+" · "+T.ABOUT[name])
+        self.setToolTip(T.ABOUT[name])
+
+    def choose(self,on):
+        self.chosen=on
+        self.update()
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        def fill(x,y,w,h,color,radius=0.,edge=None):
+            p.setPen(line_pen(edge) if edge else Qt.PenStyle.NoPen)
+            p.setBrush(QtGui.QColor(color))
+            p.drawRoundedRect(QtCore.QRectF(x,y,w,h),radius,radius)
+        active=self.chosen or self.hasFocus()
+        fill(.5,.5,self.width()-1,self.height()-1,T.SELECT if self.chosen else T.SOFT if self.underMouse() else T.BG,
+             8,T.ACC if active else T.DOT)
+        c=self.colors
+        frame=QtGui.QPainterPath()
+        frame.addRoundedRect(QtCore.QRectF(11,14,86,58),5,5)
+        p.save()
+        p.setClipPath(frame)
+        fill(11,14,86,58,c["STAGE"])
+        fill(11,14,24,58,c["PANEL"])
+        fill(40,30,51,25,c["SOFT"],3)
+        fill(40,60,26,7,c["ACC"],3.5)
+        p.restore()
+        p.setPen(line_pen(c["DOT"]))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(frame)
+        room=self.width()-109-12
+        font=QtGui.QFont(self.font())
+        for text,size,bold,color,y,space in ((self.name,14,True,T.FG,12,room-(18 if self.chosen else 0)),
+                                             (T.ABOUT[self.name],12,False,T.DIM,35,room)):
+            font.setPixelSize(size)
+            font.setBold(bold)
+            p.setFont(font)
+            p.setPen(QtGui.QColor(color))
+            p.drawText(QtCore.QRect(109,y,space,21),Qt.AlignmentFlag.AlignVCenter,
+                       QtGui.QFontMetrics(font).elidedText(text,Qt.TextElideMode.ElideRight,space))
+        for i,key in enumerate(("BG","SOFT","ACC")):
+            fill(109+i*14,61,10,10,c[key],5,T.DIM if key!="ACC" else c[key])
+        if self.chosen:
+            x=self.width()-27
+            fill(x,11,16,16,T.ACC,8)
+            p.setPen(line_pen(T.BG,2))
+            p.drawPolyline([QtCore.QPointF(x+4.5,19),QtCore.QPointF(x+7,21.7),QtCore.QPointF(x+11.7,16.3)])
+        p.end()
 
 
 def open_settings(app, initial="일반"):
     existing=getattr(app,"preferences",None)
-    if existing and existing.winfo_exists():
-        existing.lift()
+    if existing is not None and not existing.closed:
+        existing.raise_()
         return
-    win=app.preferences=tk.Toplevel(app,bg=T.BG)
-    win.withdraw()
-    win.title("Image2Live   ·   설정")
-    win.transient(app)
-    w,h=min(940,app.winfo_screenwidth()-60),min(680,app.winfo_screenheight()-80)
-    x=max(0,app.winfo_rootx()+(app.winfo_width()-w)//2)
-    y=max(0,app.winfo_rooty()+(app.winfo_height()-h)//2)
-    win.geometry(f"{w}x{h}+{x}+{y}")
-    win.minsize(760,540)
-    nav=tk.Frame(win,bg=T.PANEL,width=190,padx=16,pady=20)
-    nav.pack(side="left",fill="y")
-    nav.pack_propagate(False)
-    label(nav,"설정",T.FG,True).pack(fill="x",pady=(0,18))
-    body=tk.Frame(win,bg=T.BG,padx=24,pady=20)
-    body.pack(fill="both",expand=True)
-    heading=label(body,"",T.FG,True)
-    heading.pack(fill="x",pady=(0,14))
-    footer=tk.Frame(body,bg=T.BG)
-    footer.pack(side="bottom",fill="x",pady=(12,0))
-    pages={}
+    win=app.preferences=messagebox.Panel(app,"환경 설정",margins=(0,0,0,0))
+    main=row(win.content,spacing=0)
+    nav=box("panel",(16,20,16,20),4,190)
+    main.addWidget(nav)
+    nav.column.addWidget(label("설정",big=True))
+    nav.column.addSpacing(10)
+    body=box("bg",(20,14,20,14),8)
+    main.addWidget(body,1)
+    heading=label("",big=True)
+    body.column.addWidget(heading)
+    pages=Q.QStackedWidget()
+    body.column.addWidget(pages,1)
     tabs={}
+    columns={}
     def go(name):
-        for key,page in pages.items():
-            page.pack_forget()
-            tabs[key].config(bg=T.SELECT if key==name else T.PANEL,fg=T.ACC if key==name else T.FG)
-        heading.config(text=name)
-        pages[name].pack(fill="both",expand=True)
-    for key in ("일반","AI 설치","외부 도구","모션 검색","라이선스"):
-        pages[key]=tk.Frame(body,bg=T.BG)
-        tab=tabs[key]=button(nav,key,lambda k=key:go(k))
-        tab.config(anchor="w")
-        tab.pack(fill="x",pady=2)
+        for key,tab in tabs.items():
+            tab.set(selected=key==name)
+        heading.setText(name)
+        pages.setCurrentIndex(PAGES.index(name))
+        if name=="AI 설치":
+            probe()
+    for key in PAGES:
+        tab=tabs[key]=button(key,lambda k=key:go(k))
+        mark(tab,left=True)
+        nav.column.addWidget(tab)
+        page=box("bg",(0,0,8,0),12)
+        columns[key]=page.column
+        pages.addWidget(page if key=="라이선스" else scrolled(page))
+    nav.column.addStretch(1)
 
     def card(page):
-        box=tk.Frame(pages[page],bg=T.SOFT,padx=18,pady=12,highlightthickness=1,highlightbackground=T.DOT)
-        box.pack(fill="x",pady=(0,12))
-        return box
-    def setting(box,name,note):
-        line=row(box,6)
-        desc=tk.Frame(line,bg=T.SOFT)
-        desc.pack(side="left",fill="x",expand=True)
-        label(desc,name).pack(fill="x")
-        label(desc,note,T.DIM).pack(fill="x")
-        return line
-    def choice(line,var,options):
-        menu=tk.Menubutton(line,textvariable=var,indicatoron=True,anchor="w",width=16,
-            bg=T.BG,fg=T.FG,activebackground=T.SELECT,activeforeground=T.ACC,relief="flat",
-            font=FONT,padx=12,pady=7,cursor="hand2")
-        popup=tk.Menu(menu,tearoff=False,bg=T.PANEL,fg=T.FG,activebackground=T.ACC,activeforeground=T.BG)
-        for option in options:
-            popup.add_radiobutton(label=option,value=option,variable=var)
-        menu.config(menu=popup)
-        menu.pack(side="right")
+        item=box("soft",(18,12,18,12),8)
+        columns[page].addWidget(item)
+        return item.column
+    def setting(column,name,note,control):
+        words=box(spacing=1)
+        stack(words.column,label(name),label(note,"dim",wrap=True))
+        row(column,(words,1),control,spacing=14)
+    def choice(options,value):
+        item=Q.QComboBox()
+        item.addItems(list(options))
+        item.setCurrentText(value)
+        item.setMinimumSize(170,30)
+        item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        item.wheelEvent=lambda event:event.ignore()
+        return item
 
-    theme=tk.StringVar(win,T.current)
     backgrounds=["테마에 맞춤","라이트","다크"]
-    bg=tk.StringVar(win,backgrounds[app.backdrop])
-    box=card("일반")
-    choice(setting(box,"화면 테마","패널과 버튼에 사용할 색상을 선택합니다."),theme,T.PALETTES)
-    choice(setting(box,"미리보기 배경","GIF와 원본 이미지에는 적용되지 않습니다."),bg,backgrounds)
-    box=card("일반")
+    bg=choice(backgrounds,backgrounds[app.backdrop])
+    general=card("일반")
+    stack(general,label("화면 테마"),label("색상을 고르고 저장을 누르면 적용됩니다.","dim"))
+    picked=T.current
+    cards=win.theme_cards={}
+    def pick_theme(name):
+        nonlocal picked
+        picked=name
+        for key,item in cards.items():
+            item.choose(key==name)
+    grid=Q.QGridLayout()
+    grid.setSpacing(10)
+    for i,name in enumerate(T.PALETTES):
+        cards[name]=ThemeCard(name,lambda n=name:pick_theme(n))
+        grid.addWidget(cards[name],i//3,i%3)
+    for i in range(3):
+        grid.setColumnStretch(i,1)
+    general.addLayout(grid)
+    pick_theme(picked)
+    general=card("일반")
+    setting(general,"미리보기 배경","GIF와 원본 이미지에는 적용되지 않습니다.",bg)
+    general=card("일반")
     def open_folder():
         path=engine.BASE.parent/"results"
         path.mkdir(parents=True,exist_ok=True)
         os.startfile(path)
-    button(setting(box,"제작 결과","자동 저장된 모델과 파츠를 확인합니다."),"폴더 열기  ↗",open_folder).pack(side="right")
-    button(setting(box,"AI 엔진","설치 상태와 필요한 파일을 확인합니다."),"설치 관리  ›",lambda:go("AI 설치")).pack(side="right")
+    setting(general,"제작 결과","자동 저장된 모델과 파츠를 확인합니다.",button("폴더 열기  ↗",open_folder))
+    setting(general,"AI 엔진","설치 상태와 필요한 파일을 확인합니다.",button("설치 관리  ›",lambda:go("AI 설치")))
+    columns["일반"].addStretch(1)
 
     import setup_tools
-    import shutil
+    import paths
     from concurrent.futures import ThreadPoolExecutor
-    install=pages["AI 설치"]
-    box=card("AI 설치")
+    install=columns["AI 설치"]
+    status=card("AI 설치")
+    def relocate():
+        if app.job:
+            return
+        path=messagebox.open_folder(win,"AI 엔진 · 모델 · PSD2Live · FFmpeg · 결과를 둘 폴더",
+                                    paths.ROOT if paths.ROOT.exists() else Path.home())
+        if not path:
+            return
+        target=Path(path)
+        if target==paths.ROOT:
+            return
+        reason=paths.problem(target)
+        if reason:
+            messagebox.showerror("설치 위치",reason,parent=win)
+            return
+        free=paths.free_space(target)
+        note=f"\n\n남은 공간 {free:.1f} GB · 처음 설치 시 25 GB 이상 권장" if free<25 else ""
+        if paths.installed():
+            note+="\n\n기존 설치와 결과는 원래 폴더에 남습니다. 새 위치에 없는 도구는 다시 설치해야 합니다."
+        if not messagebox.askyesno("설치 위치",f"다음 폴더에 도구와 제작 결과를 저장합니다.\n{target}{note}\n\n적용하려면 앱을 다시 시작해야 해요. 지금 다시 시작할까요?",parent=win):
+            return
+        if app.saving or not app.discard():
+            return
+        try:
+            paths.save(target)
+            app.restart()
+        except OSError as exc:
+            paths.save(paths.ROOT)
+            messagebox.showerror("설치 위치",str(exc),parent=win)
+    pick_root=button("폴더 변경",relocate)
+    pick_root.setEnabled(not app.job)
+    row(status,label("설치 위치"),(label(str(paths.ROOT),"dim",elide=True),1),pick_root,spacing=10)
     for ok,text in [(engine.runtime_ready(),"AI 전용 Python 3.12 · PyTorch CUDA"),
                     ((engine.SOURCE/engine.SCRIPT).is_file(),"See-through 파츠 분리"),
                     (engine.weights_ready(),"LayerDiff 3D + Marigold NF4 · 약 5.7 GB"),
                     (engine.scheduler_ready(),"추론 스케줄러"),(rigging.ready(),"PSD2Live 3.15.0 · 리깅")]:
-        line=row(box,2)
-        label(line,text).pack(side="left")
-        label(line,"설치됨" if ok else "설치 필요",T.MINT if ok else T.ACC).pack(side="right")
-    line=row(box,2)
-    label(line,"FFmpeg · 영상 내보내기").pack(side="left")
-    media=label(line,"확인 중",T.DIM)
-    media.pack(side="right")
-    gpu=label(install,"NVIDIA GPU와 드라이버 확인 중…",T.DIM)
-    gpu.pack(fill="x")
-    space=shutil.disk_usage(Path(os.environ.get("LOCALAPPDATA",Path.home()))).free/2**30
-    label(install,f"남은 공간 {space:.1f} GB   ·   처음 설치 시 25 GB 이상 권장",T.ACC if space<25 else T.DIM).pack(fill="x")
-    label(install,"기본 도구는 PSD2Live와 FFmpeg입니다. AI 설치 전 모델별 조건을 확인하세요.",T.DIM).pack(fill="x")
-    links=row(install,5)
-    for k,(repo,rev) in engine.MODELS.items():
-        button(links,k+" 이용 조건 ↗",lambda r=repo,v=rev:webbrowser.open(f"https://huggingface.co/{r}/blob/{v}/LICENSE")).pack(side="left",padx=2)
-    button(links,"NVIDIA 드라이버 ↗",lambda:webbrowser.open("https://www.nvidia.com/Download/index.aspx")).pack(side="left",padx=2)
+        row(status,label(text),None,label("설치됨" if ok else "설치 필요","mint" if ok else "accent"))
+    media=label("확인 중","dim")
+    row(status,label("FFmpeg · 영상 내보내기"),None,media)
+    gpu=label("NVIDIA GPU와 드라이버 확인 중…","dim",wrap=True)
+    space=paths.free_space()
+    notes=box(spacing=2)
+    stack(notes.column,gpu,label(f"남은 공간 {space:.1f} GB   ·   처음 설치 시 25 GB 이상 권장","accent" if space<25 else "dim"),
+          label("기본 도구는 PSD2Live와 FFmpeg입니다. AI 설치 전 모델별 조건을 확인하세요.","dim",wrap=True))
+    install.addWidget(notes)
+    def browse(url):
+        return lambda:webbrowser.open(url)
+    row(install,*[button(k+" 이용 조건 ↗",browse(f"https://huggingface.co/{repo}/blob/{rev}/LICENSE"))
+                  for k,(repo,rev) in engine.MODELS.items()],
+        button("NVIDIA 드라이버 ↗",browse("https://www.nvidia.com/Download/index.aspx")),None)
     def begin(mode):
         if app.job:
             return
         if mode=="repair" and not messagebox.askyesno("설치 복구","전용 AI 패키지와 리깅 도구를 다시 설치하고 모델 파일을 검사합니다. 사용자 작업은 유지됩니다. 계속할까요?",parent=win):
             return
-        win.destroy()
+        win.dismiss()
         app.start_install(mode)
-    full=button(install,"AI + 기본 도구 한 번에 설치",lambda:begin("full"),True)
-    full.pack(fill="x",pady=3)
-    full.config(state="disabled")
-    actions=row(install,3)
-    basic=button(actions,"기본 도구만 설치",lambda:begin("basic"))
-    repair=button(actions,"설치 복구",lambda:begin("repair"))
-    editor=button(actions,"PSD2Live 열기" if rigging.ready() else "PSD2Live만 설치",
-                  lambda:(win.destroy(),app.launch() if rigging.ready() else app.install_rig()))
-    for b in (basic,repair,editor):
-        b.pack(side="left",expand=True,fill="x",padx=2)
-        if app.job or b is repair:
-            b.config(state="disabled")
-    def check(task):
+    def editor_action():
+        win.dismiss()
+        app.launch() if rigging.ready() else app.install_rig()
+    full=button("AI + 기본 도구 한 번에 설치",lambda:begin("full"),True)
+    ai_only=button("파츠 분리 AI만 설치",lambda:begin("ai"))
+    basic=button("기본 도구만 설치",lambda:begin("basic"))
+    repair=button("설치 복구",lambda:begin("repair"))
+    editor=button("PSD2Live 열기" if rigging.ready() else "PSD2Live만 설치",editor_action)
+    for item in (full,ai_only,repair):
+        item.setEnabled(False)
+    for item in (basic,editor):
+        item.setEnabled(not app.job)
+    row(install,(full,1),(ai_only,1))
+    row(install,(basic,1),(repair,1),(editor,1))
+    install.addStretch(1)
+    probing=False
+    def finished(task):
+        nonlocal probing
         if not task.done():
-            win.after(150,check,task)
+            win.after(150,finished,task)
             return
+        probing=False
         try:
             (ok,desc),path=task.result()
         except OSError as exc:
-            gpu.config(text="설치 환경 확인 실패   ·   "+str(exc)[:42],fg=T.ACC)
+            mark(gpu,role="accent")
+            gpu.setText("설치 환경 확인 실패   ·   "+str(exc))
             return
-        gpu.config(text=desc,fg=T.MINT if ok else T.ACC)
-        media.config(text="설치됨" if path else "설치 필요",fg=T.MINT if path else T.ACC)
+        gpu.setText(desc)
+        mark(gpu,role="mint" if ok else "accent")
+        media.setText("설치됨" if path else "설치 필요")
+        mark(media,role="mint" if path else "accent")
         if path and rigging.ready():
-            basic.config(state="disabled",text="기본 도구 설치됨")
+            basic.set(text="기본 도구 설치됨",enabled=False)
         if not ok:
-            full.config(text="AI 설치에는 호환 NVIDIA GPU가 필요합니다")
+            full.set(text="AI 설치에는 호환 NVIDIA GPU가 필요합니다")
         elif not app.job:
-            full.config(state="normal",text="설치 확인 및 누락 항목 설치" if app.managed else "AI + 기본 도구 한 번에 설치")
+            ai_only.set(text="분리 AI 설치됨" if app.managed else "파츠 분리 AI만 설치",enabled=not app.managed)
+            full.set(text="설치 확인 및 누락 항목 설치" if app.managed else "AI + 기본 도구 한 번에 설치",enabled=True)
             if engine.PY.exists() or setup_tools.ERROR.exists():
-                repair.config(state="normal")
+                repair.setEnabled(True)
     def probe():
+        # Only probe when this tab is shown. Other settings work without loading CUDA.
+        nonlocal probing
+        if probing:
+            return
+        probing=True
         pool=ThreadPoolExecutor(max_workers=1)
         task=pool.submit(lambda:(setup_tools.gpu_check(),setup_tools.ffmpeg_path()))
         pool.shutdown(wait=False)
-        win.after(100,check,task)
-    # Only probe when this tab is shown. Other settings work without loading CUDA.
-    install.bind("<Map>",lambda e:probe() if e.widget is install else None)
+        win.after(100,finished,task)
 
     fields={}
-    def entry(parent,key):
-        var=fields[key]=tk.StringVar(win,app.configs.get(key,""))
-        tk.Entry(parent,textvariable=var,bg=T.BG,fg=T.FG,insertbackground=T.ACC,
-                 relief="flat",bd=7,font=FONT).pack(side="left",fill="x",expand=True)
-        return var
-    box=card("외부 도구")
-    label(box,"기본 엔진을 사용하려면 경로를 비워 두세요. 신뢰하는 파일만 선택하세요.",T.DIM).pack(fill="x")
+    tools=card("외부 도구")
+    tools.addWidget(label("기본 엔진을 사용하려면 경로를 비워 두세요. 신뢰하는 파일만 선택하세요.","dim",wrap=True))
     for key,title in [("editor","PSD2Live 편집기"),("root","See-through 저장소 폴더"),("python","See-through Python")]:
-        label(box,title).pack(fill="x",pady=(10,3))
-        line=row(box)
-        var=entry(line,key)
-        def pick(k=key,v=var):
-            base=Path(v.get()) if v.get() else app.folder
-            opts=dict(parent=win,initialdir=base.parent if base.is_file() else base)
-            path=filedialog.askdirectory(**opts) if k=="root" else filedialog.askopenfilename(**opts,filetypes=[("실행 파일","*.exe")])
+        tools.addSpacing(4)
+        tools.addWidget(label(title))
+        field=fields[key]=entry(app.configs.get(key,""))
+        def pick(k=key,v=field):
+            base=Path(v.text()) if v.text() else Path(app.folder)
+            base=base.parent if base.is_file() else base
+            path=messagebox.open_folder(win,"폴더 선택",base) if k=="root" else \
+                messagebox.open_file(win,"실행 파일 선택",base,[("실행 파일","*.exe")])
             if path:
-                v.set(path)
-        button(line,"선택",pick).pack(side="right")
-    precision=tk.StringVar(win,"NF4" if app.configs.get("nf4",True) else "BF16")
-    choice(setting(box,"사용자 설치 모델","BF16은 그룹 오프로딩을 사용합니다."),precision,["NF4","BF16"])
-    box=card("모션 검색")
-    label(box,"로컬 AI 서버 포트  ·  선택 사항").pack(fill="x")
-    port=entry(row(box,10),"selector_port")
-    label(box,"비워 두면 키워드로만 찾습니다. 입력한 요청은 키워드가 일치하지 않을 때만\n127.0.0.1의 서버에 전달됩니다. 기존 모션 중에서만 선택합니다.",T.DIM).pack(fill="x")
-    legal=pages["라이선스"]
-    label(legal,"Image2Live   ·   © 2026 KUMAVINI",T.MINT,True).pack(fill="x")
-    summary=label(legal,"자체 코드는 GPL-3.0-only에 따라 수정·재배포할 수 있으며 보증 없이 제공됩니다. "
-                  "외부 도구와 모델에는 별도의 조건이 적용됩니다.",T.DIM)
-    summary.config(wraplength=470,justify="left")
-    summary.pack(fill="x",pady=6)
-    controls=row(legal,3)
-    model_links=row(legal,3)
-    reader=tk.Text(legal,bg=T.SOFT,fg=T.FG,wrap="word",font=FONT,relief="flat",
-                   padx=10,pady=8,selectbackground=T.SELECT,selectforeground=T.FG)
-    scroll=tk.Scrollbar(legal,command=reader.yview)
-    reader.config(yscrollcommand=scroll.set)
-    scroll.pack(side="right",fill="y")
-    reader.pack(fill="both",expand=True)
-    def read_terms(*paths):
+                v.setText(str(Path(path)))
+        row(tools,(field,1),button("선택",pick))
+    precision=choice(["NF4","BF16"],"NF4" if app.configs.get("nf4",True) else "BF16")
+    setting(tools,"사용자 설치 모델","BF16은 그룹 오프로딩을 사용합니다.",precision)
+    columns["외부 도구"].addStretch(1)
+
+    search=card("모션 검색")
+    search.addWidget(label("로컬 AI 서버 포트  ·  선택 사항"))
+    port=fields["selector_port"]=entry(app.configs.get("selector_port",""),"예: 1234")
+    search.addWidget(port)
+    search.addWidget(label("비워 두면 키워드로만 찾습니다. 입력한 요청은 키워드가 일치하지 않을 때만 127.0.0.1의 서버에 전달됩니다. 기존 모션 중에서만 선택합니다.","dim",wrap=True))
+    columns["모션 검색"].addStretch(1)
+
+    legal=columns["라이선스"]
+    stack(legal,label("Image2Live   ·   © 2026 KUMAVINI","mint",True),
+          label("자체 코드는 GPL-3.0-only에 따라 수정·재배포할 수 있으며 보증 없이 제공됩니다. "
+                "외부 도구와 모델에는 별도의 조건이 적용됩니다.","dim",wrap=True))
+    reader=Q.QPlainTextEdit()
+    reader.setReadOnly(True)
+    def read_terms(*files):
         try:
-            content="\n\n".join(path.read_text("utf-8-sig") for path in paths)
+            reader.setPlainText("\n\n".join(path.read_text("utf-8-sig") for path in files))
         except OSError as exc:
             messagebox.showerror("고지문 열기",str(exc),parent=win)
-            return
-        reader.config(state="normal")
-        reader.delete("1.0","end")
-        reader.insert("1.0",content)
-        reader.config(state="disabled")
-        reader.yview_moveto(0)
     root=Path(__file__).resolve().parents[1]
-    button(controls,"GPL 전문",lambda:read_terms(root/"LICENSE")).pack(side="left")
-    button(controls,"외부 구성 요소 고지",lambda:read_terms(root/"NOTICE.md")).pack(side="left",padx=5)
-    button(controls,"소스 저장소 ↗",lambda:webbrowser.open(
-        "https://github.com/KUMAVINI/Image2Live-for-live2d")).pack(side="left")
+    row(legal,button("GPL 전문",lambda:read_terms(root/"LICENSE")),
+        button("외부 구성 요소 고지",lambda:read_terms(root/"NOTICE.md")),
+        button("소스 저장소 ↗",browse("https://github.com/KUMAVINI/Image2Live-for-live2d")),None)
+    links=[]
     for key,(repo,rev) in engine.MODELS.items():
         title={"layerdiff":"LayerDiff 3D","depth":"Marigold Depth"}[key]
         files=tuple(engine.BASE/key/n for n in ("LICENSE","NOTICE"))
         if all(p.is_file() for p in files):
-            button(model_links,title+" 조건",lambda paths=files:read_terms(*paths)).pack(side="left",padx=2)
+            links.append(button(title+" 조건",lambda f=files:read_terms(*f)))
         else:
-            url=f"https://huggingface.co/{repo}/blob/{rev}/LICENSE"
-            button(model_links,title+" 조건 ↗",lambda u=url:webbrowser.open(u)).pack(side="left",padx=2)
+            links.append(button(title+" 조건 ↗",browse(f"https://huggingface.co/{repo}/blob/{rev}/LICENSE")))
+    row(legal,*links,None)
+    legal.addWidget(reader,1)
     if (root/"LICENSE").is_file():
         read_terms(root/"LICENSE")
 
     def save():
-        raw=port.get().strip()
+        raw=port.text().strip()
         if raw and not (raw.isascii() and raw.isdigit() and len(raw)<=5 and 1<=int(raw)<=65535):
             go("모션 검색")
             messagebox.showerror("포트 확인","1~65535 사이의 포트 번호를 입력하세요.",parent=win)
             return
-        config=dict(app.configs,**{k:v.get().strip() for k,v in fields.items()})
-        config.update(nf4=precision.get()=="NF4",backdrop=backgrounds.index(bg.get()))
+        config=dict(app.configs,**{k:v.text().strip() for k,v in fields.items()})
+        config.update(nf4=precision.currentText()=="NF4",backdrop=bg.currentIndex())
         external.configure(config)
         app.configs=config
         app.backdrop=config["backdrop"]
-        win.destroy()
-        T.apply_theme(app,theme.get())
+        win.dismiss()
+        T.apply_theme(app,picked)
         app.update_tools()
-    button(footer,"저장",save,True).pack(side="right")
-    button(footer,"닫기",win.destroy).pack(side="right",padx=8)
-    win.bind("<Escape>",lambda e:win.destroy())
+        app.note("설정을 저장했어요.")
+    row(body.column,None,button("닫기",lambda:win.back()),button("저장",save,True))
     go(initial)
-    win.deiconify()
-    win.grab_set()
-    win.focus_set()

@@ -6,6 +6,10 @@ Copyright © 2026 KUMAVINI · [Image2Live 소스 저장소](https://github.com/K
 
 Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public License version 3 only (SPDX-License-Identifier: GPL-3.0-only)로 배포합니다. 사용, 수정, 재배포 조건과 보증 부인 조항은 [LICENSE](LICENSE)를 참조하세요. 외부 프로그램과 모델은 각자의 이용 조건을 따릅니다. 사용자가 가져온 그림과 프로젝트에 이 소스의 라이선스를 일괄 부여하지 않습니다.
 
+## 파츠 모션 모델 내보내기
+
+[JPype1 1.8.1](https://pypi.org/project/jpype1/1.8.1/)은 Apache-2.0으로 제공되는 Python과 JVM 연결 라이브러리입니다. 파츠 모션은 별도 작업 프로세스에서 사용자가 설치한 [PSD2Live 3.15.0](https://github.com/tsunehimatoi/psd2live/tree/v3.15.0)의 모델 자료 구조와 Cubism 내보내기 코드를 호출합니다. Image2Live가 계산한 메시 좌표, 키폼, 동작 곡선과 이미지로 런타임 모델을 구성합니다. 라이브러리와 외부 도구는 소스 ZIP에 포함하지 않습니다.
+
 ## 사용과 재배포
 
 - 자체 코드는 GPL 제3판에 따라 실행, 수정 및 재배포할 수 있으며, 법이 허용하는 범위에서 보증 없이 제공됩니다. 원본과 수정본을 배포할 때는 저작권·라이선스·무보증 고지와 GPL 전문을 유지하세요. 변경한 경우 변경 사실과 날짜를 명시하고 GPL 적용 저작물 전체에 같은 조건을 적용하세요. 실행 파일을 배포할 경우 [GPL 제6조](LICENSE)에 따라 대응 소스도 제공해야 합니다.
@@ -17,7 +21,8 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 설치 프로그램은 다음 패키지를 독립 가상환경에 설치합니다. 소스 ZIP에는 Python, 패키지 바이너리, 외부 프로젝트 코드, 폰트, 모델 가중치 또는 사용자 작업물을 포함하지 않습니다. 실행 파일로 묶어 재배포할 때는 포함되는 버전별 라이선스와 고지문을 별도로 확인하세요.
 
 - [Astral uv 0.14.0](https://pypi.org/project/uv/0.14.0/) · [라이선스](https://github.com/astral-sh/uv/tree/0.14.0). 호환 Python이 없으면 Windows x64용 휠에서 uv를 설치하고 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 배포판으로 별도 Python 환경을 준비합니다. Python과 포함 라이브러리의 조건은 해당 배포판의 고지를 따릅니다.
-- [Python 및 Tkinter](https://docs.python.org/3/license.html)
+- [Python](https://docs.python.org/3/license.html)
+- [Qt for Python · PySide6 Essentials 6.12.1](https://pypi.org/project/PySide6-Essentials/6.12.1/)와 Shiboken6 · 화면 구성에 사용합니다. LGPL-3.0, GPL-2.0, GPL-3.0 또는 상용 라이선스 중 선택할 수 있으며 포함된 Qt 모듈과 제3자 구성 요소의 조건은 [Qt 라이선스 안내](https://doc.qt.io/qtforpython-6/licenses.html)를 확인하세요.
 - [Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE) / MIT-CMU
 - [psd-tools](https://github.com/psd-tools/psd-tools/blob/main/LICENSE) / MIT
 - [NumPy](https://numpy.org/doc/stable/license.html) · 파츠 경계와 불투명도 계산에 사용합니다. 기본 코드는 BSD-3-Clause이며 배포 패키지에 포함된 구성 요소에는 개별 조건이 적용됩니다.

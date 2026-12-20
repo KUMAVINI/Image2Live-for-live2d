@@ -83,6 +83,30 @@ def recent():
                   key=lambda d:(d/"Cubism/character.model3.json").stat().st_mtime,reverse=True)
 
 
+def _recycle(folder):
+    """Send one folder to the Windows Recycle Bin."""
+    import ctypes
+    from ctypes import wintypes as w
+    class Operation(ctypes.Structure):
+        _fields_=[("hwnd",w.HWND),("func",w.UINT),("source",w.LPCWSTR),("target",w.LPCWSTR),
+                  ("flags",w.WORD),("aborted",w.BOOL),("mappings",ctypes.c_void_p),("title",w.LPCWSTR)]
+    names=ctypes.create_unicode_buffer(str(folder)+"\0")  # The list ends with two nulls.
+    # ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI. WANTNUKEWARNING still asks
+    # before a permanent delete on drives without a Recycle Bin.
+    request=Operation(None,3,ctypes.cast(names,w.LPCWSTR),None,0x40|0x10|0x4|0x400|0x4000)
+    ctypes.windll.shell32.SHFileOperationW(ctypes.byref(request))
+
+
+def trash(folders):
+    """Recycle result folders. Returns those still on disk."""
+    root=(engine.BASE.parent/"results").resolve()
+    for folder in folders:
+        # Never follow a link out of the results folder.
+        if folder.resolve().parent==root and folder.is_dir():
+            _recycle(folder.resolve())
+    return [f for f in folders if f.exists()]
+
+
 def recover(path,size,parts):
     path=Path(path)
     wanted=signature(size,parts)
@@ -91,8 +115,12 @@ def recover(path,size,parts):
         if not psd.is_file() or not catalog(folder):
             continue
         try:
-            if path.resolve()==psd.resolve() or wanted==signature(*layers.read(psd)):
+            if path.resolve()==psd.resolve():
                 return folder
+            # The PSD for the rig has closed seams. The project beside it keeps the edited parts.
+            for source in (psd,folder/"character.lms"):
+                if source.is_file() and wanted==signature(*layers.read(source)):
+                    return folder
         except Exception:
             continue
     return None

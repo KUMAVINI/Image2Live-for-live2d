@@ -7,8 +7,8 @@ import re
 import subprocess
 import sys
 import tempfile
-import themes as T
-from tkinter import filedialog as fd, messagebox as mb
+import panels as mb
+from workspace import mark
 
 
 import engine
@@ -588,7 +588,7 @@ def attach_outline(original,parts):
 
 
 
-def refine(folder,size,parts):
+def refine(folder,size,parts,garment=True):
     from PIL import Image
     # The depth pass can leave low-alpha pixels far away from the actual eyes.
     clean=[]
@@ -612,23 +612,26 @@ def refine(folder,size,parts):
         if original.size==size:
             clean=clear_false_headwear(original,clean)
             clean=match_eye_order(original,clean)
-            clean=split_hood(original,clean)
-            clean=refine_hood_rim(original,clean)
+            if garment:
+                clean=split_hood(original,clean)
+                clean=refine_hood_rim(original,clean)
             clean=remove_hidden_pin(original,clean)
             clean=preserve_visible_surfaces(original,clean)
             if original.getchannel("A").histogram()[0]:
                 clean=attach_outline(original,clean)
+            from tidy import tidy
+            clean=tidy(original,clean)
     return clean
 
 
-def output(folder):
+def output(folder,garment=True):
     candidates=[p for p in folder.rglob("*.psd") if not p.stem.lower().endswith(("_depth","_wdepth"))]
     if not candidates:
         raise ValueError("파츠 PSD가 생성되지 않았습니다.")
     path=min(candidates,key=lambda p:(p.name.lower()!="input.psd",len(p.parts),p.name))
     size,parts=layers.read(path)
     if (path.with_suffix(".psd.json")).exists():
-        parts=refine(folder,size,parts)
+        parts=refine(folder,size,parts,garment)
     if len(parts)<2:
         raise ValueError("분리한 파츠가 부족합니다. 정면 캐릭터 그림으로 다시 시도하세요.")
     parts=cutout.protect(folder,size,parts)
@@ -669,12 +672,11 @@ class Creation:
         script=engine.SCRIPT if self.configs.get("nf4",True) else "inference/scripts/inference_psd.py"
         self.custom=bool(self.configs.get("root") and self.configs.get("python")
                          and Path(self.configs["python"]).is_file() and (Path(self.configs["root"])/script).is_file())
-        self.split.config(text="설치 중…" if self.installing else "작업 중…" if self.job else
-                          "다른 그림으로 시작" if self.managed or self.custom else "AI 엔진 설치",
-                          state="disabled" if self.job else "normal")
-        self.state_ai.config(text="See-through NF4   •   준비 완료" if self.managed and not self.custom else
-                             "직접 지정한 See-through" if self.custom else "See-through   •   설치 필요",
-                             fg=T.MINT if self.managed else T.ACC)
+        self.split.set(text="설치 중…" if self.installing else "작업 중…" if self.job else
+                       "다른 그림으로 시작" if self.managed or self.custom else "AI 엔진 설치",enabled=not self.job)
+        self.state_ai.setText("See-through NF4   •   준비 완료" if self.managed and not self.custom else
+                              "직접 지정한 See-through" if self.custom else "See-through   •   설치 필요")
+        mark(self.state_ai,role="mint" if self.managed or self.custom else "accent")
         self.workflow()
         if not self.job and not self.saving:
             self.activity.hide()
@@ -689,7 +691,7 @@ class Creation:
             return
         engine.BASE.mkdir(parents=True,exist_ok=True)
         exe=Path(sys.executable).with_name("python.exe")
-        self.install_title={"ffmpeg":"FFmpeg 설치","basic":"기본 도구 설치","repair":"설치 복구","full":"필수 구성 요소 설치"}[mode]
+        self.install_title={"ai":"파츠 분리 AI 설치","ffmpeg":"FFmpeg 설치","basic":"기본 도구 설치","repair":"설치 복구","full":"필수 구성 요소 설치"}[mode]
         with (engine.BASE/"install.log").open("wb") as log:
             self.job=subprocess.Popen([str(exe),"-X","utf8",setup_tools.__file__,mode],cwd=engine.BASE,
                                       stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
@@ -728,7 +730,7 @@ class Creation:
         self.pending_version=self.version
         self.rig_folder=folder
         source=folder/"character.psd"
-        self.write_file(source,self.size,[layers.trim_feature(p) for p in self.parts])
+        self.write_file(source,self.size,[layers.trim_feature(p) for p in self.sealed()])
         if self.seam_base and self.seam_base[0]==self.version:
             _,base,profile=self.seam_base
             (folder/"profile.txt").write_text(profile,"ascii")
@@ -750,6 +752,9 @@ class Creation:
         code=self.job.poll()
         if code is None:
             self.after(500,self.poll_rig,install_only)
+            return
+        from activity import cancelled
+        if cancelled(self):
             return
         self.job=None
         self.update_tools()
@@ -788,23 +793,30 @@ class Creation:
             self.setup("AI 설치")
             return
         if not current:
-            path=fd.askopenfilename(title="캐릭터 한 명이 그려진 그림을 선택하세요",initialdir=self.folder,
-                                    filetypes=[("일러스트","*.png *.jpg *.jpeg *.webp")])
+            path=mb.open_file(self,"캐릭터 한 명이 그려진 그림을 선택하세요",self.folder)
             if not path or not self.discard():
                 return
-            size,parts=layers.read(path)
+            try:
+                size,parts=layers.read(path)
+            except (ValueError,OSError) as exc:
+                mb.showerror("파일을 열 수 없어요",f"{Path(path).name}\n{exc}",parent=self)
+                return
             self.origin=Path(path)
             self.folder=self.origin.parent
             self.reset(size,parts,self.origin.name)
         self.review_input(auto)
 
-    def review_input(self,auto=False,refine=False):
+    def review_input(self,auto=False,refine=False,parts_only=False):
         if self.job:
+            self.note("진행 중인 작업이 끝나면 배경을 편집할 수 있어요.")
             return
-        if getattr(self,"review",None) and self.review.winfo_exists():
-            self.review.lift()
+        if getattr(self,"review",None) and not self.review.closed:
+            self.review.raise_()
             return
-        cutout.Review(self,auto=auto,refine=refine)
+        if parts_only and not (self.managed or self.custom):
+            self.setup("AI 설치")
+            return
+        cutout.Review(self,auto=auto,refine=refine,parts_only=parts_only)
 
     def start_separation(self,fg,plate,hat,pause,headwear=False):
         if self.job:
@@ -846,10 +858,12 @@ class Creation:
                     pass
             else:
                 message=progress(self.result)
-                value=re.search(r"(\d+)%",message)
-                self.activity.show("AI 파츠 분리",message.split("·")[0].strip(),int(value.group(1)) if value else None)
+                self.activity.show("AI 파츠 분리",message)
                 self.note(message+"   ·   다른 그림을 열면 결과는 별도 폴더에 저장합니다.")
             self.after(1000,self.poll)
+            return
+        from activity import cancelled
+        if cancelled(self):
             return
         self.job=None
         installing=self.installing
@@ -863,13 +877,15 @@ class Creation:
                 except OSError:
                     tip="설치 로그를 확인하세요."
                 self.note(self.install_title+" 실패   ·   환경 설정 → AI 설치에서 다시 시도하세요.")
-                retry=mb.askyesnocancel(self.install_title+" 실패",tip+"\n\n예 — 다시 시도     아니요 — 로그 폴더 열기     취소 — 닫기",parent=self)
+                retry=mb.ask(self.install_title+" 실패",tip,[("다시 시도",True),("로그 폴더 열기",False),("닫기",None)],self)
                 if retry:
                     self.start_install(installing,done)
                 elif retry is False:
                     os.startfile(engine.BASE)
             elif done:
                 done()
+            elif installing=="ai":
+                self.note("분리 AI 설치 완료 · 그림을 열고 파츠 분리만 버튼을 누르세요.")
             elif installing=="basic":
                 self.note("PSD2Live와 FFmpeg 설치 완료   ·   파츠가 나뉜 PSD를 열어 모델을 만들 수 있어요.")
             else:
@@ -877,7 +893,7 @@ class Creation:
             return
         if code:
             self.note("작업 실패   ·   "+str(self.result/"run.log"))
-            if mb.askyesno("AI 작업 실패","GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?"):
+            if mb.askyesno("AI 작업 실패","GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?",parent=self):
                 os.startfile(self.result)
             return
         if self.submitted!=self.version:
@@ -899,7 +915,7 @@ class Creation:
                 profile="Advanced"
         except Exception as exc:
             self.note("결과 읽기 실패   ·   "+str(folder))
-            mb.showerror("AI 결과 확인",str(exc)+"\n"+str(folder))
+            mb.showerror("AI 결과 확인",str(exc)+"\n"+str(folder),parent=self)
             return
         plate=None
         if (folder/"scene.png").is_file():
@@ -924,6 +940,6 @@ class Creation:
         self.write_file(self.result/"character.lms",self.size,self.parts,self.plate)
         self.folder=self.result
         if getattr(self,"review_parts",False):
-            self.note("파츠 확인 · 모자가 옷에 섞였으면 topwear 선택 → 파츠 영역 편집 → headwear로 보내세요.")
+            self.note("파츠 분리 완료 · 내보내기에서 PSD로 저장하거나 모델 만들기로 리깅하세요.")
             return
         self.rig(self.result)

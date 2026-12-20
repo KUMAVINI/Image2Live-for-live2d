@@ -95,19 +95,20 @@ def setup(mode):
     engine.BASE.mkdir(exist_ok=True,parents=True)
     ERROR.unlink(missing_ok=True)
     try:
-        if mode not in ("full","repair","basic","ffmpeg"):
+        if mode not in ("full","repair","basic","ffmpeg","ai"):
             raise ValueError(mode)
         engine.progress("설치 상태 확인")
-        if mode in ("full","repair"):
+        if mode in ("full","repair","ai"):
             engine.progress("NVIDIA GPU와 드라이버 확인")
             ok,info=gpu_check()
             if not ok:
                 raise RuntimeError(info)
-        if mode!="ffmpeg" and (not rigging.ready() or mode=="repair"):
+        if mode not in ("ffmpeg","ai") and (not rigging.ready() or mode=="repair"):
             engine.progress("PSD2Live 설치 및 파일 확인")
             rigging.install()
-        ensure_ffmpeg()
-        if mode in ("full","repair"):
+        if mode!="ai":
+            ensure_ffmpeg()
+        if mode in ("full","repair","ai"):
             engine.install(repair=mode=="repair")
         engine.progress("설치 완료")
     except Exception as exc:

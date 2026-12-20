@@ -26,59 +26,137 @@ if __name__ == "__main__":
 
 import tempfile
 import time
+from copy import copy
+
+from PIL import Image
+from PySide6 import QtGui, QtWidgets as Q
+from PySide6.QtCore import Qt
+
 import themes as T
-import tkinter as tk
-from tkinter import filedialog as fd, messagebox as mb
-from PIL import ImageTk, Image
+import panels as mb
 import external
 import rigging
 import layers
 import motion
-
-from copy import copy
-from workspace import prompt, layout, button, label, row, FONT
-
-
-from creation import Creation, restore_hood
-
-
-from playback import Playback,write_clip
 from activity import Activity
+from creation import Creation, restore_hood
 from director import direct
+from playback import Playback, write_clip
+from workspace import after, application, button, label, layout, pixmap, prompt, stack
 
 
-class Studio(Playback,Creation,tk.Tk):
+class Studio(Playback,Creation,Q.QMainWindow):
     direct=direct
     def __init__(self):
+        application()
         super().__init__()
         if os.name=="nt":
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Image2Live.Live2D.Studio")
-            self.iconbitmap(default=str(Path(__file__).with_name("image2live.ico")))
-        self.title("Image2Live for Live2D   /   0.5")
+        self.setWindowIcon(QtGui.QIcon(str(Path(__file__).with_name("image2live.ico"))))
+        self.setWindowTitle("Image2Live for Live2D   /   0.5")
         self.configs = external.settings()
         self.folder = Path.home()
-        self.dirty = self.play = self.installing = False
+        self.tool_pages = []
+        self.quitting = self.dirty = self.play = self.installing = False
         import joints
         self.joint_settings=joints.DEFAULT.copy()
         self.profile="Balanced"
         self.motion_percent=75
         self.version=0
-        self.job = self.origin = self.phase = self.saving = None
+        self.job = self.origin = self.project = self.phase = self.saving = None
+        self.photo = self.drag_at = self.timer = None
+        self.sprite = (0,0,0,0)
+        self.scale = 1.
+        self.parts, self.idx, self.size = [], 0, (1,1)
+        self.sealed_copy = self.composite = self.sealing = self.seal_timer = None
         self.backdrop = self.configs.get("backdrop",0)
         self.past, self.future = [], []
-        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.keys={"Ctrl+,":self.setup,"Ctrl+o":self.load,"Ctrl+s":lambda:self.export("lms"),
+                   "Ctrl+z":self.undo,"Ctrl+y":self.redo,"Ctrl+Shift+z":self.redo,
+                   "Ctrl+e":self.exports,"Space":self.preview,"Delete":self.remove}
         layout(self)
         self.activity=Activity(self)
         self.update_tools()
         self.reset(*layers.demo(),"쿠마   /   기본 일러스트")
         self.note("파일을 열고 자동 제작 또는 직접 배경 제거를 선택하세요. PSD는 현재 파츠로 리깅할 수 있어요.")
-        self.bind("<Control-comma>",lambda event:self.setup())
-        for key, fn in [("Control-o",self.load),("Control-s",lambda:self.export("lms")),
-                        ("Control-z",self.undo),("Control-y",self.redo),("Control-e",self.exports),
-                        ("space",self.preview)]:
-            self.bind("<"+key+">",lambda e,f=fn:f() if e.widget.winfo_toplevel()==self and not isinstance(e.widget,(tk.Entry,tk.Spinbox)) else None)
 
+    def after(self,ms,fn,*args):
+        return after(self,ms,fn,*args)
+
+    def keyPressEvent(self,event):
+        if not mb.dispatch(self,event,self.keys):
+            super().keyPressEvent(event)
+
+    def arrangement(self):
+        """Identifies the visible stack. Holds the images, so an id is never reused."""
+        return self.size,[(p.image,p.x,p.y,p.visible,p.opacity) for p in self.parts]
+
+    def same(self,saved):
+        size,rows=self.arrangement()
+        return bool(saved and saved[0]==size and len(saved[1])==len(rows) and all(
+            a[0] is b[0] and a[1:]==b[1:] for a,b in zip(saved[1],rows)))
+
+    def sealed(self):
+        """The parts with colour carried on beneath their neighbours, so no line shows between them.
+
+        The editable parts stay as they are. Parts prepared by the AI step are already closed."""
+        if len(self.parts)<2 or self.seam_base and self.seam_base[0]==self.version:
+            return self.parts
+        if not (self.sealed_copy and self.same(self.sealed_copy[0])):
+            import seams
+            key=self.arrangement()
+            self.sealed_copy=key,seams.seal(self.size,[copy(p) for p in self.parts])
+        # Names do not change the pixels.
+        return [copy(q) if q.name==p.name else layers.Part(p.name,q.image,q.x,q.y,q.visible,q.opacity)
+                for p,q in zip(self.parts,self.sealed_copy[1])]
+
+    def seal_soon(self):
+        """Close the seams of the picture on screen without delaying the edit."""
+        if (len(self.parts)<2 or self.sealing or self.seam_base and self.seam_base[0]==self.version
+                or self.sealed_copy and self.same(self.sealed_copy[0])):
+            return
+        if self.seal_timer:
+            self.seal_timer.stop()
+        self.seal_timer=self.after(150,self.seal_start)
+
+    def seal_start(self):
+        self.seal_timer=None
+        if self.sealing or self.frames:
+            return
+        import seams
+        from concurrent.futures import ThreadPoolExecutor
+        key=self.arrangement()
+        pool=ThreadPoolExecutor(1)
+        self.sealing=pool.submit(seams.seal,self.size,[copy(p) for p in self.parts])
+        pool.shutdown(wait=False)
+        def check():
+            if not self.sealing.done():
+                self.after(40,check)
+                return
+            task,self.sealing=self.sealing,None
+            if self.same(key):
+                self.sealed_copy=key,task.result()
+                self.composite=None
+            if not self.frames:
+                self.draw()
+        self.after(40,check)
+
+    def still(self,scale):
+        """The whole character at once. Parts scaled one by one let the background through."""
+        target=tuple(max(1,round(v*scale)) for v in self.size)
+        if self.drag_at and self.drag_at[4] or self.size[0]*self.size[1]>9000000 and not (self.sealed_copy and self.same(self.sealed_copy[0])):
+            image=layers.render(self.size,self.parts,scale,self.scaled)
+        else:
+            if not (self.composite and self.same(self.composite[0])):
+                ready=self.sealed_copy and self.same(self.sealed_copy[0])
+                self.composite=self.arrangement(),layers.render(self.size,self.sealed_copy[1] if ready else self.parts)
+            image=self.composite[1]
+            if image.size!=target:
+                image=image.resize(target,Image.Resampling.BILINEAR)
+        if not (self.drag_at and self.drag_at[4]):
+            self.seal_soon()
+        return image
 
     def snapshot(self):
         return [copy(p) for p in self.parts],self.idx,self.dirty
@@ -105,46 +183,57 @@ class Studio(Playback,Creation,tk.Tk):
         self.restore(self.future,self.past)
 
     def exports(self):
-        d=tk.Toplevel(self,bg=T.PANEL,padx=20,pady=20)
-        d.title("내보내기")
-        d.transient(self)
-        d.grab_set()
         import motion_lab
-        label(d,"현재 작업 저장",T.FG,True).pack(fill="x",pady=(0,8))
-        for k,t in [("gif","GIF   ·   배경과 반복 포함"),("png","PNG   ·   기본 자세"),("psd","PSD   ·   파츠 레이어")]:
-            b=button(d,t,lambda kind=k:(d.destroy(),self.export(kind)),k=="gif")
-            b.pack(fill="x",pady=3)
-            if k=="gif" and not self.frames:
-                b.config(state="disabled")
-        label(d,"PSD2Live",T.FG,True).pack(fill="x",pady=(16,6))
-        button(d,"모델 만들기   ·   CMO3 + MOC3",lambda:(d.destroy(),self.rig())).pack(fill="x",pady=3)
-        b=button(d,"모델 / 동영상 / 이미지 변환…",lambda:(d.destroy(),motion_lab.native_export(self)),True)
-        b.pack(fill="x",pady=3)
-        if not self.completed or self.rig_version!=self.version or self.job:
-            b.config(state="disabled")
-            label(d,"리깅을 마치면 형식을 선택할 수 있어요.",T.DIM).pack(fill="x")
+        d=mb.Panel(self,"내보내기",width=408,margins=(20,16,20,16))
+        def choice(text,action,primary=False):
+            def run():
+                d.dismiss()
+                action()
+            b=button(text,run,primary)
+            d.content.addWidget(b)
+            return b
+        d.content.addWidget(label("현재 작업 저장",big=True))
+        choice("GIF   ·   배경과 반복 포함",lambda:self.export("gif"),True).setEnabled(bool(self.frames))
+        choice("PNG   ·   기본 자세",lambda:self.export("png"))
+        choice("PSD   ·   파츠 레이어",lambda:self.export("psd"))
+        d.content.addSpacing(12)
+        d.content.addWidget(label("PSD2Live",big=True))
+        choice("모델 만들기   ·   CMO3 + MOC3",self.rig).setEnabled(len(self.parts)>1 and not self.job)
+        ready=bool(self.completed and self.rig_version==self.version and not self.job)
+        choice("모델 / 동영상 / 이미지 변환…",lambda:motion_lab.native_export(self),True).setEnabled(ready)
+        if self.motion_ready() and (self.part_motion["root"]/"Scene.live2d.zip").is_file():
+            choice("파츠 모션 모델   ·   Live2D ZIP",self.save_scene,True)
+        elif not ready:
+            d.content.addWidget(label("리깅을 마치면 형식을 선택할 수 있어요.","dim",wrap=True))
+        d.content.addStretch(1)
 
     def reset(self,size,parts,title,plate=None):
         self.seam_base=None
+        self.sealed_copy=self.composite=None
         self.joint_reference=None
         self.plate=plate
         self.plate_cache=None
         self.version+=1
-        self.completed=self.rig_version=None
+        self.completed=self.rig_version=self.part_motion=self.motion_setup=None
         self.available={}
+        if self.play:
+            self.preview()
         self.frames=()
         self.clip=None
         self.duration=1
-        if self.play:
-            self.preview()
         self.phase=None
         self.scaled={}
         self.past.clear()
         self.future.clear()
         self.size,self.parts,self.idx = size,parts,len(parts)-1
         self.dirty = False
-        self.info.config(text=f"  {title[:20]}     /     {size[0]} × {size[1]}")
+        self.project=None
+        self.player.setText("▶   미리보기")
+        self.show_title(title)
         self.refresh()
+
+    def show_title(self,title):
+        self.info.setText(f"{self.size[0]} × {self.size[1]}     /     {title}")
 
     @property
     def part(self):
@@ -152,125 +241,102 @@ class Studio(Playback,Creation,tk.Tk):
 
     def update_selection(self):
         self.list.rebuild()
-        self.name.config(text=self.part.name[:15])
-        self.effects.config(text=f"불투명도   {round(self.part.opacity*100/255)}%")
+        self.name.setText(self.part.name)
+        self.effects.setText(f"불투명도   {round(self.part.opacity*100/255)}%")
 
     def refresh(self):
         self.scaled={id(p.image):self.scaled[id(p.image)] for p in self.parts if id(p.image) in self.scaled}
         self.update_selection()
-        self.count.config(text=f"{len(self.parts)}개")
+        self.count.setText(f"{len(self.parts)}개")
         if self.frames and self.version!=self.preview_version:
             self.edit_view()
         self.workflow()
         self.draw()
 
-    def adjust(self,k,val,widget):
-        widget.config(text=str(round(val*100/255) if k=="opacity" else val)+"%")
-        if getattr(self.part,k)!=val:
-            if k=="opacity":
-                self.version+=1
-            setattr(self.part,k,val)
-            self.dirty=True
-            if self.frames:
-                self.edit_view()
-            self.workflow()
-            self.draw()
-
     def cycle(self):
         self.backdrop=(self.backdrop+1)%3
         self.draw()
-        self.note("캔버스 색상은 미리보기 전용입니다. 제작 시 선택한 고정 배경은 GIF와 PNG에 포함됩니다.")
+        self.note("미리보기 배경은 저장되지 않아요. 결과물에 배경을 넣으려면 상단의 배경 합성을 누르세요.")
 
     def timeline(self):
-        bar=self.progress
-        w=bar.winfo_width()
-        bar.delete("all")
-        x=5+(w-10)*(self.phase or 0)
-        bar.create_line(5,15,w-5,15,fill=T.SOFT,width=4)
-        bar.create_line(5,15,x,15,fill=T.ACC,width=4)
-        bar.create_oval(x-5,10,x+5,20,fill=T.ACC,outline="")
-        self.clock.config(text=f"{(self.phase or 0)*self.duration:.2f} / {self.duration:.2f} s")
+        self.clock.setText(f"{(self.phase or 0)*self.duration:.2f} / {self.duration:.2f} s" if self.frames else "")
+        self.progress.update()
 
-    def seek(self,e):
+    def seek(self,phase):
+        if not self.frames:
+            return
         if self.play:
             self.preview()
-        self.phase=min(1,max(0,(e.x-5)/max(1,self.progress.winfo_width()-10)))
+        self.phase=min(1,max(0,phase))
         self.draw()
 
     def preview(self):
         if not self.play and not self.frames:
-            if self.completed and self.available:
+            if self.motion_ready():
+                self.use_scene()
+            elif self.completed and self.available:
                 self.show_clip("idle" if "idle" in self.available else next(iter(self.available)))
             else:
-                self.note("한 장은 AI 제작, 여러 파츠는 Live2D 만들기를 먼저 실행하세요.")
+                self.note("재생할 모션이 없어요. 그림 한 장은 자동 배경 제거 후 제작, 여러 파츠는 모델 만들기나 파츠 모션을 먼저 누르세요.")
             return
         self.play=not self.play
-        self.player.config(text="Ⅱ   일시 정지" if self.play else "▶   미리보기")
+        self.player.setText("Ⅱ   일시 정지" if self.play else "▶   미리보기")
         if self.play:
             self.started=time.monotonic()-(self.phase if self.phase and self.phase<1 else 0)*self.duration
             self.tick()
         else:
-            self.after_cancel(self.timer)
+            if self.timer:
+                self.timer.stop()
+                self.timer=None
             self.draw()
 
     def tick(self):
+        self.timer=None
+        if not self.play:
+            return
         elapsed=(time.monotonic()-self.started)/self.duration
-        if elapsed>=self.repeat:
+        if self.repeat and elapsed>=self.repeat:
             self.phase=1
             self.play=False
-            self.player.config(text="▶   다시 재생")
+            self.player.setText("▶   다시 재생")
             self.draw()
             return
         self.phase=elapsed%1
         before=time.monotonic()
         self.draw()
-        self.timer=self.after(max(5,(round(1000/self.clip_fps) if self.frames else 33)-round((time.monotonic()-before)*1000)),self.tick)
+        pause=(round(1000/self.clip_fps) if self.frames else 33)-round((time.monotonic()-before)*1000)
+        self.timer=self.after(max(5,pause),self.tick)
 
     def draw(self):
         c=self.canvas
-        w,h=c.winfo_width(),c.winfo_height()
-        if min(w,h)<40:
+        w,h=c.width(),c.height()
+        if min(w,h)<40 or not self.parts:
             return
+        ratio=c.devicePixelRatioF()
         self.scale=min((w-38)/self.size[0],(h-38)/self.size[1])
-        im=self.clip_image(w,h) if self.frames else layers.render(self.size,self.parts,self.scale,self.scaled)
+        im=self.clip_image((w-38)*ratio,(h-38)*ratio) if self.frames else self.still(self.scale*ratio)
         if self.plate is not None:
             if self.plate_cache is None or self.plate_cache.size!=im.size:
                 self.plate_cache=self.plate.resize(im.size,Image.Resampling.LANCZOS)
             im=Image.alpha_composite(self.plate_cache,im)
-        self.photo=ImageTk.PhotoImage(im)
-        x,y=(w-im.width)//2,(h-im.height)//2
-        key=(w,h,self.backdrop,im.size,T.STAGE)
-        if getattr(self,"stage",None)!=key:
-            self.stage=key
-            c.delete("all")
-            bg,dot,halo=[(T.STAGE,T.DOT,T.HALO),("#f3eeff","#d7ceed","#e5dafa"),("#181a20","#32353f","#232630")][self.backdrop]
-            c.config(bg=bg)
-            r=min(w,h)*.415
-            c.create_oval(w/2-r,h/2-r,w/2+r,h/2+r,fill=halo,outline=dot)
-            for i in range(12,w,24):
-                for j in range(12,h,24):
-                    c.create_line(i,j,i+2,j,fill=dot,width=2)
-            c.create_rectangle(x,y,x+im.width,y+im.height,outline=dot,dash=(3,7))
-            self.sprite=c.create_image(x,y,anchor="nw")
-        c.itemconfigure(self.sprite,image=self.photo)
-        c.delete("selection")
+        self.photo=pixmap(im,ratio)
+        width,height=im.width/ratio,im.height/ratio
+        self.sprite=((w-width)/2,(h-height)/2,width,height)
+        c.update()
         p=self.part
-        self.pos.config(text=f"X  {p.x}     Y  {p.y}     ·     {p.image.width} × {p.image.height}")
-        if not self.play and not self.frames and p.visible:
-            a,b=x+p.x*self.scale,y+p.y*self.scale
-            c.create_rectangle(a,b,a+p.image.width*self.scale,b+p.image.height*self.scale,outline=T.MINT,dash=(4,3),tags="selection")
+        self.pos.setText(f"X  {p.x}     Y  {p.y}     ·     {p.image.width} × {p.image.height}")
         self.timeline()
 
     def start_drag(self,e):
         self.drag_at=None
-        if self.frames or self.activity.timer is not None:
+        if self.activity.active:
             return
-        if self.play:
-            self.preview()
-        self.phase=None
-        u=(e.x-self.canvas.winfo_width()/2)/self.scale+self.size[0]/2
-        v=(e.y-self.canvas.winfo_height()/2)/self.scale+self.size[1]/2
-        self.drag_at=None
+        if self.frames:
+            self.edit_view()
+            self.note("파츠 편집으로 바꿨어요. 파츠를 끌어 옮기거나 미리보기를 눌러 모션을 다시 재생하세요.")
+            return
+        u=(e.x-self.sprite[0])/self.scale
+        v=(e.y-self.sprite[1])/self.scale
         for i in reversed(range(len(self.parts))):
             p=self.parts[i]
             x,y=int(u-p.x),int(v-p.y)
@@ -284,22 +350,29 @@ class Studio(Playback,Creation,tk.Tk):
     def drag(self,e):
         if not self.drag_at:
             return
-        x,y,a,b,active=self.drag_at
-        if not active:
-            if round((e.x-x)/self.scale)==round((e.y-y)/self.scale)==0:
+        x,y,a,b,moving=self.drag_at
+        dx,dy=round((e.x-x)/self.scale),round((e.y-y)/self.scale)
+        if not moving:
+            if dx==dy==0:
                 return
             self.record()
             self.drag_at=x,y,a,b,True
-        self.workflow()
-        self.part.x,self.part.y=a+round((e.x-x)/self.scale),b+round((e.y-y)/self.scale)
+            self.workflow()
+        self.part.x,self.part.y=a+dx,b+dy
         self.version+=1
         self.dirty=True
         self.draw()
 
-    def note(self, text):
-        self.status.config(text=text)
+    def end_drag(self,e):
+        moved=self.drag_at and self.drag_at[4]
+        self.drag_at=None
+        if moved:
+            self.draw()
 
-    def report_callback_exception(self, typ, exc, tb):
+    def note(self, text):
+        self.status.setText(text)
+
+    def report_error(self, typ, exc, tb):
         import traceback
         log=Path(os.environ.get("LOCALAPPDATA") or Path.home())/"LayerMotionStudio"/"last-error.log"
         try:
@@ -308,7 +381,8 @@ class Studio(Playback,Creation,tk.Tk):
             detail=f"\n\n오류 기록  {log}"
         except OSError:
             detail=""
-        mb.showerror("작업 중 오류",f"{typ.__name__}  {exc}"+detail,parent=self)
+        # Leave the failed signal handler before waiting for an answer.
+        self.after(0,lambda:mb.showerror("작업 중 오류",f"{typ.__name__}  {exc}"+detail,parent=self))
 
     def move(self,d):
         j = self.idx+d
@@ -326,7 +400,9 @@ class Studio(Playback,Creation,tk.Tk):
         self.refresh()
 
     def remove(self):
-        if len(self.parts)>1 and prompt(self,"파츠 삭제",self.part.name+" 파츠를 삭제할까요?",accept="삭제"):
+        if len(self.parts)<2:
+            self.note("마지막 파츠는 삭제할 수 없어요.")
+        elif prompt(self,"파츠 삭제",self.part.name+" 파츠를 삭제할까요? Ctrl+Z로 되돌릴 수 있어요.",accept="삭제"):
             self.record()
             self.parts.pop(self.idx)
             self.idx = min(self.idx,len(self.parts)-1)
@@ -337,34 +413,62 @@ class Studio(Playback,Creation,tk.Tk):
         name = prompt(self,"이름 변경","파츠 이름",self.part.name)
         if name and name[:120]!=self.part.name:
             self.record()
-            self.part.name = name.strip()[:120]
+            self.part.name = name[:120]
             self.dirty = True
             self.refresh()
 
     def discard(self):
-        return not self.dirty or prompt(self,"저장하지 않은 변경 사항","변경 사항을 저장하지 않고 계속할까요?",accept="계속")
+        return not self.dirty or bool(prompt(self,"저장하지 않은 변경 사항","변경 사항을 저장하지 않고 계속할까요?",accept="계속"))
 
-    def destroy(self):
-        self.canvas.unbind('<Configure>')
-        self.progress.unbind('<Configure>')
+    def shutdown(self):
+        self.quitting=True
         self.activity.hide()
-        if self.play:
-            self.after_cancel(self.timer)
-            self.play=False
-        super().destroy()
+        self.play=False
+        if self.timer:
+            self.timer.stop()
+        self.close()
 
-    def close(self):
+    def closeEvent(self,event):
+        if self.quitting:
+            event.accept()
+            return
+        event.ignore()
+        self.after(0,self.leave)
+
+    def leave(self):
+        while (page:=mb.active(self)) is not None:
+            done,page.done=page.done,None
+            page.back()
+            # A busy or unsaved page may stay open.
+            if mb.active(self) is page:
+                page.done=done
+                return
         if self.saving:
             self.note("GIF 저장이 끝나면 창을 닫을 수 있어요.")
             return
-        if self.discard() and (not self.job or prompt(self,"AI 작업 진행 중","진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?")):
-            self.destroy()
+        if self.discard() and (not self.job or prompt(self,"작업 진행 중","진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?",accept="닫기")):
+            self.shutdown()
+
+    def restart(self):
+        """Open a fresh window so module paths pick up a new install location."""
+        if self.job or self.saving:
+            self.note("작업이 끝난 뒤 앱을 다시 시작하면 새 설치 위치가 적용돼요.")
+            return
+        import subprocess
+        script=Path(__file__).resolve()
+        subprocess.Popen([sys.executable,"-X","utf8",str(script)],cwd=script.parents[1])
+        self.shutdown()
 
     def load(self,add=False,path=None):
-        path = path or fd.askopenfilename(initialdir=self.folder,filetypes=[("작업 파일","*.lms *.psd *.png *.jpg *.jpeg *.webp")])
+        path = path or mb.open_file(self,"추가할 파츠 선택" if add else "파일 열기",self.folder,
+                                    [("작업 파일","*.lms *.psd "+mb.IMAGES)])
         if not path or (not add and not self.discard()):
             return
-        size,parts = layers.read(path)
+        try:
+            size,parts = layers.read(path)
+        except (ValueError,OSError) as exc:
+            mb.showerror("파일을 열 수 없어요",f"{Path(path).name}\n{exc}",parent=self)
+            return
         self.folder = Path(path).parent
         if add:
             self.record()
@@ -375,6 +479,8 @@ class Studio(Playback,Creation,tk.Tk):
         else:
             self.reset(size,parts,Path(path).name,layers.read_plate(path,size))
             self.origin = Path(path)
+            if self.origin.suffix.lower()==".lms":
+                self.project=self.origin
         if not add and not self.job and Path(path).suffix.lower() in (".lms",".psd"):
             found=motion.recover(Path(path),size,parts)
             if found:
@@ -397,19 +503,26 @@ class Studio(Playback,Creation,tk.Tk):
             self.note("GIF 저장이 진행 중입니다.")
             return
         if kind=="gif" and not self.frames:
-            self.note("먼저 PSD2Live에서 만든 모션을 재생하세요.")
+            self.note("먼저 모션을 만들어 재생하세요.")
             return
-        if kind=="gif" and self.rig_version!=self.version and not prompt(
+        if kind=="gif" and self.clip!="parts" and self.rig_version!=self.version and not prompt(
                 self,"이전 리깅 결과 저장","최근 파츠 수정은 이 GIF에 반영되지 않아요. 이전 모션을 저장할까요?",accept="저장"):
             return
         if kind=="gif" and not self.gallery.timing():
             return
-        path = fd.asksaveasfilename(initialdir=self.folder,defaultextension="."+kind,filetypes=[(kind.upper(),"*."+kind)])
+        known=self.project or self.origin
+        stem=Path(known).stem if known else "character"
+        if kind!="lms" and self.origin and self.origin.suffix.lower()=="."+kind and stem==self.origin.stem:
+            stem+="-edit"
+        folder=self.project.parent if kind=="lms" and self.project else self.folder
+        path = mb.save_file(self,"프로젝트 저장" if kind=="lms" else kind.upper()+" 저장",
+                            Path(folder)/(stem+"."+kind),kind.upper(),"."+kind)
         if not path:
             return
         dest = Path(path)
         if dest.suffix.lower() != "."+kind or (kind!="lms" and dest==self.origin):
-            raise ValueError("올바른 확장자로 원본과 다른 파일명을 선택하세요.")
+            mb.showwarning("저장 위치 확인",f".{kind} 확장자를 쓰고 원본과 다른 파일명을 선택하세요.",parent=self)
+            return
         if kind=="gif":
             if self.play:
                 self.preview()
@@ -418,18 +531,24 @@ class Studio(Playback,Creation,tk.Tk):
             self.saving=pool.submit(write_clip,dest,tuple(self.frames),self.duration,self.repeat,self.plate)
             self.workflow()
             if not self.job:
-                self.activity.show("GIF 저장","PSD2Live 프레임 저장 중")
+                self.activity.show("GIF 저장","프레임 저장 중")
             pool.shutdown(wait=False)
             self.note("GIF 만드는 중…")
             self.after(100,self.check_export,dest)
             return
-        parts=self.parts
+        parts=self.sealed() if kind=="png" else self.parts
         if self.plate is not None and kind in ("png","psd"):
             parts=[layers.Part("background",self.plate),*parts]
-        self.write_file(dest,self.size,parts,self.plate if kind=="lms" else None)
+        try:
+            self.write_file(dest,self.size,parts,self.plate if kind=="lms" else None)
+        except OSError as exc:
+            mb.showerror("저장하지 못했어요",f"{dest}\n{exc}",parent=self)
+            return
         self.folder = dest.parent
         if kind=="lms":
             self.dirty = False
+            self.project = dest
+            self.show_title(dest.name)
         self.note("저장 완료   ·   "+str(dest))
 
     @staticmethod
@@ -450,8 +569,24 @@ class Studio(Playback,Creation,tk.Tk):
         job.result()
         self.folder=dest.parent
         self.note("GIF 저장 완료   ·   "+str(dest))
+        self.activity.celebrate("GIF 저장 완료")
+
+    def save_scene(self):
+        """Copy the finished Live2D package of a part motion."""
+        import shutil
+        path=mb.save_file(self,"파츠 모션 Live2D 모델 저장",Path(self.folder)/"Scene.zip","Live2D 모델",".zip")
+        if path:
+            try:
+                shutil.copyfile(self.part_motion["root"]/"Scene.live2d.zip",path)
+            except OSError as exc:
+                mb.showerror("저장하지 못했어요",f"{path}\n{exc}",parent=self)
+                return
+            self.note("저장 완료   ·   "+path)
 
     def open_result(self):
+        if self.motion_ready() and (self.clip=="parts" or not self.completed):
+            os.startfile(self.part_motion["root"])
+            return
         if self.completed:
             os.startfile(self.custom_folder if self.clip=="custom" else self.completed)
 
@@ -468,17 +603,26 @@ class Studio(Playback,Creation,tk.Tk):
                 return
         external.launch_editor(exe)
 
+    def set_opacity(self,percent):
+        value=round(percent*255/100)
+        if value!=self.part.opacity:
+            self.record()
+            self.part.opacity=value
+            self.dirty=True
+            self.refresh()
+
     def effect_menu(self):
         value=prompt(self,"파츠 불투명도",self.part.name+"  ·  0~100%",
                      round(self.part.opacity*100/255),(0,100))
         if value is not None and value!=round(self.part.opacity*100/255):
-            self.record()
-            self.part.opacity=round(value*255/100)
-            self.dirty=True
-            self.refresh()
+            self.set_opacity(value)
 
-if __name__ == "__main__":
+
+def main():
+    qt=application()
     app=Studio()
+    app.show()
+    sys.excepthook=app.report_error
     if not app.managed and not app.custom:
         import engine
         welcome=engine.BASE.parent/"setup-shown-v1"
@@ -488,4 +632,8 @@ if __name__ == "__main__":
                 welcome.parent.mkdir(parents=True,exist_ok=True)
                 welcome.touch()
             app.after(180,first_setup)
-    app.mainloop()
+    return qt.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

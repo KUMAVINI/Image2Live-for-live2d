@@ -7,8 +7,8 @@ import subprocess
 import sys
 import tempfile
 import wave
-from tkinter import filedialog as fd, messagebox as mb
 import rigging
+
 
 def run(source,folder):
     spec=json.loads((folder/"sequence.json").read_text("utf8"))
@@ -62,9 +62,15 @@ def run(source,folder):
     physics=["--set","physics=false"] if mode=="physics" or spec.get("baked") else []
     execute("미리보기 렌더링","export",project,"--target","png-sequence","--output",folder/"frames",
             "--set","clip="+clip,"--set","fps="+str(spec["fps"]),"--set","size=512",*physics)
+    import seams
+    config=seams.repair_settings(folder.parent)
+    if config:
+        (folder/"stage.txt").write_text("파츠 틈새 보정","utf8")
+        seams.joints.repair_frames(folder/"frames",folder.parent,config,"*.png")
 
 
 def create(app,spec,source=None,callback=None,destination=None):
+    import panels as mb  # Worker processes import this module without the GUI.
     if app.job:
         return
     source=source or rigging.source_for(app.completed)
@@ -98,6 +104,9 @@ def create(app,spec,source=None,callback=None,destination=None):
                 pass
             app.after(400,poll)
             return
+        from activity import cancelled
+        if cancelled(app):
+            return
         app.job=None
         app.update_tools()
         frames=sorted((folder/"frames").glob("*.png"))
@@ -106,13 +115,13 @@ def create(app,spec,source=None,callback=None,destination=None):
                 try:
                     callback(Path(spec["output"]) if destination else folder)
                 except OSError as err:
-                    mb.showerror(title,str(err))
+                    mb.showerror(title,str(err),parent=app)
             return
         if rc or not frames:
             path=folder/"animation.log"
             lines=path.read_text("utf8",errors="replace").splitlines()
             why=next((s for s in lines if "failed" in s.lower()),"결과 파일을 만들지 못했습니다.")
-            mb.showerror(title+" 실패",why[:220]+"\n"+str(path))
+            mb.showerror(title+" 실패",why[:220]+"\n"+str(path),parent=app)
             return
         if app.version==version:
             selected=json.loads((folder/"selected.json").read_text("utf8"))
@@ -126,7 +135,8 @@ def create(app,spec,source=None,callback=None,destination=None):
 def direct(self):
     if self.job or not self.completed or self.rig_version!=self.version:
         return
-    path=fd.askopenfilename(parent=self,title="PSD2Live 립싱크 · WAV 선택",initialdir=self.folder,filetypes=[("WAV","*.wav")])
+    import panels as mb
+    path=mb.open_file(self,"PSD2Live 립싱크 · WAV 선택",self.folder,[("WAV","*.wav")])
     if not path:
         return
     try:
@@ -135,7 +145,7 @@ def direct(self):
         if not .2<=sec<=60:
             raise ValueError("0.2~60초 길이의 WAV를 선택하세요.")
     except (ValueError,OSError,wave.Error,EOFError) as exc:
-        mb.showerror("WAV 파일 확인",str(exc))
+        mb.showerror("WAV 파일 확인",str(exc),parent=self)
         return
     from workspace import prompt
     gain=prompt(self,"PSD2Live 립싱크","입 벌림 강도 (0.1~3) · 소리는 GIF에 포함되지 않아요.",1.0,(.1,3))

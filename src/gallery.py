@@ -1,13 +1,35 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Motion cards and playback settings for the PSD2Live library."""
+from PySide6 import QtWidgets as Q
+from PySide6.QtCore import Qt
+
 import themes as T
-import tkinter as tk
-from tkinter import messagebox as mb
-
-
-from workspace import label, button, row
 from motion import CLIPS,choose,local_choice
+from workspace import Button,box,button,entry,label,mark,row,spin
+
+
+class Card(Button):
+    def __init__(self,action):
+        super().__init__("",action)
+        self.setMinimumHeight(34)
+        line=Q.QHBoxLayout(self)
+        line.setContentsMargins(12,0,10,0)
+        self.title=label()
+        self.title.setFixedWidth(74)
+        self.detail=label("","dim",elide=True)
+        self.time=label()
+        for widget,stretch in ((self.title,0),(self.detail,1),(self.time,0)):
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            line.addWidget(widget,stretch)
+
+    def fill(self,name,detail,time,color,active):
+        self.title.setText(name)
+        self.title.setStyleSheet(f"color:{color};font-weight:bold")
+        self.detail.setText(detail)
+        self.time.setText(time)
+        self.time.setStyleSheet(f"color:{color}")
+        mark(self,selected=active)
 
 
 class Gallery:
@@ -15,73 +37,47 @@ class Gallery:
         self.app=app
         self.order=[]
         self.cache=None
-        self.cards=[]
-        self.title=row(side,(4,3))
-        app.preview_title=label(self.title,"모션 고르기",T.FG,True)
-        app.preview_title.pack(side="left")
+        app.preview_title=label("모션 고르기",big=True,elide=True)
         from motion_lab import open_tool,library
-        self.library=button(self.title,"모션 보관함",lambda:open_tool(app,library))
-        self.library.config(pady=3)
-        self.library.pack(side="right")
-        self.area=tk.Frame(side,bg=T.PANEL)
-        self.area.pack(fill="x")
-        for i in range(5):
-            c=tk.Canvas(self.area,bg=T.SOFT,bd=0,highlightthickness=0,height=32,cursor="hand2")
-            c.pack(fill="x",pady=2)
-            c.bind("<Button-1>",lambda e,j=i:self.select(j))
-            c.bind("<Enter>",lambda e:e.widget.configure(highlightbackground=T.ACC,cursor="hand2"))
-            self.cards.append(c)
-        self.empty=label(self.area,"",T.DIM)
-        self.empty.config(justify="left",wraplength=280)
-        r=row(side,(6,3))
-        self.query=tk.StringVar()
-        self.entry=tk.Entry(r,textvariable=self.query,bg=T.BG,disabledbackground=T.PANEL,disabledforeground=T.DIM,fg=T.FG,insertbackground=T.ACC,
-                            font=("맑은 고딕",-13),relief="flat",width=12)
-        self.entry.pack(side="left",expand=True,fill="both",ipadx=5)
-        self.entry.bind("<Return>",self.search)
-        self.entry.config(insertwidth=2)
-        self.search_btn=button(r,"모션 찾기",self.search)
-        self.search_btn.pack(side="right",padx=(4,0))
-        self.hint=label(side,"예시   눈을 천천히 깜빡여 줘",T.DIM)
-        self.hint.pack(fill="x")
+        self.library=button("모션 보관함",lambda:app.with_model(lambda:open_tool(app,library)),small=True)
+        row(side,(app.preview_title,1),self.library)
+        self.area=box(spacing=4)
+        side.addWidget(self.area)
+        self.cards=[Card(lambda i=i:self.select(i)) for i in range(len(CLIPS))]
+        for card in self.cards:
+            self.area.column.addWidget(card)
+        self.empty=label("모델을 만들면 PSD2Live가 제공하는 동작을 여기서 고를 수 있어요.\n\n① 원하는 모션 선택\n② 길이와 반복 조절\n③ GIF 저장","dim",wrap=True)
+        self.area.column.addWidget(self.empty)
+        self.entry=entry("","고개를 두 번 끄덕여 줘")
+        self.entry.returnPressed.connect(self.search)
+        self.search_btn=button("모션 찾기",self.search)
+        row(side,(self.entry,1),self.search_btn)
+        self.hint=label("","dim",wrap=True)
+        side.addWidget(self.hint)
         self.pending=False
-        self.seconds=tk.StringVar(value="1.2")
-        self.repeat=tk.StringVar(value="1")
-        r=row(side,(5,3))
-        for text,var,lo,hi,inc in [("길이(초)",self.seconds,.2,60,.1),("반복",self.repeat,1,20,1)]:
-            label(r,text,T.DIM).pack(side="left",padx=(0,4))
-            tk.Spinbox(r,textvariable=var,from_=lo,to=hi,increment=inc,width=5,relief="flat",bg=T.SOFT,
-                       fg=T.FG,buttonbackground=T.ACC,insertbackground=T.FG,font=("맑은 고딕",-14)).pack(side="left",padx=(0,9),ipady=3)
-        self.apply=button(r,"적용",self.timing)
-        self.apply.config(padx=8,pady=4)
-        self.apply.pack(side="right")
+        self.seconds=spin(1.2,.2,60,.1,2)
+        self.repeat=spin(1,0,20)
+        self.repeat.setSpecialValueText("무한")
+        for item in (self.seconds,self.repeat):
+            item.lineEdit().returnPressed.connect(self.timing)
+        self.apply=button("적용",self.timing,small=True)
+        row(side,label("길이(초)","dim"),(self.seconds,1),label("반복","dim"),(self.repeat,1),self.apply)
         self.prompted=None
+
+    def tell(self,text,role="dim"):
+        mark(self.hint,role=role)
+        self.hint.setText(text)
 
     def draw(self):
         a=self.app
         colors=dict(idle=T.MINT,blink="#d7b1ff",nod="#ffcf93",shake="#9ecaff",talk="#ffa6c5")
-        for i,c in enumerate(self.cards):
-            c.delete("all")
-            if i>=len(self.order):
-                c.pack_forget()
-                continue
-            if not c.winfo_manager():
-                c.pack(fill="x",pady=2)
-            key=self.order[i]
-            active=key==a.clip
-            color=colors[key]
-            c.config(bg=T.SELECT if active else T.SOFT)
-            if active:
-                c.create_rectangle(0,0,4,32,fill=color,outline="")
-            name,desc,_=CLIPS[key]
-            c.create_text(13,16,text=name,anchor="w",font=("맑은 고딕",-13,"bold"),fill=color)
-            c.create_text(90,16,text=desc,anchor="w",font=("맑은 고딕",-12),fill=T.DIM)
-            c.create_text(274,16,text=f"{a.available[key]:g}초 "+("✓" if active else "▶"),anchor="e",fill=color,font=("맑은 고딕",-12))
-        if not self.order:
-            self.empty.config(text="모델을 만들면 PSD2Live가 제공하는\n동작을 여기서 고를 수 있어요.\n\n① 원하는 모션 선택\n② 길이와 반복 조절\n③ GIF 저장")
-            self.empty.pack(fill="x",pady=12)
-        else:
-            self.empty.pack_forget()
+        for i,card in enumerate(self.cards):
+            card.setVisible(i<len(self.order))
+            if i<len(self.order):
+                key=self.order[i]
+                name,desc,_=CLIPS[key]
+                card.fill(name,desc,f"{a.available[key]:g}초 "+("✓" if key==a.clip else "▶"),T.tint(colors[key]),key==a.clip)
+        self.empty.setVisible(not self.order)
 
     def update(self,valid):
         a=self.app
@@ -90,12 +86,13 @@ class Gallery:
             self.cache=key
             self.order=list(a.available) if valid else []
             self.prompted=None
-            self.hint.config(text="예시   2초 동안 고개를 두 번 끄덕여 줘",fg=T.DIM)
-        state="normal" if valid and self.order and not a.job else "disabled"
-        for widget in (self.entry,self.search_btn):
-            widget.config(state=state)
-        self.apply.config(state="normal" if a.frames and not a.job else "disabled")
-        self.library.config(state="normal" if valid and not a.job and a.version==a.rig_version else "disabled")
+            self.tell("예시   2초 동안 고개를 두 번 끄덕여 줘")
+        enabled=bool(valid and self.order and not a.job)
+        for widget in (self.entry,self.search_btn,*self.cards):
+            widget.setEnabled(enabled)
+        for widget in (self.apply,self.seconds,self.repeat):
+            widget.setEnabled(bool(a.frames and not a.job))
+        self.library.setEnabled(bool(valid and not a.job))
         self.draw()
 
     def select(self,i):
@@ -103,16 +100,16 @@ class Gallery:
             self.prompted=None
             self.app.show_clip(self.order[i])
 
-    def search(self,event=None):
+    def search(self):
         a=self.app
         if a.job or not self.order or self.pending:
             return
-        text=self.query.get().strip()
+        text=self.entry.text().strip()
         try:
             self.play_choice(*choose(text,a.available))
         except ValueError as exc:
             if not (text and a.configs.get("selector_port") and "일치하는" in str(exc)):
-                self.hint.config(text=str(exc),fg="#ffb78d")
+                self.tell(str(exc),"warn")
                 return
             from concurrent.futures import ThreadPoolExecutor
             pool=ThreadPoolExecutor(1)
@@ -120,27 +117,27 @@ class Gallery:
             task=pool.submit(local_choice,text,a.available,a.configs["selector_port"])
             pool.shutdown(wait=False)
             self.pending=True
-            self.hint.config(text="로컬 AI가 원본 모션을 찾고 있어요…",fg=T.ACC)
+            self.tell("로컬 AI가 원본 모션을 찾고 있어요…","accent")
             def check():
                 if not task.done():
                     a.after(120,check)
                     return
                 self.pending=False
-                if version!=a.version or a.job or self.query.get().strip()!=text:
+                if version!=a.version or a.job or self.entry.text().strip()!=text:
                     return
                 try:
                     choice=task.result()
                 except ValueError as error:
-                    self.hint.config(text=str(error)[:31],fg="#ffb78d")
+                    self.tell(str(error),"warn")
                 except Exception:
-                    self.hint.config(text="로컬 AI 서버와 포트를 확인하세요.",fg="#ffb78d")
+                    self.tell("로컬 AI 서버와 포트를 확인하세요.","warn")
                 else:
                     self.play_choice(*choice)
             a.after(120,check)
 
     def play_choice(self,key,seconds,repeat):
         self.prompted=(key,seconds,repeat)
-        self.hint.config(text=f"{CLIPS[key][0]}   ·   {seconds:g}초 × {repeat}회",fg=T.MINT)
+        self.tell(f"{CLIPS[key][0]}   ·   {seconds:g}초 × {repeat}회","mint")
         self.app.show_clip(key)
 
     def loaded(self,key,length):
@@ -150,26 +147,21 @@ class Gallery:
         else:
             count=1
         self.prompted=None
-        self.seconds.set(f"{length:.2f}")
-        self.repeat.set(str(count))
-        self.app.duration=round(length,2)
+        self.seconds.setValue(length)
+        self.repeat.setValue(count)
+        self.app.duration=max(.05,round(length,2))
         self.app.repeat=count
 
     def timing(self):
         a=self.app
         if not a.frames:
             return False
-        try:
-            duration=float(self.seconds.get())
-            count=int(self.repeat.get())
-            if not (.2<=duration<=60 and 1<=count<=20):
-                raise ValueError
-        except ValueError:
-            mb.showwarning("재생 설정","한 번의 길이는 0.2~60초, 반복은 1~20회로 입력하세요.")
-            return False
-        a.duration=duration
-        a.repeat=count
-        self.hint.config(text=f"한 번 {duration:g}초  ×  {count}회   ·   총 {duration*count:g}초",fg=T.MINT)
+        for item in (self.seconds,self.repeat):
+            item.interpretText()
+        a.duration=self.seconds.value()
+        a.repeat=self.repeat.value()
+        self.tell(f"한 번 {a.duration:g}초  ×  {a.repeat}회   ·   총 {a.duration*a.repeat:g}초" if a.repeat else
+                  f"한 번 {a.duration:g}초   ·   계속 반복","mint")
         if a.play:
             a.preview()
         a.phase=0
