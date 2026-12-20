@@ -16,6 +16,7 @@ import external
 import layers
 import cutout
 import rigging
+import setup_tools
 
 
 
@@ -683,16 +684,20 @@ class Creation:
         self.update_tools()
         open_settings(self,page)
 
-    def start_install(self):
+    def start_install(self,mode="full",done=None):
+        if self.job:
+            return
         engine.BASE.mkdir(parents=True,exist_ok=True)
         exe=Path(sys.executable).with_name("python.exe")
+        self.install_title={"ffmpeg":"FFmpeg 설치","basic":"기본 도구 설치","repair":"설치 복구","full":"필수 구성 요소 설치"}[mode]
         with (engine.BASE/"install.log").open("wb") as log:
-            self.job=subprocess.Popen([str(exe),"-X","utf8",engine.__file__],cwd=engine.BASE,
+            self.job=subprocess.Popen([str(exe),"-X","utf8",setup_tools.__file__,mode],cwd=engine.BASE,
                                       stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
-        self.installing=True
-        self.activity.show("AI 엔진 설치","전용 Python과 모델 준비")
+        self.installing=mode
+        self.after_install=done
+        self.activity.show(self.install_title,"설치 상태 확인 중")
         self.update_tools()
-        self.note("AI 설치 시작   ·   전용 환경을 준비하고 있어요.")
+        self.note(self.install_title+"   ·   설치 상태를 확인합니다.")
         self.after(800,self.poll)
 
     def install_rig(self):
@@ -835,8 +840,8 @@ class Creation:
             if self.installing:
                 try:
                     message=(engine.BASE/"status.txt").read_text("utf8")
-                    self.activity.show("AI 엔진 설치",message)
-                    self.note("AI 설치   ·   "+message)
+                    self.activity.show(self.install_title,message)
+                    self.note(self.install_title+"   ·   "+message)
                 except OSError:
                     pass
             else:
@@ -850,15 +855,30 @@ class Creation:
         installing=self.installing
         self.installing=False
         self.update_tools()
-        if code or (installing and not (self.managed and rigging.ready())):
-            log=engine.BASE/"install.log" if installing else self.result/"run.log"
-            tip="인터넷 연결, 디스크 공간과 NVIDIA 드라이버를 확인하세요." if installing else "GPU 메모리와 모델 설치 상태를 확인하세요."
-            self.note("작업 실패   ·   "+str(log))
-            if mb.askyesno("AI 작업 실패",tip+"\n로그가 있는 폴더를 열까요?"):
-                os.startfile(log.parent)
-            return
         if installing:
-            self.note("AI 준비 완료   ·   그림을 열고 자동 배경 제거 후 제작을 누르세요.")
+            done,self.after_install=self.after_install,None
+            if code:
+                try:
+                    tip=setup_tools.ERROR.read_text("utf8")
+                except OSError:
+                    tip="설치 로그를 확인하세요."
+                self.note(self.install_title+" 실패   ·   환경 설정 → AI 설치에서 다시 시도하세요.")
+                retry=mb.askyesnocancel(self.install_title+" 실패",tip+"\n\n예 — 다시 시도     아니요 — 로그 폴더 열기     취소 — 닫기",parent=self)
+                if retry:
+                    self.start_install(installing,done)
+                elif retry is False:
+                    os.startfile(engine.BASE)
+            elif done:
+                done()
+            elif installing=="basic":
+                self.note("PSD2Live와 FFmpeg 설치 완료   ·   파츠가 나뉜 PSD를 열어 모델을 만들 수 있어요.")
+            else:
+                self.note("설치 완료   ·   그림을 열고 자동 배경 제거 후 제작을 누르세요.")
+            return
+        if code:
+            self.note("작업 실패   ·   "+str(self.result/"run.log"))
+            if mb.askyesno("AI 작업 실패","GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?"):
+                os.startfile(self.result)
             return
         if self.submitted!=self.version:
             self.note("편집 중인 그림을 유지했어요. 결과 폴더에서 input.psd를 열 수 있어요.")

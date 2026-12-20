@@ -478,4 +478,14 @@ class Studio(Playback,Creation,tk.Tk):
             self.refresh()
 
 if __name__ == "__main__":
-    Studio().mainloop()
+    app=Studio()
+    if not app.managed and not app.custom:
+        import engine
+        welcome=engine.BASE.parent/"setup-shown-v1"
+        if not welcome.exists():
+            def first_setup():
+                app.setup("AI 설치")
+                welcome.parent.mkdir(parents=True,exist_ok=True)
+                welcome.touch()
+            app.after(180,first_setup)
+    app.mainloop()

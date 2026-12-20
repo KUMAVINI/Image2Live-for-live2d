@@ -22,6 +22,8 @@
 !/src/headroom.py
 !/src/segment.py
 !/src/engine.py
+!/src/cuda-constraints.txt
+!/src/setup_tools.py
 !/src/external.py
 !/src/layers.py
 !/src/activity.py

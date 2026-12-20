@@ -13,6 +13,43 @@ import layers
 import external
 
 
+class InstallerTests(unittest.TestCase):
+    def test_no_cuda_does_not_start_downloads(self):
+        import setup_tools as s
+        with tempfile.TemporaryDirectory() as d, patch.object(s.engine,"BASE",Path(d)), \
+                patch.object(s,"ERROR",Path(d)/"error"),patch.object(s,"gpu_check",return_value=(False,"GPU missing")), \
+                patch.object(s,"ensure_ffmpeg") as ff,patch.object(s.rigging,"install") as rig, \
+                patch.object(s.engine,"install") as ai:
+            with self.assertRaisesRegex(RuntimeError,"GPU missing"):
+                s.setup("full")
+            self.assertIn("GPU missing",s.ERROR.read_text("utf8"))
+            rig.assert_not_called()
+            ff.assert_not_called()
+            ai.assert_not_called()
+
+    def test_basic_reuses_ready_rig_and_does_not_require_gpu(self):
+        import setup_tools as s
+        with tempfile.TemporaryDirectory() as d, patch.object(s.engine,"BASE",Path(d)), \
+                patch.object(s,"ERROR",Path(d)/"error"),patch.object(s,"gpu_check") as gpu, \
+                patch.object(s,"ensure_ffmpeg") as ff,patch.object(s.rigging,"ready",return_value=True), \
+                patch.object(s.rigging,"install") as rig,patch.object(s.engine,"install") as ai:
+            s.setup("basic")
+            ff.assert_called_once()
+            gpu.assert_not_called()
+            rig.assert_not_called()
+            ai.assert_not_called()
+
+    def test_verified_engine_skips_package_and_weight_downloads(self):
+        import engine
+        with tempfile.TemporaryDirectory() as d, patch.object(engine,"BASE",Path(d)), \
+                patch.object(engine,"ready",return_value=True),patch.object(engine,"verify_gpu") as verify, \
+                patch.object(engine,"get") as download,patch.object(engine,"run") as run:
+            engine.install()
+            verify.assert_called_once()
+            run.assert_not_called()
+            download.assert_not_called()
+
+
 class MotionLabTests(unittest.TestCase):
     def test_recording_uses_model_defaults_and_keeps_sparse_keys(self):
         from motion_lab import take,interpolate

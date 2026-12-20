@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ("src/joints.py","src/seams.py","src/part_editor.py","src/headroom.py","src/segment.py","src/cutout.py", "src/matte.py", "src/background_ai.py", "tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/motion_lab.py","src/playback.py","src/activity.py",
     ".gitignore", "LICENSE", "NOTICE.md", "README.md",
     "requirements.txt", "start.cmd", "install.cmd",
-    "src/creation.py", "src/engine.py", "src/external.py", "src/layers.py",
+    "src/creation.py", "src/engine.py", "src/setup_tools.py", "src/cuda-constraints.txt", "src/external.py", "src/layers.py",
     "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/fresh-nod.png", "docs/cutout.png", "docs/fresh-parts.png", "docs/start.png",
     "docs/sam-move.png", "docs/sam-refine.png", "docs/sam-select.png", "docs/formats.png", "docs/fresh-studio.png", "docs/kuma-greeting.gif", "docs/kuma-greeting.json", "docs/fresh-separating.png", "docs/fresh-depth.png",  "docs/fresh-keys.png", "docs/fresh-library.png", "docs/fresh-rigging.png", "docs/fresh-idle.png", "docs/export.png",
     "docs/settings.png", "docs/fresh-nod.gif", "src/studio.py",

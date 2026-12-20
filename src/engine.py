@@ -38,7 +38,7 @@ def get(url,dest,digest=None,size=None):
     for trial in range(3):
         try:
             if not dest.exists() or trial or (size and dest.stat().st_size!=size):
-                run("curl.exe","-fsSL","--proto","=https","--retry","3","--connect-timeout","25",
+                run(Path(os.environ["SystemRoot"])/"System32/curl.exe","-q","-fsSL","--proto","=https","--retry","3","--connect-timeout","25",
                     "--speed-time","90","--speed-limit","512",url,"-o",tmp)
                 path=tmp
             else:
@@ -63,7 +63,12 @@ def models():
     for key,(repo,rev) in MODELS.items():
         meta=BASE/(key+".json")
         get(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true",meta)
-        files=json.loads(meta.read_bytes())["siblings"]
+        try:
+            files=json.loads(meta.read_bytes())["siblings"]
+        except (ValueError,KeyError,TypeError):
+            meta.unlink(missing_ok=True)
+            get(f"https://huggingface.co/api/models/{repo}/revision/{rev}?blobs=true",meta)
+            files=json.loads(meta.read_bytes())["siblings"]
         for i,item in enumerate(files,1):
             name=item["rfilename"]
             if name.startswith("."):
@@ -83,7 +88,7 @@ def weights_ready():
         data=json.loads((BASE/"weights.json").read_text("utf8"))
         return all(k+"/unet/diffusion_pytorch_model.safetensors" in data for k in MODELS) and all(
             (BASE/name).stat().st_size==size for name,size in data.items())
-    except (OSError,ValueError):
+    except (OSError,ValueError,TypeError,AttributeError):
         return False
 
 DEPS = "pycocotools==2.0.11 numpy==2.2.6 pillow==12.1.1 opencv-python==4.13.0.92 pillow-jxl-plugin==1.3.7 scipy==1.15.3 scikit-learn==1.7.2 scikit-image==0.25.2 einops==0.8.2 transformers==5.0.0 diffusers==0.37.0 huggingface-hub==1.7.2 tokenizers==0.22.2 accelerate==1.13.0 safetensors==0.7.0 kornia==0.8.2 omegaconf==2.3.0 natsort==8.4.0 termcolor==3.3.0 pyyaml==6.0.3 psd-tools[composite]==1.14.2 tqdm==4.67.3 bitsandbytes==0.49.2 matplotlib==3.9.4"
@@ -99,13 +104,13 @@ def scheduler():
 def scheduler_ready():
     try:
         return Path((BASE/"scheduler-path.txt").read_text("utf8")).is_file()
-    except OSError:
+    except (OSError,ValueError):
         return False
 
 
 def runtime_ready():
     packages=BASE/"env/Lib/site-packages"
-    return (MARK.is_file() and PY.is_file() and MARK.read_text("utf8")==REV
+    return (MARK.is_file() and PY.is_file() and MARK.read_bytes()==REV.encode()
             and all((packages/name/"__init__.py").is_file() for name in
                     ("torch","transformers","bitsandbytes","diffusers","psd_tools","pycocotools")))
 
@@ -129,46 +134,70 @@ def environment(root):
     return env
 
 
+def verify_gpu():
+    progress("PyTorch CUDA 연산 확인")
+    try:
+        run(PY,"-c","import torch,bitsandbytes; assert torch.cuda.is_available(); "
+            "assert torch.ones(1,device='cuda').item()==1; print(torch.cuda.get_device_name())")
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("PyTorch가 GPU를 사용할 수 없습니다. NVIDIA 드라이버를 업데이트하고 설치 복구를 실행하세요.") from exc
+
+
 def verify():
     progress("CUDA · See-through 설치 확인 중")
     env=environment(SOURCE)
     env["HF_HUB_OFFLINE"]="1"
     run(PY,SOURCE/SCRIPT,"--help",cwd=SOURCE,env=env)
-    run(PY,"-c","import torch,bitsandbytes; assert torch.cuda.is_available(), 'CUDA unavailable';print(torch.cuda.get_device_name())",env=env)
     if not weights_ready():
         raise RuntimeError("Incomplete model files")
     MARK.write_text(REV,"utf8")
     progress("AI 준비 완료")
 
 
-def install():
+def install(repair=False):
     BASE.mkdir(parents=True,exist_ok=True)
+    if ready() and not repair:
+        verify_gpu()
+        return
+    need_packages=repair or not runtime_ready()
     MARK.unlink(missing_ok=True)
-    progress("1/5   See-through · Apache 2.0")
-    archive=BASE/"source.zip"
-    get(f"https://codeload.github.com/qingkong151/see-through-live2d/zip/{REV}",archive,
-        "7e55ed21705ad76e6712c35a8c46f7362e262360cf41e684d392be3808a95163")
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(BASE)
-    progress("2/5   독립 Python 3.12 설치")
-    if not UV.is_file():
-        run(sys.executable,"-m","pip","install","--target",BASE/"tools","uv==0.14.0")
-    if not PY.is_file():
-        run(UV,"venv","--managed-python","--python","3.12",BASE/"env")
-    progress("3/5   PyTorch CUDA 12.8 설치")
-    run(UV,"pip","install","--python",PY,"torch==2.8.0+cu128","torchvision==0.23.0+cu128",
-        "--index-url","https://download.pytorch.org/whl/cu128")
-    progress("4/5   추론 라이브러리 설치")
-    run(UV,"pip","install","--python",PY,*DEPS.split())
+    os.environ["UV_HTTP_RETRIES"]="3"
+    os.environ["UV_NO_CONFIG"]="1"
+    if repair or not (SOURCE/SCRIPT).is_file():
+        progress("1/5   See-through · Apache 2.0")
+        archive=BASE/"source.zip"
+        get(f"https://codeload.github.com/qingkong151/see-through-live2d/zip/{REV}",archive,
+            "7e55ed21705ad76e6712c35a8c46f7362e262360cf41e684d392be3808a95163")
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(BASE)
+    if need_packages:
+        progress("2/5   독립 Python 3.12 설치")
+        if not UV.is_file() or repair:
+            run(sys.executable,"-I","-m","pip","install","--upgrade","--target",BASE/"tools","uv==0.14.0")
+        if not PY.is_file() or repair:
+            os.environ["UV_PYTHON_INSTALL_DIR"]=str(BASE.parent/"python")
+            os.environ["UV_PYTHON_BIN_DIR"]=str(BASE.parent/"bin")
+            run(UV,"venv","--allow-existing","--managed-python","--python","3.12",BASE/"env")
+        progress("3/5   PyTorch CUDA 12.8 설치")
+        # uv skips installed packages after an interrupted download. Repair
+        # rebuilds packages from its local cache without clearing user data.
+        flags=["--reinstall"] if repair else []
+        run(UV,"pip","install","--python",PY,*flags,"torch==2.8.0+cu128","torchvision==0.23.0+cu128",
+            "--index-url","https://download.pytorch.org/whl/cu128")
+        progress("4/5   추론 라이브러리 설치")
+        packages=DEPS.split()
+        refresh=[arg for dep in packages for arg in ("--reinstall-package",dep.split("==")[0].split("[")[0])] if repair else []
+        run(UV,"pip","install","--python",PY,*refresh,*packages,
+            "--constraint",Path(__file__).with_name("cuda-constraints.txt"))
+    verify_gpu()
     progress("5/5   모델 준비")
-    models()
-    scheduler()
+    if repair or not weights_ready():
+        models()
+    if not scheduler_ready():
+        scheduler()
     verify()
-    import rigging
-    progress("PSD2Live 3.15.0 설치 중")
-    rigging.install()
-    progress("AI 및 리깅 준비 완료")
 
 
 if __name__=="__main__":
-    install()
+    from setup_tools import setup
+    setup("full")

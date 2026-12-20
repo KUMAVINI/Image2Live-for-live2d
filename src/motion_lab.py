@@ -545,7 +545,7 @@ def native_export(app):
                 tk.Radiobutton(line,text=option,value=option,variable=v,bg=T.PANEL,fg=T.FG,
                                selectcolor=T.BG,activebackground=T.PANEL,activeforeground=T.ACC).pack(side="left")
         if k in ("mp4","webm","mov","apng","webp"):
-            label(opts,"FFmpeg가 필요합니다. 자동으로 찾지 못하면 실행 파일을 선택하세요.",T.DIM).pack(fill="x")
+            label(opts,"FFmpeg가 없으면 자동 설치하거나 실행 파일을 직접 선택할 수 있습니다.",T.DIM).pack(fill="x")
     target=tk.StringVar()
     settings={}
     for title,group in FORMATS:
@@ -571,14 +571,27 @@ def native_export(app):
             return
         if k in RASTER or k=="psd-pose":
             options["clip"]=clip
+        import setup_tools
+        auto=False
         if k in ("mp4","webm","mov","apng","webp"):
-            path=shutil.which("ffmpeg") or fd.askopenfilename(parent=win,title="FFmpeg 선택",filetypes=[("FFmpeg","ffmpeg.exe")])
+            path=setup_tools.ffmpeg_path()
             if not path:
-                return
+                auto=mb.askyesnocancel("FFmpeg 설치","FFmpeg를 전용 폴더에 설치할까요?\n예 — 자동 설치     아니요 — 파일 직접 선택",parent=win)
+                if auto is None:
+                    return
+                path=str(setup_tools.FFMPEG) if auto else fd.askopenfilename(parent=win,title="FFmpeg 선택",filetypes=[("FFmpeg","ffmpeg.exe")])
+                if not path:
+                    return
             options["ffmpeg"]=path
         dest=fd.askdirectory(parent=win,title="새 결과 폴더를 만들 위치")
-        if dest:
-            win.destroy()
+        if not dest:
+            return
+        win.destroy()
+        def convert():
             director.create(app,dict(mode="export",target=k,settings=options),source,
                             lambda folder:os.startfile(folder),Path(dest))
+        if auto:
+            app.start_install("ffmpeg",convert)
+        else:
+            convert()
     button(win,"저장 위치 선택 후 내보내기",export,True).pack(fill="x")

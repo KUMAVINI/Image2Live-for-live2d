@@ -84,24 +84,76 @@ def open_settings(app, initial="일반"):
     button(setting(box,"제작 결과","자동 저장된 모델과 파츠를 확인합니다."),"폴더 열기  ↗",open_folder).pack(side="right")
     button(setting(box,"AI 엔진","설치 상태와 필요한 파일을 확인합니다."),"설치 관리  ›",lambda:go("AI 설치")).pack(side="right")
 
+    import setup_tools
+    import shutil
+    from concurrent.futures import ThreadPoolExecutor
+    install=pages["AI 설치"]
     box=card("AI 설치")
-    for ok,text in [(engine.runtime_ready(),"Python 3.12 · PyTorch CUDA · bitsandbytes"),
-                    ((engine.SOURCE/engine.SCRIPT).is_file(),"See-through 추론 코드"),
-                    (engine.weights_ready(),"LayerDiff3D + Marigold NF4 모델  ·  약 5.7 GB"),
-                    (engine.scheduler_ready(),"추론 스케줄러"),(rigging.ready(),"PSD2Live 3.15.0  ·  자동 리깅 및 Cubism 출력")]:
-        line=row(box,4)
+    for ok,text in [(engine.runtime_ready(),"AI 전용 Python 3.12 · PyTorch CUDA"),
+                    ((engine.SOURCE/engine.SCRIPT).is_file(),"See-through 파츠 분리"),
+                    (engine.weights_ready(),"LayerDiff 3D + Marigold NF4 · 약 5.7 GB"),
+                    (engine.scheduler_ready(),"추론 스케줄러"),(rigging.ready(),"PSD2Live 3.15.0 · 리깅")]:
+        line=row(box,2)
         label(line,text).pack(side="left")
-        label(line,"✓  설치됨" if ok else "설치 필요",T.MINT if ok else T.ACC).pack(side="right")
-    label(pages["AI 설치"],"Windows x64 · NVIDIA GPU · 최신 드라이버 · 여유 공간 25 GB 권장\n설치 후 로컬에서 실행됩니다. 설치 전 모델별 이용 조건을 확인하세요.",T.DIM).pack(fill="x")
-    links=row(pages["AI 설치"],8)
+        label(line,"설치됨" if ok else "설치 필요",T.MINT if ok else T.ACC).pack(side="right")
+    line=row(box,2)
+    label(line,"FFmpeg · 영상 내보내기").pack(side="left")
+    media=label(line,"확인 중",T.DIM)
+    media.pack(side="right")
+    gpu=label(install,"NVIDIA GPU와 드라이버 확인 중…",T.DIM)
+    gpu.pack(fill="x")
+    space=shutil.disk_usage(Path(os.environ.get("LOCALAPPDATA",Path.home()))).free/2**30
+    label(install,f"남은 공간 {space:.1f} GB   ·   처음 설치 시 25 GB 이상 권장",T.ACC if space<25 else T.DIM).pack(fill="x")
+    label(install,"기본 도구는 PSD2Live와 FFmpeg입니다. AI 설치 전 모델별 조건을 확인하세요.",T.DIM).pack(fill="x")
+    links=row(install,5)
     for k,(repo,rev) in engine.MODELS.items():
-        button(links,k+" 이용 조건 ↗",lambda r=repo:webbrowser.open("https://huggingface.co/"+r)).pack(side="left",padx=2)
-    for title,fn in [("PSD2Live 편집기 열기" if rigging.ready() else "PSD2Live만 설치",app.launch if rigging.ready() else app.install_rig),
-                     ("AI 설치 복구" if app.managed else "AI 모델과 PSD2Live 설치",app.start_install)]:
-        b=button(pages["AI 설치"],title,lambda f=fn:(win.destroy(),f()),fn==app.start_install)
-        b.pack(fill="x",pady=3)
+        button(links,k+" 이용 조건 ↗",lambda r=repo,v=rev:webbrowser.open(f"https://huggingface.co/{r}/blob/{v}/LICENSE")).pack(side="left",padx=2)
+    button(links,"NVIDIA 드라이버 ↗",lambda:webbrowser.open("https://www.nvidia.com/Download/index.aspx")).pack(side="left",padx=2)
+    def begin(mode):
         if app.job:
+            return
+        if mode=="repair" and not messagebox.askyesno("설치 복구","전용 AI 패키지와 리깅 도구를 다시 설치하고 모델 파일을 검사합니다. 사용자 작업은 유지됩니다. 계속할까요?",parent=win):
+            return
+        win.destroy()
+        app.start_install(mode)
+    full=button(install,"AI + 기본 도구 한 번에 설치",lambda:begin("full"),True)
+    full.pack(fill="x",pady=3)
+    full.config(state="disabled")
+    actions=row(install,3)
+    basic=button(actions,"기본 도구만 설치",lambda:begin("basic"))
+    repair=button(actions,"설치 복구",lambda:begin("repair"))
+    editor=button(actions,"PSD2Live 열기" if rigging.ready() else "PSD2Live만 설치",
+                  lambda:(win.destroy(),app.launch() if rigging.ready() else app.install_rig()))
+    for b in (basic,repair,editor):
+        b.pack(side="left",expand=True,fill="x",padx=2)
+        if app.job or b is repair:
             b.config(state="disabled")
+    def check(task):
+        if not task.done():
+            win.after(150,check,task)
+            return
+        try:
+            (ok,desc),path=task.result()
+        except OSError as exc:
+            gpu.config(text="설치 환경 확인 실패   ·   "+str(exc)[:42],fg=T.ACC)
+            return
+        gpu.config(text=desc,fg=T.MINT if ok else T.ACC)
+        media.config(text="설치됨" if path else "설치 필요",fg=T.MINT if path else T.ACC)
+        if path and rigging.ready():
+            basic.config(state="disabled",text="기본 도구 설치됨")
+        if not ok:
+            full.config(text="AI 설치에는 호환 NVIDIA GPU가 필요합니다")
+        elif not app.job:
+            full.config(state="normal",text="설치 확인 및 누락 항목 설치" if app.managed else "AI + 기본 도구 한 번에 설치")
+            if engine.PY.exists() or setup_tools.ERROR.exists():
+                repair.config(state="normal")
+    def probe():
+        pool=ThreadPoolExecutor(max_workers=1)
+        task=pool.submit(lambda:(setup_tools.gpu_check(),setup_tools.ffmpeg_path()))
+        pool.shutdown(wait=False)
+        win.after(100,check,task)
+    # Only probe when this tab is shown. Other settings work without loading CUDA.
+    install.bind("<Map>",lambda e:probe() if e.widget is install else None)
 
     fields={}
     def entry(parent,key):

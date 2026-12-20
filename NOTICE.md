@@ -16,6 +16,7 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 
 설치 프로그램은 다음 패키지를 독립 가상환경에 설치합니다. 소스 ZIP에는 Python, 패키지 바이너리, 외부 프로젝트 코드, 폰트, 모델 가중치 또는 사용자 작업물을 포함하지 않습니다. 실행 파일로 묶어 재배포할 때는 포함되는 버전별 라이선스와 고지문을 별도로 확인하세요.
 
+- [Astral uv 0.14.0](https://pypi.org/project/uv/0.14.0/) · [라이선스](https://github.com/astral-sh/uv/tree/0.14.0). 호환 Python이 없으면 Windows x64용 휠에서 uv를 설치하고 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 배포판으로 별도 Python 환경을 준비합니다. Python과 포함 라이브러리의 조건은 해당 배포판의 고지를 따릅니다.
 - [Python 및 Tkinter](https://docs.python.org/3/license.html)
 - [Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE) / MIT-CMU
 - [psd-tools](https://github.com/psd-tools/psd-tools/blob/main/LICENSE) / MIT
@@ -45,8 +46,7 @@ Copyright 2026 The See-through Authors
 
 ## 외부 도구
 
-- [FFmpeg](https://ffmpeg.org/legal.html) · 동영상 등 일부 형식으로 내보낼 때 사용자가 설치한 실행 파일을 PSD2Live에 전달합니다. 빌드 구성에 따라 LGPL 또는 GPL 등의 조건이 달라집니다. 소스 ZIP에 실행 파일과 코덱을 포함하지 않습니다.
-
+- [FFmpeg](https://ffmpeg.org/legal.html) · 설치된 실행 파일을 우선 사용합니다. 없으면 [imageio-ffmpeg 0.8.2](https://pypi.org/project/imageio-ffmpeg/0.8.2/) Windows x64 휠에서 [Gyan](https://www.gyan.dev/ffmpeg/builds/)의 FFmpeg 9.0.2 essentials 빌드를 별도로 내려받습니다. 이 빌드의 실행 파일이 표시하는 라이선스는 GPL-3.0-or-later입니다. 다른 빌드는 구성에 따라 조건이 다릅니다. [FFmpeg 소스](https://ffmpeg.org/releases/) 및 선택한 배포처의 고지를 참조하세요. Image2Live 소스 ZIP에는 실행 파일과 코덱을 포함하지 않습니다.
 - [PSD2Live v3.15.0](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0)의 공식 Windows x64 포터블판을 설치 시 별도 다운로드해 자동 리깅과 Cubism 출력에 사용합니다. 프로그램 전체는 [GPL-3.0](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/LICENSE)이며 개별 모듈, 제3자 구성 요소와 관련된 고지는 [원본 소스](https://github.com/tsunehimatoi/psd2live/tree/v3.15.0) 및 [THIRD_PARTY_NOTICES](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/THIRD_PARTY_NOTICES.md)를 확인하세요. 본 소스 ZIP에 해당 바이너리를 재배포하지 않습니다.
 - [See-through](https://github.com/qingkong151/see-through-live2d)는 사용자가 설치를 선택하면 원본 저장소를 내려받아 별도 Python 프로세스로 실행합니다. 코드는 [Apache 2.0](https://github.com/qingkong151/see-through-live2d/blob/e4cb250dc69defe6f982168dab684aa461552b5b/LICENSE)입니다. 모자 착용 모드에서는 머리 분석 범위를 계산하는 호출을 실행 중에 교체합니다. 설치된 원본 파일은 수정하지 않습니다. 소스 ZIP에는 포함하지 않습니다.
 - 추론에는 [별도 스케줄러 설정](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/tree/main/scheduler)도 사용합니다. 엔진과 캐시 폴더는 공개 소스 패키지와 분리하세요.
