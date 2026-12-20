@@ -1,4 +1,4 @@
-# Image2Live for Live2D® · 라이선스와 출처
+# Image2Live for Live2D · 라이선스와 출처
 
 Copyright © 2026 KUMAVINI · [Image2Live 소스 저장소](https://github.com/KUMAVINI/Image2Live-for-live2d)
 
