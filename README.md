@@ -1,4 +1,4 @@
-# Image2Live for Live2D®
+# Image2Live for Live2D
 
 **Make Live2D easy**
 
