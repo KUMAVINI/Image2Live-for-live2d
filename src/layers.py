@@ -105,6 +105,78 @@ def trim_feature(part):
     return Part(part.name,cropped,part.x+x,part.y+y,part.visible,part.opacity)
 
 
+def split_eye_pairs(parts):
+    """Preserve pixel coordinates while separating paired eye islands on tilted faces."""
+    result=[]
+    for p in parts:
+        if p.name.strip().lower() not in ("eyewhite","irides","eyelash","eyebrow"):
+            result.append(p)
+            continue
+        alpha=p.image.getchannel("A").point(lambda a:255 if a>32 else 0)
+        cols=alpha.getprojection()[0]
+        w,h=p.image.size
+        gaps=[i for i in range(w//3,2*w//3) if not cols[i]]
+        if not gaps:
+            result.append(p)
+            continue
+        mid=min(gaps,key=lambda x:abs(x-w/2))
+        halves=[]
+        for start,end,side in ((0,mid,"left"),(mid,w,"right")):
+            tile=p.image.crop((start,0,end,h))
+            # A faint bridge across the nose can double gaze travel after
+            # splitting. Fit each eye to its own opaque outline plus a small halo.
+            box=alpha.crop((start,0,end,h)).getbbox()
+            if box:
+                l,t,r,b=box
+                box=max(0,l-2),max(0,t-2),min(tile.width,r+2),min(tile.height,b+2)
+                halves.append(Part(p.name+" "+side,tile.crop(box),p.x+start+box[0],
+                                   p.y+box[1],p.visible,p.opacity))
+        result.extend(halves if len(halves)==2 else [p])
+    return result
+
+
+def preview_eyes(parts):
+    """Bind large irises to their whites in the raster copy only. Keep eyelids separate."""
+    names=[p.name.strip().lower() for p in parts]
+    if names.count("eyewhite")!=1 or names.count("irides")!=1:
+        return parts
+    i=names.index("eyewhite")
+    if names.index("irides")!=i+1:
+        return parts
+    white,iris=parts[i:i+2]
+    if not all(p.visible and p.opacity==255 for p in (white,iris)):
+        return parts
+    halves=split_eye_pairs([white,iris])
+    if len(halves)!=4:
+        return parts
+    # Large iris meshes are prone to raster clipping during the second blink.
+    if not all(a.image.height>=.8*b.image.height for a,b in zip(halves[2:],halves[:2])):
+        return parts
+    from part_editor import merge_parts
+    merged,_=merge_parts(parts,i,[i,i+1])
+    return merged
+
+
+def rig_parts(parts):
+    """Translate the editable layers to PSD2Live's semantic names without moving pixels."""
+    from dataclasses import replace
+    names=[p.name.lower().strip() for p in parts]
+    out=[replace(p,name="headwear hood") if p.name.strip().lower()=="hood back" else p for p in parts]
+    required=("eyewhite","irides","eyelash")
+    if not all(names.count(name)==1 for name in required):
+        return out
+    split=split_eye_pairs(out)
+    keys=[p.name.lower().strip() for p in split]
+    if not all(name+" "+side in keys for name in required for side in ("left","right")):
+        return out
+    # Keep the sides distinct after PSD2Live normalizes the directional tokens.
+    for i,p in enumerate(split):
+        name,_,side=p.name.lower().rpartition(" ")
+        if name in (*required,"eyebrow") and side in ("left","right"):
+            split[i]=replace(p,name=side+" "+name+(" A" if side=="left" else " B"))
+    return split
+
+
 def resting_face(parts):
     """Merge one visible mouth into a copy of its face for non-speaking previews."""
     faces=[i for i,p in enumerate(parts) if p.name.strip().lower() in ("face","얼굴")]

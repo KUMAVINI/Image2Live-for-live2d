@@ -8,7 +8,20 @@ from PIL import Image
 
 
 def process(folder,task):
-    source=Image.open(folder/"source.png").convert("RGBA")
+    if task in ("plate","lama"):
+        source=Image.open(folder/"scene-source.png").convert("RGBA")
+        if task=="lama":
+            from background_ai import fill_scene,install,LAMA,LAMA_SIZE
+            if not LAMA.is_file() or LAMA.stat().st_size!=LAMA_SIZE:
+                install("lama")
+            fill_scene(source,Image.open(folder/"mask.png").convert("L")).save(folder/"plate.png")
+            return
+    else:
+        source=Image.open(folder/"source.png").convert("RGBA")
+    if task in ("anime","biref"):
+        from background_ai import predict
+        predict(task,source).save(folder/"auto.png")
+        return
     w,h=source.size
     ratio=min(1,900/max(w,h))
     size=(max(1,round(w*ratio)),max(1,round(h*ratio)))

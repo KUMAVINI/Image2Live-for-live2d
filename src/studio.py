@@ -58,6 +58,10 @@ class Studio(Playback,Creation,tk.Tk):
         self.configs = external.settings()
         self.folder = Path.home()
         self.dirty = self.play = self.installing = False
+        import joints
+        self.joint_settings=joints.DEFAULT.copy()
+        self.profile="Balanced"
+        self.motion_percent=75
         self.version=0
         self.job = self.origin = self.phase = self.saving = None
         self.backdrop = self.configs.get("backdrop",0)
@@ -67,7 +71,7 @@ class Studio(Playback,Creation,tk.Tk):
         self.activity=Activity(self)
         self.update_tools()
         self.reset(*layers.demo(),"쿠마   /   기본 일러스트")
-        self.note("이미지 한 장은 AI 제작을, 레이어가 있는 PSD는 현재 파츠로 Live2D 만들기를 누르세요.")
+        self.note("파일을 열고 자동 제작 또는 직접 배경 제거를 선택하세요. PSD는 현재 파츠로 리깅할 수 있어요.")
         self.bind("<Control-comma>",lambda event:self.setup())
         for key, fn in [("Control-o",self.load),("Control-s",lambda:self.export("lms")),
                         ("Control-z",self.undo),("Control-y",self.redo),("Control-e",self.exports),
@@ -104,13 +108,24 @@ class Studio(Playback,Creation,tk.Tk):
         d.title("내보내기")
         d.transient(self)
         d.grab_set()
-        label(d,"어디에 사용할까요?",T.FG,True).pack(fill="x",pady=(0,10))
-        button(d,"Live2D    자동 리깅 · CMO3 + MOC3",lambda:(d.destroy(),self.rig()),True).pack(fill="x",pady=4)
-        for k,t in [("gif","GIF     움직이는 이미지   ·   현재 모션"),("png","PNG    정지 이미지   ·   기본 자세"),("psd","PSD    파츠 레이어 편집")]:
-            button(d,t,lambda kind=k:(d.destroy(),self.export(kind)),k=="gif").pack(fill="x",pady=4)
-        label(d,"GIF에는 현재 모션의 길이와 반복 횟수가 적용됩니다.",T.DIM).pack(pady=8)
+        import motion_lab
+        label(d,"현재 작업 저장",T.FG,True).pack(fill="x",pady=(0,8))
+        for k,t in [("gif","GIF   ·   배경과 반복 포함"),("png","PNG   ·   기본 자세"),("psd","PSD   ·   파츠 레이어")]:
+            b=button(d,t,lambda kind=k:(d.destroy(),self.export(kind)),k=="gif")
+            b.pack(fill="x",pady=3)
+            if k=="gif" and not self.frames:
+                b.config(state="disabled")
+        label(d,"PSD2Live",T.FG,True).pack(fill="x",pady=(16,6))
+        button(d,"모델 만들기   ·   CMO3 + MOC3",lambda:(d.destroy(),self.rig())).pack(fill="x",pady=3)
+        b=button(d,"모델 / 동영상 / 이미지 변환…",lambda:(d.destroy(),motion_lab.native_export(self)),True)
+        b.pack(fill="x",pady=3)
+        if not self.completed or self.rig_version!=self.version or self.job:
+            b.config(state="disabled")
+            label(d,"리깅을 마치면 형식을 선택할 수 있어요.",T.DIM).pack(fill="x")
 
     def reset(self,size,parts,title,plate=None):
+        self.seam_base=None
+        self.joint_reference=None
         self.plate=plate
         self.plate_cache=None
         self.version+=1
@@ -284,7 +299,15 @@ class Studio(Playback,Creation,tk.Tk):
         self.status.config(text=text)
 
     def report_callback_exception(self, typ, exc, tb):
-        mb.showerror("작업을 완료하지 못했습니다",str(exc),parent=self)
+        import traceback
+        log=Path(os.environ.get("LOCALAPPDATA") or Path.home())/"LayerMotionStudio"/"last-error.log"
+        try:
+            log.parent.mkdir(parents=True,exist_ok=True)
+            log.write_text("".join(traceback.format_exception(typ,exc,tb)),encoding="utf8")
+            detail=f"\n\n오류 기록  {log}"
+        except OSError:
+            detail=""
+        mb.showerror("작업 중 오류",f"{typ.__name__}  {exc}"+detail,parent=self)
 
     def move(self,d):
         j = self.idx+d
@@ -366,7 +389,7 @@ class Studio(Playback,Creation,tk.Tk):
                     return
                 self.connect_result(found)
                 return
-        self.note("현재 그림으로 AI 제작을 누르면 파츠 분리부터 모션까지 자동으로 진행됩니다." if len(self.parts)==1 else "PSD는 픽셀 레이어 중심으로 읽습니다. 그룹 · 효과 · 마스크는 원본과 다를 수 있어요. 별도 파일로 저장하세요.")
+        self.note("배경 직접 보정 또는 상단 배경 제거 / 모자에서 수동으로 지울 수 있어요." if len(self.parts)==1 else "PSD는 픽셀 레이어 중심으로 읽습니다. 그룹 · 효과 · 마스크는 원본과 다를 수 있어요. 별도 파일로 저장하세요.")
 
     def export(self,kind):
         if self.saving:
@@ -434,7 +457,11 @@ class Studio(Playback,Creation,tk.Tk):
     def launch(self):
         exe=self.configs.get("editor") or rigging.EDITOR
         if self.completed:
-            model=self.completed/"Cubism/character.cmo3"
+            if self.clip=="custom":
+                from motion_lab import project
+                model=project(self)[0]
+            else:
+                model=self.completed/"Cubism/character.cmo3"
             if model.is_file():
                 external.launch_editor(exe,model)
                 return

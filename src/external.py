@@ -27,7 +27,7 @@ def launch_editor(exe,model=None):
     return subprocess.Popen([str(path)]+([str(model)] if model else []), cwd=path.parent)
 
 
-def separate(config, source, dest):
+def separate(config, source, dest,headwear=False):
     root = Path(config.get("root", ""))
     py = Path(config.get("python", ""))
     nf4 = config.get("nf4", True)
@@ -36,6 +36,8 @@ def separate(config, source, dest):
         raise ValueError("외부 도구 설정에서 See-through 폴더와 전용 Python을 지정하세요.")
     cmd = [str(py), str(script), "--srcp", str(source), "--save_dir", str(dest),
            "--resolution", "1280", "--save_to_psd"]
+    if headwear:
+        cmd.insert(1,str(Path(__file__).with_name("headroom.py")))
     if not nf4:
         cmd.append("--group_offload")
     import engine

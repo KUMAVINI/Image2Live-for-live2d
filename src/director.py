@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Render WAV lip sync through the PSD2Live CLI."""
+"""Run PSD2Live animation and export jobs off the UI thread."""
 from pathlib import Path
 import json
 import subprocess
@@ -14,27 +14,77 @@ def run(source,folder):
     project=folder/"motion.psd2live"
     cmd=[str(rigging.JAVA),"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
          "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt"]
-    def execute(title,*args):
+    def execute(title,*args,capture=False):
         (folder/"stage.txt").write_text(title,"utf8")
-        subprocess.run(cmd+list(map(str,args))+["--lang","en"],cwd=rigging.ROOT,check=True)
-    clip="Audio Lip Sync"
-    execute("WAV 입 모양 분석","animation","bake-lip",source,spec["wav"],project,spec["fps"],spec["gain"],"ParamMouthOpenY")
-    execute("모델과 모션 파일 생성","export",project,"--target","moc3","--output",folder/"Cubism")
+        result=subprocess.run(cmd+list(map(str,args))+["--lang","en"],cwd=rigging.ROOT,check=True,
+                              stdout=subprocess.PIPE if capture else None)
+        if capture:
+            return json.loads(result.stdout.decode("utf-8-sig"))
+    mode=spec.get("mode","wav")
+    if mode=="inspect":
+        data=execute("모델 파라미터 확인","animation","list",source,capture=True)
+        (folder/"model.json").write_text(json.dumps(data),"utf8")
+        return
+    if mode=="export":
+        options=[arg for k,v in spec["settings"].items() for arg in ("--set",k+"="+str(v))]
+        execute("파일 변환","export",source,"--target",spec["target"],"--output",spec["output"],"--name","character",*options)
+        return
+    if mode=="template":
+        execute("템플릿 저장","animation","save-template",source,spec["clip"],folder/"template.json")
+        return
+    if mode=="record":
+        execute("키프레임 기록","animation","record",source,folder/"take.json",project)
+    elif mode=="apply":
+        execute("템플릿 적용","animation","apply-template",source,spec["template"],project)
+    elif mode=="physics":
+        execute("물리 효과 기록","animation","bake-physics",source,spec["clip"],project,spec["fps"],spec["tail"])
+    elif mode=="preview":
+        project=source
+    elif mode=="wav":
+        execute("WAV 입 모양 분석","animation","bake-lip",source,spec["wav"],project,spec["fps"],spec["gain"],"ParamMouthOpenY")
+        execute("모델과 모션 파일 생성","export",project,"--target","moc3","--output",folder/"Cubism")
+    else:
+        raise ValueError(mode)
+    info=execute("모션 확인","animation","list",project,capture=True)
+    if mode=="preview":
+        clip=spec["clip"]
+    elif mode=="wav":
+        clip=next(c["id"] for c in info["clips"] if c["name"]=="Audio Lip Sync")
+    else:
+        existing=set(spec.get("existing",[]))
+        new=[c for c in info["clips"] if c["id"] not in existing]
+        clip=next((c["id"] for c in new if c["name"]==spec.get("name")),new[0]["id"] if new else None)
+        if not clip:
+            raise ValueError("No new clip")
+    name=next(c["name"] for c in info["clips"] if c["id"]==clip)
+    (folder/"selected.json").write_text(json.dumps(dict(clip=clip,name=name,project=str(project),baked=mode=="physics" or spec.get("baked",False))),"utf8")
+    physics=["--set","physics=false"] if mode=="physics" or spec.get("baked") else []
     execute("미리보기 렌더링","export",project,"--target","png-sequence","--output",folder/"frames",
-            "--set","clip="+clip,"--set","fps="+str(spec["fps"]),"--set","size=512")
+            "--set","clip="+clip,"--set","fps="+str(spec["fps"]),"--set","size=512",*physics)
 
 
-def create(app,spec):
+def create(app,spec,source=None,callback=None,destination=None):
+    if app.job:
+        return
+    source=source or rigging.source_for(app.completed)
     folder=Path(tempfile.mkdtemp(prefix="motion-",dir=app.completed))
-    (folder/"sequence.json").write_text(json.dumps(spec,ensure_ascii=False,indent=2),"utf8")
-    expected=spec["frame_count"]
+    if destination:
+        spec["output"]=str(Path(tempfile.mkdtemp(prefix=spec["target"]+"-",dir=destination)).resolve())
+    if "keys" in spec:
+        (folder/"keys.json").write_text(json.dumps(spec["keys"],ensure_ascii=False,indent=2),"utf8")
+    if "take" in spec:
+        (folder/"take.json").write_text(json.dumps(spec["take"],ensure_ascii=False,indent=2),"utf8")
+    (folder/"sequence.json").write_text(json.dumps({k:v for k,v in spec.items() if k not in ("take","keys")},ensure_ascii=False,indent=2),"utf8")
+    expected=spec.get("frame_count")
     version=app.version
-    app.edit_view()
+    if not callback:
+        app.edit_view()
     with (folder/"animation.log").open("wb") as log:
-        app.job=subprocess.Popen([sys.executable,"-X","utf8",__file__,app.completed/"character.psd",folder],
+        app.job=subprocess.Popen([sys.executable,"-X","utf8",__file__,source,folder],
                                  cwd=folder,creationflags=subprocess.CREATE_NO_WINDOW,stdout=log,stderr=log)
     app.update_tools()
-    app.activity.show("애니메이션 제작","PSD2Live 시작 중")
+    title={"inspect":"모델 분석","export":"내보내기","template":"템플릿 저장"}.get(spec.get("mode"),"모션 제작")
+    app.activity.show(title,"PSD2Live 시작 중")
     def poll():
         rc=app.job.poll()
         if rc is None:
@@ -42,7 +92,7 @@ def create(app,spec):
                 stage=(folder/"stage.txt").read_text("utf8")
                 count=sum(1 for _ in (folder/"frames").glob("*.png"))
                 pct=min(99,int(100*count/expected)) if count and expected else None
-                app.activity.show("애니메이션 제작",stage+(f" · {count}프레임" if count else ""),pct)
+                app.activity.show(title,stage+(f" · {count}프레임" if count else ""),pct)
             except OSError:
                 pass
             app.after(400,poll)
@@ -50,13 +100,25 @@ def create(app,spec):
         app.job=None
         app.update_tools()
         frames=sorted((folder/"frames").glob("*.png"))
+        if not rc and callback:
+            if app.version==version:
+                try:
+                    callback(Path(spec["output"]) if destination else folder)
+                except OSError as err:
+                    mb.showerror(title,str(err))
+            return
         if rc or not frames:
-            mb.showerror("애니메이션 제작 실패","로그를 확인하세요.\n"+str(folder/"animation.log"))
+            path=folder/"animation.log"
+            lines=path.read_text("utf8",errors="replace").splitlines()
+            why=next((s for s in lines if "failed" in s.lower()),"결과 파일을 만들지 못했습니다.")
+            mb.showerror(title+" 실패",why[:220]+"\n"+str(path))
             return
         if app.version==version:
+            selected=json.loads((folder/"selected.json").read_text("utf8"))
+            app.custom_name=selected["name"]
             app.custom_folder=folder
             app.use_clip("custom",frames,spec["fps"])
-            app.note("PSD2Live 립싱크 저장 완료   ·   "+str(folder))
+            app.note("모션 저장 완료   ·   "+str(folder))
     app.after(400,poll)
 
 

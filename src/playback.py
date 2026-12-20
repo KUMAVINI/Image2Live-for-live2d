@@ -30,7 +30,7 @@ def mouth_preview(folder):
 
 def preview_source(app,key):
     root=app.completed
-    source=root/"character.psd"
+    source=rigging.source_for(root)
     normal=root/"previews"/key
     clean=[layers.trim_feature(p) for p in app.parts]
     changed=any(x is not y for x,y in zip(clean,app.parts))
@@ -38,13 +38,23 @@ def preview_source(app,key):
     if key in ("idle","blink","nod","shake") and (changed or mouth_preview(root)):
         parts=layers.resting_face(clean)
     if parts is None and not changed:
-        return source,normal
+        if source.parent==root or layers.preview_eyes(clean) is clean:
+            return source,normal
+        changed=True
     # Existing projects may contain old, oversized feature layers and cached frames.
     if parts is None:
         parts=clean
         variant="trimmed-features-v2"
     else:
         variant="resting-face-v2" if changed else "resting-face-v1"
+    if source.parent!=root:
+        stable=layers.preview_eyes(parts)
+        if stable is parts:
+            parts=layers.rig_parts(parts)
+            variant+="-paired"
+        else:
+            parts=layers.split_eye_pairs(layers.rig_parts(stable))
+            variant+="-stable-eyes"
     base=root/"previews"/variant
     base.mkdir(parents=True,exist_ok=True)
     merged=base/"character.psd"
@@ -53,11 +63,15 @@ def preview_source(app,key):
     return merged,base/key
 
 
-def render_clip(source,clip,dest):
+def render_clip(source,clip,dest,percent=100,rig_folder=None):
     if clip not in CLIPS:
         raise ValueError(clip)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/"preview.log").open("wb") as log:
+        if percent!=100 or rig_folder:
+            import sys
+            return subprocess.Popen([sys.executable,"-X","utf8",Path(__file__).with_name("seams.py"),
+                source,clip,dest,str(percent),str(FPS),*([rig_folder] if rig_folder else [])],stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
         return subprocess.Popen([rigging.JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
             "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt","export",source,
             "--lang","en","--target","png-sequence","--output",dest,
@@ -129,12 +143,29 @@ class Playback:
         def load(folder):
             d.destroy()
             self.load(path=folder/"character.psd")
+        def refine(folder):
+            d.destroy()
+            if not self.discard():
+                return
+            profile_path=folder/"profile.txt"
+            profile=profile_path.read_text("ascii").strip() if profile_path.is_file() else "Balanced"
+            self.load_separation(folder,profile,reuse=True)
+        label(d,"다시 보정은 최초 AI 분리본을 사용합니다. 기존 수동 편집은 원래 폴더에 남습니다.",T.DIM).pack(fill="x",pady=5)
         for folder in items[:10]:
             stamp=datetime.fromtimestamp((folder/"character.psd").stat().st_mtime).strftime("%m.%d  %H:%M")
-            cached=any((folder/"previews"/v/"idle/complete").is_file() for v in ("resting-face-v2","trimmed-features-v2","resting-face-v1",""))
-            button(d,stamp+"    "+folder.name+("   ·   바로 재생" if cached else ""),lambda f=folder:load(f)).pack(fill="x",pady=3)
+            from seams import strength
+            amount=strength(folder)
+            idle="idle" if amount==100 else f"idle-strength-{amount}"
+            cached=any((folder/"previews"/v/idle/"complete").is_file() for v in ("resting-face-v1-stable-eyes","resting-face-v2-stable-eyes","trimmed-features-v2-stable-eyes","resting-face-v2","trimmed-features-v2","resting-face-v1","resting-face-v1-paired","resting-face-v2-paired","trimmed-features-v2-paired",""))
+            line=tk.Frame(d,bg=T.PANEL)
+            line.pack(fill="x",pady=3)
+            if all((folder/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png")):
+                button(line,"다시 보정",lambda f=folder:refine(f)).pack(side="right",padx=(4,0))
+            button(line,stamp+"    "+folder.name+("   ·   바로 재생" if cached else ""),lambda f=folder:load(f)).pack(fill="x")
 
     def connect_result(self,folder,note="저장된 결과",requested=None,timing=None):
+        from seams import strength
+        self.motion_percent=strength(folder)
         self.completed=folder
         self.rig_version=self.version
         self.rig_note=note
@@ -156,29 +187,43 @@ class Playback:
         valid=done and self.rig_version==self.version
         active="disabled" if self.job else "normal"
         if self.frames:
-            action="편집 화면으로 돌아가기"
-            tip=("마지막 리깅 결과를 재생 중이에요.\n최근 파츠 수정은 반영되지 않았어요." if not valid else
-                 "리깅 완료 · 아래에서 모션을 보세요.\n세부 수정은 PSD2Live에서 할 수 있어요.")
+            action="파츠 편집으로 돌아가기"
+            tip="" if valid else "파츠가 바뀌었어요. 다시 리깅하세요."
         elif single:
-            action="현재 그림으로 AI 제작"
-            tip="한 장이면 AI가 파츠를 분리하고\nPSD2Live가 자동으로 리깅해요."
+            action="자동 배경 제거 후 제작"
+            tip="배경을 유지하려면 캔버스 위의 배경 제거 / 모자에서 설정하세요."
         elif valid:
-            action="리깅 결과 보기"
-            tip="리깅 완료 · 아래에서 모션을 보세요.\n세부 수정은 PSD2Live에서 할 수 있어요."
-        elif done:
-            action="수정한 파츠 다시 리깅"
-            tip="모션을 선택하면 수정한 파츠로\n다시 리깅하고 새 폴더에 저장해요."
+            action="기본 모션 재생"
+            tip=""
         else:
-            action="현재 파츠로 Live2D 만들기"
-            tip="파츠가 이미 나뉘어 있으면 이 버튼으로\n바로 PSD2Live 리깅을 시작하세요."
-        self.quick.config(state=active,text=action,command=self.next_action)
-        self.help.config(text=tip)
-        self.director.config(state=active if valid else "disabled")
-        self.editor.config(state=active if valid else "disabled",text="모델 편집 ↗")
+            action="변경 사항으로 다시 리깅" if done else "모델 만들기"
+            tip="파츠를 확인한 뒤 모델을 만드세요."
+        self.step.config(text="모션 작업실" if valid else "그림 준비" if single else "모델 제작")
+        self.quick.normal_color=T.SOFT if valid else T.ACC
+        self.quick.config(state=active,text=action,command=self.next_action,
+                          bg=self.quick.normal_color,fg=T.FG if valid else T.BG)
+        if single and not self.frames:
+            if not self.manual.winfo_manager():
+                self.state_ai.pack(before=self.quick,fill="x")
+                self.manual.pack(before=self.help,fill="x",pady=(0,4))
+                self.split.pack(before=self.help,fill="x",pady=(0,4))
+            self.manual.config(state=active)
+        else:
+            for widget in (self.manual,self.split,self.state_ai):
+                widget.pack_forget()
+        self.help.config(text=tip,font=("맑은 고딕",-13 if tip else -1))
+        if done:
+            self.guide.pack_forget()
+            self.motion_panel.pack(fill="x")
+        else:
+            self.motion_panel.pack_forget()
+            self.guide.pack(fill="x")
+        for widget in (self.director,self.compose,self.editor):
+            widget.config(state=active if valid else "disabled")
         self.folder_btn.config(state="normal" if done else "disabled")
         self.gif_button.config(state=active if self.frames and not self.saving else "disabled")
         self.gallery.update(done)
-        title="모션 선택" if not self.clip else "WAV 립싱크" if self.clip=="custom" else CLIPS[self.clip][0]
+        title="모션 선택" if not self.clip else getattr(self,"custom_name","내 모션")[:13] if self.clip=="custom" else CLIPS[self.clip][0]
         if done and not valid:
             title="모션 선택"
         self.preview_title.config(text=title,fg=T.MINT if self.clip else T.FG)
@@ -187,7 +232,7 @@ class Playback:
         if self.frames:
             self.edit_view()
         elif len(self.parts)==1:
-            self.ai(True)
+            self.ai(True,auto=True)
         elif self.rig_version==self.version:
             self.show_clip("idle" if "idle" in self.available else next(iter(self.available),""))
         else:
@@ -211,6 +256,10 @@ class Playback:
             return
         self.edit_view()
         source,folder=preview_source(self,key)
+        from seams import strength
+        percent=strength(self.completed)
+        if percent!=100:
+            folder=folder.parent/(folder.name+"-strength-"+str(percent))
         frames=sorted(folder.glob("character_*.png"))
         if (folder/"complete").is_file() and len(frames)>1 and all(f.stat().st_size for f in frames):
             self.use_clip(key,frames)
@@ -218,7 +267,10 @@ class Playback:
         if not rigging.ready():
             self.note("PSD2Live가 필요합니다. 설정 → AI 설치에서 설치하세요.")
             return
-        self.job=render_clip(source,key,folder)
+        import joints
+        cfg=joints.read(self.completed)
+        repair=cfg and cfg["gaps"] and cfg["amount"] and cfg["width"]
+        self.job=render_clip(source,key,folder,percent,self.completed if repair else None)
         self.update_tools()
         self.activity.show("모션 미리보기",CLIPS[key][0]+" 프레임 생성 중")
         self.note("PSD2Live에서 "+CLIPS[key][0]+" 모션을 렌더링하고 있어요. 모델 파일은 이미 저장됐습니다.")

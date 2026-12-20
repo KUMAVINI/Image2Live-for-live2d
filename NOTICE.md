@@ -13,6 +13,9 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 
 ## 배경 제거 및 영역 선택
 
+- [SkyTNT Anime Segmentation 가중치](https://huggingface.co/skytnt/anime-seg/tree/493cb60893f47441b26ec4fb9a306bce9e342982) · Apache-2.0. [ISNet 구현](https://github.com/SkyTNT/anime-segmentation/blob/55d874013a2811cdf59c365059174c7823acf5b4/model/isnet.py)과 함께 선택 설치합니다.
+- [ZhengPeng7 BiRefNet HR-Matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting/tree/235c7cfcaf922db398d9ef61365f7709dea159f0) · MIT. 가중치, 모델 구현과 설정 파일, [timm](https://github.com/huggingface/pytorch-image-models/tree/v1.0.22)을 선택 설치합니다. 두 배경 모델의 외부 코드 및 가중치는 소스 ZIP에 포함하지 않습니다.
+- [LaMa](https://github.com/advimman/lama) · [원본 코드 Apache-2.0](https://github.com/advimman/lama/blob/main/LICENSE). 캐릭터로 가려진 배경을 추정하기 위해 [Sanster가 배포한 Big-LaMa TorchScript 파일](https://github.com/Sanster/models/releases/tag/add_big_lama)을 선택 설치합니다. 모델 파일은 소스 ZIP에 포함하지 않습니다.
 - [OpenCV 4.13.0](https://opencv.org/license/) · Apache-2.0. 기본 이미지 엔진의 OpenCV를 사용해 GrabCut으로 전경을 분리하고, 캐릭터에 가려진 배경은 주변 픽셀로 채웁니다. Python 배포 패키지와 포함된 구성 요소의 조건은 [opencv-python 고지](https://github.com/opencv/opencv-python#licensing)를 참조하세요.
 - [Meta SAM 2.1 Hiera Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5) · 체크포인트에 [Apache-2.0](https://github.com/facebookresearch/sam2/blob/main/LICENSE)이 적용됩니다. [Meta의 라이선스 안내](https://github.com/facebookresearch/sam2#license)와 [모델 카드](https://huggingface.co/facebook/sam2.1-hiera-tiny)를 확인하세요. 선택 설치 시 설정 파일과 model.safetensors를 내려받습니다. Meta 데모 UI나 데모 자산은 포함하지 않습니다.
 - [Hugging Face Transformers 5.0.0](https://github.com/huggingface/transformers/blob/v5.0.0/LICENSE) · Apache-2.0. SAM의 점과 사각형 입력을 처리하고 선택 마스크를 생성합니다. 모델을 설치한 뒤에는 이미지를 로컬 프로세스에서 처리합니다.

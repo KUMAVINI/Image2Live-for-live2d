@@ -32,12 +32,73 @@ def install():
         raise RuntimeError("PSD2Live installation incomplete")
 
 
+def source_for(folder):
+    fixed=folder/"rig-source"/"character.psd"
+    return fixed if fixed.is_file() else folder/"character.psd"
+
+
 def convert(psd,out):
     cmd=[JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
          "-cp",str(ROOT/"app/*"),"io.github.psd2live.MainKt","--lang","en",
          "--input",psd,"--output",out,"--atlas","2048"]
-    engine.run(*cmd,cwd=ROOT)
-    validate(out,psd.stem)
+    from seams import strength
+    factor=str(strength(out.parent)/100)
+    cmd.extend(["--head-strength",factor,"--body-strength",factor])
+    import tempfile
+    def execute(source,target):
+        args=cmd.copy()
+        args[args.index("--input")+1]=source
+        args[args.index("--output")+1]=target
+        tail=[]
+        with subprocess.Popen(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                              text=True,encoding="utf8",errors="replace") as proc:
+            for line in proc.stdout:
+                print(line,end="",flush=True)
+                tail.append(line)
+                tail=tail[-180:]
+        if not proc.returncode:
+            validate(target,source.stem)
+            return
+        detail="".join(tail)
+        if "FittedEyeMotion" in detail and "empty range" in detail:
+            raise ArithmeticError("FittedEyeMotion: empty range")
+        raise RuntimeError(f"PSD2Live failed with exit status {proc.returncode}")
+
+    # Do not expose a partial model to Recent Results.
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        target=Path(tmp)/"Cubism"
+        import layers
+        size,parts=layers.read(psd)
+        mapped=layers.rig_parts(parts)
+        prepared=[p.name for p in mapped]!=[p.name for p in parts]
+        if prepared:
+            src=Path(tmp)/"rig-source"
+            src.mkdir()
+            layers.save(src/psd.name,size,mapped)
+        if any(p.name=="headwear hood" for p in mapped):
+            cmd.append("--no-see-through")
+        try:
+            execute(src/psd.name if prepared else psd,target)
+        except (ArithmeticError,RuntimeError) as exc:
+            target=Path(tmp)/"retry"
+            if prepared:
+                print("Retrying original layer names",flush=True)
+                execute(psd,target)
+                prepared=False
+            elif isinstance(exc,ArithmeticError):
+                fixed=layers.split_eye_pairs(parts)
+                if len(fixed)==len(parts):
+                    raise
+                src=Path(tmp)/"rig-source"
+                src.mkdir()
+                layers.save(src/psd.name,size,fixed)
+                execute(src/psd.name,target)
+                prepared=True
+            else:
+                raise
+        if prepared:
+            src.rename(out.parent/"rig-source")
+        target.rename(out)
 
 
 def validate(out,stem):

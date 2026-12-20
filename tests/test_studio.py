@@ -12,7 +12,196 @@ import layers
 import external
 
 
+class MotionLabTests(unittest.TestCase):
+    def test_recording_uses_model_defaults_and_keeps_sparse_keys(self):
+        from motion_lab import take,interpolate
+        params={"eye":dict(min=0,max=2,default=1),"idle":dict(min=-1,max=1,default=0)}
+        doc=take("blink","20",{0:{},.2:{"eye":0},.4:{}},params)
+        self.assertEqual(doc["samples"][0]["values"],{"eye":1})
+        self.assertEqual(len(interpolate(doc,"smooth")["samples"]),9)
+        self.assertEqual(interpolate(doc,"hold")["samples"][3]["values"],{"eye":1})
+        self.assertEqual(len(doc["samples"]),3)
+
+    def test_invalid_keyframes(self):
+        from motion_lab import take
+        params={"x":dict(min=-20,max=20,default=0)}
+        for keys in ({0:{}},{0:{},1:{"x":21}},{0:{},1:{"y":5}},
+                     {0:{},61:{"x":2}},{0:{},1:{"x":float("nan")}}):
+            with self.assertRaises(ValueError):
+                take("test",20,keys,params)
+
+
 class TestStudio(unittest.TestCase):
+    def test_visible_surfaces(self):
+        from creation import preserve_visible_surfaces
+        src=Image.new("RGBA",(24,20),"white")
+        src.putpixel((0,0),(0,0,0,0))
+        lower=layers.Part("shirt",Image.new("RGBA",src.size,"blue"))
+        upper=layers.Part("collar",Image.new("RGBA",(6,6),"green"),8,7)
+        eye=layers.Part("eyelash",Image.new("RGBA",(2,2),"black"),3,4)
+        parts=preserve_visible_surfaces(src,[lower,upper,eye])
+        result=layers.render(src.size,parts)
+        self.assertEqual(result.getpixel((0,0))[3],0)
+        self.assertEqual(result.getpixel((9,8)),src.getpixel((9,8)))
+        self.assertEqual(parts[0].image.getpixel((9,8)),(0,0,255,255))
+        self.assertEqual(result.getpixel((3,4)),(0,0,0,255))
+        self.assertEqual(upper.image.getpixel((1,1)),(0,128,0,255))
+
+    def test_missing_edge_moves_with_its_part(self):
+        from creation import attach_outline
+        original=Image.new("RGBA",(36,12))
+        original.paste("red",(2,2,9,9))
+        original.paste("blue",(30,2,32,4))
+        part=layers.Part("ear",Image.new("RGBA",(5,5),"red"),3,3)
+        result=attach_outline(original,[part])
+        self.assertEqual(layers.render(original.size,result).tobytes(),original.tobytes())
+        self.assertEqual(result[-1].image.size,(7,7))
+        result[-1].x+=8
+        moved=layers.render(original.size,result)
+        self.assertEqual(moved.getpixel((2,2))[3],0)
+        self.assertEqual(moved.getpixel((30,2))[3],255)
+
+    def test_lash_order_follows_source(self):
+        from creation import match_eye_order
+        lash=layers.Part("eyelash",Image.new("RGBA",(16,2),"black"),2,4)
+        white=layers.Part("eyewhite",Image.new("RGBA",(20,10),"white"))
+        parts=[lash,white]
+        size=(20,10)
+        self.assertIs(match_eye_order(layers.render(size,parts),parts),parts)
+        fixed=match_eye_order(layers.render(size,[white,lash]),parts)
+        self.assertEqual(fixed,[white,lash])
+        self.assertEqual(parts,[lash,white])
+
+    def test_large_iris_preview_is_separate(self):
+        white=Image.new("RGBA",(64,20))
+        iris=Image.new("RGBA",white.size)
+        for x in (0,40):
+            white.paste("white",(x,0,x+24,20))
+            iris.paste("blue",(x+3,0,x+20,20))
+        parts=[layers.Part("eyewhite",white),layers.Part("irides",iris)]
+        result=layers.preview_eyes(parts)
+        self.assertEqual(len(result),1)
+        self.assertEqual(len(parts),2)
+        self.assertEqual(layers.render(white.size,parts).tobytes(),layers.render(white.size,result).tobytes())
+        parts[0].visible=False
+        self.assertIs(layers.preview_eyes(parts),parts)
+
+    def test_rig_eye_bounds_exclude_faint_bridge(self):
+        tile=Image.new("RGBA",(90,16),(20,20,20,4))
+        tile.paste("white",(2,2,24,14))
+        tile.paste("white",(66,2,88,14))
+        parts=[layers.Part(name,tile,4,5) for name in ("hood back","eyewhite","irides","eyelash")]
+        mapped=layers.rig_parts(parts)
+        self.assertEqual(mapped[0].name,"headwear hood")
+        self.assertEqual(len(mapped),7)
+        self.assertEqual([p.image.width for p in mapped[1:]], [26]*6)
+        self.assertEqual(mapped[1].x,4)
+        self.assertEqual(mapped[2].x,68)
+        self.assertEqual(parts[0].name,"hood back")
+        self.assertEqual(parts[1].image.width,90)
+
+    def test_hood_lining_occludes_bangs_only_above_its_edge(self):
+        from creation import refine_hood_rim
+        original=Image.new("RGBA",(96,96),"blue")
+        original.paste("white",(0,0,96,28))
+        hood=layers.Part("hood back",Image.new("RGBA",original.size,"white"))
+        face=layers.Part("face",Image.new("RGBA",(60,60),"red"),18,18)
+        hair=layers.Part("front hair",Image.new("RGBA",(96,30),"blue"),0,20)
+        fixed=refine_hood_rim(original,[hood,face,hair])
+        out=layers.render(original.size,fixed)
+        self.assertEqual(out.getpixel((48,23)),(255,255,255,255))
+        self.assertEqual(out.getpixel((48,31)),(0,0,255,255))
+        self.assertEqual(hair.image.getpixel((48,3))[3],255)
+        self.assertEqual(refine_hood_rim(original,[face,hair]),[face,hair])
+
+    def test_pin_is_removed_only_from_hidden_lining(self):
+        from creation import remove_hidden_pin
+        hood=layers.Part("hood back",Image.new("RGBA",(128,128),"gray"))
+        hair=layers.Part("front hair",Image.new("RGBA",(70,70),"blue"),25,25)
+        pin=layers.Part("headwear",Image.new("RGBA",(10,10),"yellow"),70,40)
+        hood.image.paste(pin.image,(70,40))
+        parts=[hood,hair,pin]
+        ref=layers.render((128,128),parts)
+        fixed=remove_hidden_pin(ref,parts)
+        self.assertEqual(fixed[0].image.getpixel((75,45)),(128,128,128,255))
+        self.assertEqual(layers.render(ref.size,fixed).tobytes(),ref.tobytes())
+        self.assertIs(fixed[-1],pin)
+
+    def test_internal_colour_and_line_guard(self):
+        import joints
+        size=(64,64)
+        base=layers.Part("topwear",Image.new("RGBA",size,"white"))
+        front=layers.Part("neck",Image.new("RGBA",(18,36),"white"),23,0)
+        front.image.paste("black",(0,0,1,36))
+        ref=Image.new("RGBA",size,"white")
+        ref.paste("black",(23,18,24,25))
+        cfg=dict(joints.DEFAULT,amount=100,width=4)
+        fixed=joints.soften(size,[base,front],cfg,ref)
+        out=layers.render(size,fixed)
+        self.assertEqual(out.getpixel((23,10)),(255,255,255,255))
+        self.assertEqual(out.getpixel((23,20)),(0,0,0,255))
+        self.assertEqual(out.getpixel((23,0)),(0,0,0,255))
+        self.assertEqual(front.image.getpixel((0,10)),(0,0,0,255))
+        self.assertEqual(out.getchannel("A").tobytes(),ref.getchannel("A").tobytes())
+        self.assertEqual(len(joints.bind([base,front,layers.Part("face",ref)])),2)
+
+    def test_motion_gap_only_inside(self):
+        import joints,numpy as np
+        frame=Image.new("RGBA",(32,32),"white")
+        frame.paste((0,0,0,0),(14,1,16,26))
+        mask=np.zeros((32,32),bool)
+        mask[6:24,6:24]=True
+        out,count=joints.bridge(frame,mask,2,70)
+        self.assertEqual(count,36)
+        self.assertEqual(out.getpixel((14,10)),(255,255,255,255))
+        self.assertEqual(out.getpixel((14,3))[3],0)
+        self.assertEqual(frame.getpixel((14,10))[3],0)
+
+    def test_seams_do_not_change_exposed_pixels(self):
+        import seams
+        under=layers.Part("neck",Image.new("RGBA",(8,10),"red"),2,2)
+        over=layers.Part("face",Image.new("RGBA",(16,12),"blue"),0,10)
+        parts=[under,over]
+        result=seams.pad_hidden((80,80),parts,6)
+        self.assertGreater(result[0].image.height,10)
+        self.assertEqual(layers.render((80,80),parts).tobytes(),layers.render((80,80),result).tobytes())
+        self.assertEqual(under.image.size,(8,10))
+        self.assertEqual(seams.prepare((80,80),parts,"Advanced"),parts)
+
+    def test_motion_range_preserves_blink(self):
+        import seams
+        motion={"parameters":{"ParamAngleY":{"default":0}},
+                "clip":{"curves":[{"parameter":"ParamAngleY","keys":[{"value":10,"in":[.2,4]}]},
+                                  {"parameter":"ParamEyeLOpen","keys":[{"value":1}]}]}}
+        seams.attenuate(motion,50)
+        a,b=motion["clip"]["curves"]
+        self.assertEqual(a["keys"][0],{"value":5,"in":[.2,2]})
+        self.assertEqual(b["keys"][0]["value"],1)
+
+    def test_outline_soft_edges(self):
+        from creation import limit_outline
+        original=Image.new("RGBA",(6,1),"white")
+        alpha=Image.new("L",original.size)
+        alpha.putdata([0,20,90,128,215,255])
+        original.putalpha(alpha)
+        parts=[layers.Part("back",Image.new("RGBA",(8,1),"red"),-1,0),
+               layers.Part("top",Image.new("RGBA",(6,1),(0,0,0,160)))]
+        fixed=limit_outline(original,parts)
+        result=layers.render(original.size,fixed)
+        self.assertEqual(result.getchannel("A").tobytes(),alpha.tobytes())
+        self.assertEqual(fixed[0].image.getpixel((6,0))[3],255)
+        self.assertEqual(parts[0].image.getpixel((1,0))[3],255)
+
+    def test_transfer_stack_and_opacity(self):
+        from part_editor import transfer
+        parts=[layers.Part("lower",Image.new("RGBA",(8,6),"red"),-1,0,True,126),
+               layers.Part("upper",Image.new("RGBA",(5,7),"blue"),1,0,True,200)]
+        expected=layers.render((10,10),parts)
+        for source in (0,1):
+            merged,index=transfer(parts,source,Image.new("L",parts[source].image.size,255),1-source,"")
+            self.assertEqual(merged[index].name,parts[1-source].name)
+            self.assertEqual(layers.render((10,10),merged).tobytes(),expected.tobytes())
+
     def test_script_opens_window(self):
         import runpy
         import tkinter as tk

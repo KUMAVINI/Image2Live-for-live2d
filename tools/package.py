@@ -4,12 +4,12 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("src/cutout.py", "src/matte.py", "tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/playback.py","src/activity.py",
+FILES = ("src/joints.py","src/seams.py","src/part_editor.py","src/headroom.py","src/segment.py","src/cutout.py", "src/matte.py", "src/background_ai.py", "tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/motion_lab.py","src/playback.py","src/activity.py",
     ".gitignore", "LICENSE", "NOTICE.md", "README.md",
     "requirements.txt", "start.cmd", "install.cmd",
     "src/creation.py", "src/engine.py", "src/external.py", "src/layers.py",
     "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/kuma-motion.png", "docs/cutout.png", "docs/kuma-parts.png", "docs/start.png",
-    "docs/sam-move.png", "docs/sam-refine.png", "docs/sam-select.png", "docs/separating.png", "docs/depth.png", "docs/rigging.png", "docs/idle.png", "docs/export.png",
+    "docs/sam-move.png", "docs/sam-refine.png", "docs/sam-select.png", "docs/formats.png", "docs/keyframes.png", "docs/library.png", "docs/rigging.png", "docs/idle.png", "docs/export.png",
     "docs/settings.png", "docs/kuma-hood-nod.gif", "src/studio.py",
     "src/workspace.py", "tests/test_studio.py", "tools/package.py",
 )

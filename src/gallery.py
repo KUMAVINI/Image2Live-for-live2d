@@ -3,30 +3,10 @@
 import themes as T
 import tkinter as tk
 from tkinter import messagebox as mb
-import random
+
 
 from workspace import label, button, row
 from motion import CLIPS,choose,local_choice
-
-
-def face(canvas,key,x,y,color):
-    c=canvas
-    c.create_oval(x-15,y-14,x+15,y+15,fill=T.BG,outline=color,width=2)
-    for dx in (-6,6):
-        if key=="blink":
-            c.create_arc(x+dx-4,y-5,x+dx+4,y+1,start=185,extent=170,style="arc",outline=color,width=2)
-        else:
-            c.create_oval(x+dx-1,y-4,x+dx+1,y,fill=color,outline=color)
-    if key=="talk":
-        c.create_oval(x-3,y+3,x+3,y+10,fill=color,outline="")
-    else:
-        c.create_arc(x-5,y+1,x+5,y+8,start=200,extent=140,style="arc",outline=color,width=2)
-    if key=="nod":
-        c.create_line(x+19,y-9,x+19,y+8,arrow="both",fill=color)
-    if key=="shake":
-        c.create_line(x-11,y-17,x+11,y-17,arrow="both",fill=color)
-    if key=="idle":
-        c.create_text(x+16,y-10,text="✦",fill=color)
 
 
 class Gallery:
@@ -35,16 +15,17 @@ class Gallery:
         self.order=[]
         self.cache=None
         self.cards=[]
-        self.title=row(side,(10,5))
+        self.title=row(side,(4,3))
         app.preview_title=label(self.title,"모션 고르기",T.FG,True)
         app.preview_title.pack(side="left")
-        self.shuffle=button(self.title,"↻  다른 추천",self.rotate)
-        self.shuffle.config(pady=3)
-        self.shuffle.pack(side="right")
+        from motion_lab import open_tool,library
+        self.library=button(self.title,"모션 보관함",lambda:open_tool(app,library))
+        self.library.config(pady=3)
+        self.library.pack(side="right")
         self.area=tk.Frame(side,bg=T.PANEL)
         self.area.pack(fill="x")
-        for i in range(3):
-            c=tk.Canvas(self.area,bg=T.SOFT,bd=0,highlightthickness=0,height=49,cursor="hand2")
+        for i in range(5):
+            c=tk.Canvas(self.area,bg=T.SOFT,bd=0,highlightthickness=0,height=32,cursor="hand2")
             c.pack(fill="x",pady=2)
             c.bind("<Button-1>",lambda e,j=i:self.select(j))
             c.bind("<Enter>",lambda e:e.widget.configure(highlightbackground=T.ACC,cursor="hand2"))
@@ -75,14 +56,6 @@ class Gallery:
         self.apply.pack(side="right")
         self.prompted=None
 
-    def rotate(self):
-        if len(self.order)>3:
-            front=self.order[3:]
-            tail=self.order[:3]
-            random.shuffle(front)
-            self.order=front+tail
-            self.draw()
-
     def draw(self):
         a=self.app
         colors=dict(idle=T.MINT,blink="#d7b1ff",nod="#ffcf93",shake="#9ecaff",talk="#ffa6c5")
@@ -98,12 +71,11 @@ class Gallery:
             color=colors[key]
             c.config(bg=T.SELECT if active else T.SOFT)
             if active:
-                c.create_rectangle(0,0,4,49,fill=color,outline="")
-            face(c,key,27,25,color)
+                c.create_rectangle(0,0,4,32,fill=color,outline="")
             name,desc,_=CLIPS[key]
-            c.create_text(56,14,text=name,anchor="w",font=("맑은 고딕",-14,"bold"),fill=color if active else T.FG)
-            c.create_text(56,34,text=desc,anchor="w",font=("맑은 고딕",-12),fill=T.DIM)
-            c.create_text(272,24,text=f"{a.available[key]:.2f}초  "+("✓" if active else "▶"),anchor="e",fill=color,font=("맑은 고딕",-12))
+            c.create_text(13,16,text=name,anchor="w",font=("맑은 고딕",-13,"bold"),fill=color)
+            c.create_text(90,16,text=desc,anchor="w",font=("맑은 고딕",-12),fill=T.DIM)
+            c.create_text(274,16,text=f"{a.available[key]:g}초 "+("✓" if active else "▶"),anchor="e",fill=color,font=("맑은 고딕",-12))
         if not self.order:
             self.empty.config(text="모델을 만들면 PSD2Live가 제공하는\n동작을 여기서 고를 수 있어요.\n\n① 원하는 모션 선택\n② 길이와 반복 조절\n③ GIF 저장")
             self.empty.pack(fill="x",pady=12)
@@ -118,14 +90,11 @@ class Gallery:
             self.order=list(a.available) if valid else []
             self.prompted=None
             self.hint.config(text="예시   2초 동안 고개를 두 번 끄덕여 줘",fg=T.DIM)
-        if a.clip in self.order and a.clip not in self.order[:3]:
-            self.order.remove(a.clip)
-            self.order.insert(0,a.clip)
         state="normal" if valid and self.order and not a.job else "disabled"
         for widget in (self.entry,self.search_btn):
             widget.config(state=state)
         self.apply.config(state="normal" if a.frames and not a.job else "disabled")
-        self.shuffle.config(state=state if len(self.order)>3 else "disabled")
+        self.library.config(state="normal" if valid and not a.job and a.version==a.rig_version else "disabled")
         self.draw()
 
     def select(self,i):
