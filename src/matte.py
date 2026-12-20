@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Offline foreground masks and fixed background plates using the installed OpenCV."""
 import sys

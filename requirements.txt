@@ -1,2 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
+# SPDX-License-Identifier: GPL-3.0-only
 Pillow==13.0.0
 psd-tools==1.28.0

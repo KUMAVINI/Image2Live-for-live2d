@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """One settings window with persistent navigation and a shared draft."""
 import os
@@ -42,7 +43,7 @@ def open_settings(app, initial="일반"):
             tabs[key].config(bg=T.SELECT if key==name else T.PANEL,fg=T.ACC if key==name else T.FG)
         heading.config(text=name)
         pages[name].pack(fill="both",expand=True)
-    for key in ("일반","AI 설치","외부 도구","모션 검색"):
+    for key in ("일반","AI 설치","외부 도구","모션 검색","라이선스"):
         pages[key]=tk.Frame(body,bg=T.BG)
         tab=tabs[key]=button(nav,key,lambda k=key:go(k))
         tab.config(anchor="w")
@@ -127,6 +128,47 @@ def open_settings(app, initial="일반"):
     label(box,"로컬 AI 서버 포트  ·  선택 사항").pack(fill="x")
     port=entry(row(box,10),"selector_port")
     label(box,"비워 두면 키워드로만 찾습니다. 입력한 요청은 키워드가 일치하지 않을 때만\n127.0.0.1의 서버에 전달됩니다. 기존 모션 중에서만 선택합니다.",T.DIM).pack(fill="x")
+    legal=pages["라이선스"]
+    label(legal,"Image2Live   ·   © 2026 KUMAVINI",T.MINT,True).pack(fill="x")
+    summary=label(legal,"자체 코드는 GPL-3.0-only에 따라 수정·재배포할 수 있으며 보증 없이 제공됩니다. "
+                  "외부 도구와 모델에는 별도의 조건이 적용됩니다.",T.DIM)
+    summary.config(wraplength=470,justify="left")
+    summary.pack(fill="x",pady=6)
+    controls=row(legal,3)
+    model_links=row(legal,3)
+    reader=tk.Text(legal,bg=T.SOFT,fg=T.FG,wrap="word",font=FONT,relief="flat",
+                   padx=10,pady=8,selectbackground=T.SELECT,selectforeground=T.FG)
+    scroll=tk.Scrollbar(legal,command=reader.yview)
+    reader.config(yscrollcommand=scroll.set)
+    scroll.pack(side="right",fill="y")
+    reader.pack(fill="both",expand=True)
+    def read_terms(*paths):
+        try:
+            content="\n\n".join(path.read_text("utf-8-sig") for path in paths)
+        except OSError as exc:
+            messagebox.showerror("고지문 열기",str(exc),parent=win)
+            return
+        reader.config(state="normal")
+        reader.delete("1.0","end")
+        reader.insert("1.0",content)
+        reader.config(state="disabled")
+        reader.yview_moveto(0)
+    root=Path(__file__).resolve().parents[1]
+    button(controls,"GPL 전문",lambda:read_terms(root/"LICENSE")).pack(side="left")
+    button(controls,"외부 구성 요소 고지",lambda:read_terms(root/"NOTICE.md")).pack(side="left",padx=5)
+    button(controls,"소스 저장소 ↗",lambda:webbrowser.open(
+        "https://github.com/KUMAVINI/Image2Live-for-live2d")).pack(side="left")
+    for key,(repo,rev) in engine.MODELS.items():
+        title={"layerdiff":"LayerDiff 3D","depth":"Marigold Depth"}[key]
+        files=tuple(engine.BASE/key/n for n in ("LICENSE","NOTICE"))
+        if all(p.is_file() for p in files):
+            button(model_links,title+" 조건",lambda paths=files:read_terms(*paths)).pack(side="left",padx=2)
+        else:
+            url=f"https://huggingface.co/{repo}/blob/{rev}/LICENSE"
+            button(model_links,title+" 조건 ↗",lambda u=url:webbrowser.open(u)).pack(side="left",padx=2)
+    if (root/"LICENSE").is_file():
+        read_terms(root/"LICENSE")
+
     def save():
         raw=port.get().strip()
         if raw and not (raw.isascii() and raw.isdigit() and len(raw)<=5 and 1<=int(raw)<=65535):

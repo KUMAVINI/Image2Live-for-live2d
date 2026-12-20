@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Group neighbouring parts, pad hidden seams and scale native motion curves."""
 import json

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Adapt the local See-through crop call in memory without modifying its installation."""
 from pathlib import Path

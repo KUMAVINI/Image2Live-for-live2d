@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Non-destructive selection until Apply. Masks use source layer pixel coordinates."""
 import json

@@ -2,6 +2,8 @@
 
 **Make Live2D easy**
 
+Copyright © 2026 [KUMAVINI](https://github.com/KUMAVINI) · [GPL-3.0-only](LICENSE) · [외부 구성 요소 및 모델 고지](NOTICE.md)
+
 한 장의 일러스트를 움직이는 캐릭터로 만드는 Windows용 편집기입니다. See-through가 로컬에서 파츠를 분리하고 PSD2Live가 자동 리깅과 모션 생성을 담당합니다.
 
 > 아직 다듬어야 할 부분이 많습니다. 누구나 한 장의 그림으로 더 쉽게 캐릭터를 움직일 수 있도록 사용 편의성과 자동 리깅 품질을 꾸준히 개선해 나가겠습니다.
@@ -84,6 +86,7 @@ See-through가 몸과 얼굴을 나눠 분석하고 파츠의 깊이와 순서�
 
 ## 라이선스와 저작권
 
+- **환경 설정 → 라이선스**에서 GPL 전문과 외부 구성 요소 고지, 설치한 기본 NF4 모델의 이용 조건을 확인할 수 있습니다.
 - **Image2Live 자체 코드**는 [GPL-3.0-only](LICENSE)로 배포합니다. [외부 구성 요소별 고지](NOTICE.md)와 [원본 출처 및 사용 방식](#credits)을 함께 확인하세요.
 - **쿠마 예제**는 OpenAI 이미지 생성 도구로 만든 일러스트입니다. 이 그림을 앱 아이콘과 실행 화면, GIF에 사용했습니다. 다른 그림으로 제작한 결과를 배포할 때는 원본 그림과 사용한 모델의 이용 조건을 확인하세요.
 - **SAM 2.1 Tiny**는 [Meta의 Apache-2.0 체크포인트](https://github.com/facebookresearch/sam2#license)를 사용합니다. [모델 파일](https://huggingface.co/facebook/sam2.1-hiera-tiny)은 선택 설치하며 소스 ZIP에 포함하지 않습니다. See-through 가중치에는 별도의 [기반 모델 이용 조건](#see-through-코드와-모델)이 적용됩니다.
@@ -92,7 +95,7 @@ See-through가 몸과 얼굴을 나눠 분석하고 파츠의 깊이와 순서�
 ## 시작하기
 
 1. Windows 10/11에 Python 3.14 x64와 Tcl/Tk를 설치합니다. 터미널에서 python 명령을 사용할 수 있어야 합니다.
-2. [소스 ZIP](https://github.com/ggk1035/Image2Live-for-live2d/archive/refs/heads/main.zip)을 내려받아 쓰기 가능한 폴더에 풉니다.
+2. [소스 ZIP](https://github.com/KUMAVINI/Image2Live-for-live2d/archive/refs/heads/main.zip)을 내려받아 쓰기 가능한 폴더에 풉니다.
 3. **start.cmd**를 실행하면 처음에 install.cmd가 필요한 패키지를 설치하고 바탕화면에 바로가기를 만듭니다. 첫 설치에는 인터넷이 필요합니다.
 
 ## 설정
@@ -107,6 +110,7 @@ See-through가 몸과 얼굴을 나눠 분석하고 파츠의 깊이와 순서�
 | AI 설치 | 구성 요소별 설치 상태 확인, 엔진 설치 및 복구, PSD2Live만 설치 |
 | 외부 도구 | 기존 설치 경로와 사용자 설치 모델의 NF4 또는 BF16 선택 |
 | 모션 검색 | 선택 사항인 로컬 AI 서버 포트 설정 |
+| 라이선스 | 저작권, GPL 전문, 외부 도구 및 기본 모델별 이용 조건 확인 |
 
 ## 이미지 한 장으로 제작
 

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Read PSD2Live clip metadata. No animation curves are synthesized here."""
 import hashlib

@@ -1,6 +1,16 @@
 # Image2Live for Live2D® · 라이선스와 출처
 
+Copyright © 2026 KUMAVINI · [Image2Live 소스 저장소](https://github.com/KUMAVINI/Image2Live-for-live2d)
+
+위 표기는 KUMAVINI가 기여한 Image2Live 자체 코드에 적용됩니다. 외부 프로젝트의 저작권, 모델 가중치, 상표 및 사용자가 불러온 그림은 각 권리자에게 귀속됩니다.
+
 Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public License version 3 only (SPDX-License-Identifier: GPL-3.0-only)로 배포합니다. 사용, 수정, 재배포 조건과 보증 부인 조항은 [LICENSE](LICENSE)를 참조하세요. 외부 프로그램과 모델은 각자의 이용 조건을 따릅니다. 사용자가 가져온 그림과 프로젝트에 이 소스의 라이선스를 일괄 부여하지 않습니다.
+
+## 사용과 재배포
+
+- 자체 코드는 GPL 제3판에 따라 실행, 수정 및 재배포할 수 있으며, 법이 허용하는 범위에서 보증 없이 제공됩니다. 원본과 수정본을 배포할 때는 저작권·라이선스·무보증 고지와 GPL 전문을 유지하세요. 변경한 경우 변경 사실과 날짜를 명시하고 GPL 적용 저작물 전체에 같은 조건을 적용하세요. 실행 파일을 배포할 경우 [GPL 제6조](LICENSE)에 따라 대응 소스도 제공해야 합니다.
+- 로컬에서 작업했다는 이유만으로 개인 프로젝트나 결과물을 공개할 필요는 없습니다. 출력물에 포함된 원본 이미지, 캐릭터, 코드, 모델별 조건은 별도로 확인하세요.
+- 설치 도구는 실행 시 외부 서버에서 구성 요소를 직접 내려받습니다. 이 저장소의 소스 ZIP과 별도로 설치 폴더나 모델을 재배포할 때는 해당 버전의 원문과 고지를 확인하세요.
 
 ## 기본 실행 환경
 
@@ -9,6 +19,7 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 - [Python 및 Tkinter](https://docs.python.org/3/license.html)
 - [Pillow](https://github.com/python-pillow/Pillow/blob/main/LICENSE) / MIT-CMU
 - [psd-tools](https://github.com/psd-tools/psd-tools/blob/main/LICENSE) / MIT
+- [NumPy](https://numpy.org/doc/stable/license.html) · 파츠 경계와 불투명도 계산에 사용합니다. 기본 코드는 BSD-3-Clause이며 배포 패키지에 포함된 구성 요소에는 개별 조건이 적용됩니다.
 - 간접 의존성은 설치 버전에 따라 달라지므로 배포 시 실제 환경도 확인하세요.
 
 ## 배경 제거 및 영역 선택
@@ -21,11 +32,24 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 - [Hugging Face Transformers 5.0.0](https://github.com/huggingface/transformers/blob/v5.0.0/LICENSE) · Apache-2.0. SAM의 점과 사각형 입력을 처리하고 선택 마스크를 생성합니다. 모델을 설치한 뒤에는 이미지를 로컬 프로세스에서 처리합니다.
 - 위 구성 요소와 가중치는 앱의 소스 ZIP에 포함되지 않습니다. 별도로 묶어 배포할 경우 각 구성 요소의 라이선스, 저작권 표시, 변경 내역 및 해당하는 NOTICE를 확인하세요.
 
-## 선택 도구
+## 기본 NF4 모델의 이용 조건
+
+Copyright 2026 The See-through Authors
+
+기본 모델은 설치 시 아래 고정 버전의 LICENSE 및 NOTICE를 함께 내려받습니다. 연구팀이 기여한 부분은 Apache-2.0이며 기반 모델의 사용 제한도 함께 적용됩니다. 로컬 사용을 포함해 각 원문의 Attachment A를 확인하세요. 모델 또는 파생 모델을 재배포하거나 제3자가 원격으로 이용하도록 제공할 경우 모델 고지와 이용 제한을 이용자에게 알리고 적용 계약에 집행 가능한 조건으로 포함해야 합니다.
+
+| 모델 | 주요 조건 | 설치 버전의 원문 |
+|---|---|---|
+| LayerDiff 3D NF4 | Apache-2.0, CreativeML Open RAIL++-M, CreativeML Open RAIL-M, MIT | [LICENSE](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/blob/96f9311ff449dc86cfaba101ce4dfb4fd4958b80/LICENSE) · [NOTICE](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/blob/96f9311ff449dc86cfaba101ce4dfb4fd4958b80/NOTICE) |
+| Marigold Depth NF4 | Apache-2.0, Open RAIL++-M, CreativeML Open RAIL++-M | [LICENSE](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/LICENSE) · [NOTICE](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/NOTICE) |
+
+## 외부 도구
+
+- [FFmpeg](https://ffmpeg.org/legal.html) · 동영상 등 일부 형식으로 내보낼 때 사용자가 설치한 실행 파일을 PSD2Live에 전달합니다. 빌드 구성에 따라 LGPL 또는 GPL 등의 조건이 달라집니다. 소스 ZIP에 실행 파일과 코덱을 포함하지 않습니다.
 
 - [PSD2Live v3.15.0](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0)의 공식 Windows x64 포터블판을 설치 시 별도 다운로드해 자동 리깅과 Cubism 출력에 사용합니다. 프로그램 전체는 [GPL-3.0](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/LICENSE)이며 개별 모듈, 제3자 구성 요소와 관련된 고지는 [원본 소스](https://github.com/tsunehimatoi/psd2live/tree/v3.15.0) 및 [THIRD_PARTY_NOTICES](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/THIRD_PARTY_NOTICES.md)를 확인하세요. 본 소스 ZIP에 해당 바이너리를 재배포하지 않습니다.
 - [See-through](https://github.com/qingkong151/see-through-live2d)는 사용자가 설치를 선택하면 원본 저장소를 내려받아 별도 Python 프로세스로 실행합니다. 코드는 [Apache 2.0](https://github.com/qingkong151/see-through-live2d/blob/e4cb250dc69defe6f982168dab684aa461552b5b/LICENSE)입니다. 모자 착용 모드에서는 머리 분석 범위를 계산하는 호출을 실행 중에 교체합니다. 설치된 원본 파일은 수정하지 않습니다. 소스 ZIP에는 포함하지 않습니다.
-- [LayerDiff3D NF4](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4)와 [Marigold NF4](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4)는 각각 기반 모델의 Open RAIL 계열 이용 제한도 적용됩니다. 개별 저장소의 LICENSE, NOTICE 및 모델 카드를 확인하세요. 추론에는 [별도 스케줄러 설정](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/tree/main/scheduler)도 사용합니다. 엔진과 캐시 폴더는 공개 소스 패키지와 분리하세요.
+- 추론에는 [별도 스케줄러 설정](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/tree/main/scheduler)도 사용합니다. 엔진과 캐시 폴더는 공개 소스 패키지와 분리하세요.
 
 ## 상표와 샘플 이미지
 

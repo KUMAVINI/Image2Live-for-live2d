@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Run PSD2Live animation and export jobs off the UI thread."""
 from pathlib import Path

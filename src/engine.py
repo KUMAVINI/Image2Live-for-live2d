@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Per-user Windows installation for the pinned See-through NF4 pipeline."""
 import hashlib

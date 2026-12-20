@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Local seam correction for the editable stack and PSD2Live preview frames."""
 from pathlib import Path

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
