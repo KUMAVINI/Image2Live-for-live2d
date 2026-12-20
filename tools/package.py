@@ -8,9 +8,9 @@ FILES = ("src/joints.py","src/seams.py","src/part_editor.py","src/headroom.py","
     ".gitignore", "LICENSE", "NOTICE.md", "README.md",
     "requirements.txt", "start.cmd", "install.cmd",
     "src/creation.py", "src/engine.py", "src/external.py", "src/layers.py",
-    "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/kuma-motion.png", "docs/cutout.png", "docs/kuma-parts.png", "docs/start.png",
-    "docs/sam-move.png", "docs/sam-refine.png", "docs/sam-select.png", "docs/formats.png", "docs/keyframes.png", "docs/library.png", "docs/rigging.png", "docs/idle.png", "docs/export.png",
-    "docs/settings.png", "docs/kuma-hood-nod.gif", "src/studio.py",
+    "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/fresh-nod.png", "docs/cutout.png", "docs/fresh-parts.png", "docs/start.png",
+    "docs/sam-move.png", "docs/sam-refine.png", "docs/sam-select.png", "docs/formats.png", "docs/fresh-studio.png", "docs/kuma-greeting.gif", "docs/kuma-greeting.json", "docs/fresh-separating.png", "docs/fresh-depth.png",  "docs/fresh-keys.png", "docs/fresh-library.png", "docs/fresh-rigging.png", "docs/fresh-idle.png", "docs/export.png",
+    "docs/settings.png", "docs/fresh-nod.gif", "src/studio.py",
     "src/workspace.py", "tests/test_studio.py", "tools/package.py",
 )
 

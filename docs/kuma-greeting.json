@@ -1,0 +1,14 @@
+{
+  "name": "쿠마의 인사",
+  "fps": 20,
+  "duration": 3.0,
+  "curve": "smooth",
+  "samples": [
+    {"time": 0.0, "values": {"ParamAngleX": 0, "ParamAngleY": 0, "ParamAngleZ": 0, "ParamBodyAngleX": 0, "ParamMouthForm": 0.6}},
+    {"time": 0.6, "values": {"ParamAngleX": -15, "ParamAngleY": 3, "ParamAngleZ": -7, "ParamBodyAngleX": -3, "ParamMouthForm": 0.8}},
+    {"time": 1.2, "values": {"ParamAngleX": 0, "ParamAngleY": -10, "ParamAngleZ": 0, "ParamBodyAngleX": 0, "ParamMouthForm": 0.6}},
+    {"time": 1.9, "values": {"ParamAngleX": 15, "ParamAngleY": 4, "ParamAngleZ": 7, "ParamBodyAngleX": 3, "ParamMouthForm": 0.9}},
+    {"time": 2.3, "values": {"ParamAngleX": 12, "ParamAngleY": 2, "ParamAngleZ": 5, "ParamBodyAngleX": 2, "ParamMouthForm": 0.9}},
+    {"time": 3.0, "values": {"ParamAngleX": 0, "ParamAngleY": 0, "ParamAngleZ": 0, "ParamBodyAngleX": 0, "ParamMouthForm": 0.6}}
+  ]
+}
