@@ -6,7 +6,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("src/joints.py","src/tidy.py","tests/test_tidy.py","src/seams.py","src/part_editor.py","src/headroom.py","src/segment.py","src/cutout.py", "src/matte.py", "src/background_ai.py", "tools/shortcut.ps1", "src/themes.py", "src/image2live.ico", "src/gallery.py", "src/director.py","src/scene_model.py","src/part_motion.py","src/motion_ui.py","src/motion_lab.py","src/playback.py","src/activity.py",
-    ".gitignore", "LICENSE", "NOTICE.md", "README.md",
+    ".gitignore", "LICENSE", "NOTICE.md", "README.md", "README.ja.md", "README.ko.md",
     "requirements.txt", "start.cmd", "install.cmd",
     "src/creation.py", "src/engine.py", "src/paths.py", "src/setup_tools.py", "src/cuda-constraints.txt", "src/external.py", "src/layers.py",
     "src/motion.py", "src/rigging.py", "src/kuma.png", "src/preferences.py", "docs/fresh-nod.png", "docs/cutout.png", "docs/fresh-parts.png", "docs/start.png",

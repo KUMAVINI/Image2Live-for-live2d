@@ -2,411 +2,415 @@
 
 **Make Live2D easy**
 
-Copyright © 2026 [KUMAVINI](https://github.com/KUMAVINI) · [GPL-3.0-only](LICENSE) · [외부 구성 요소 및 모델 고지](NOTICE.md)
+**English** · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-한 장의 일러스트를 움직이는 캐릭터로 만드는 Windows용 편집기입니다. See-through가 로컬에서 파츠를 분리하고 PSD2Live가 자동 리깅과 모션 생성을 담당합니다.
+Copyright © 2026 [KUMAVINI](https://github.com/KUMAVINI) · [GPL-3.0-only](LICENSE) · [Third-party components and model notices](NOTICE.md) (Korean)
 
-> 아직 다듬어야 할 부분이 많습니다. 누구나 한 장의 그림으로 더 쉽게 캐릭터를 움직일 수 있도록 사용 편의성과 자동 리깅 품질을 꾸준히 개선해 나가겠습니다.
+A Windows editor that turns a single illustration into a moving character. See-through separates the parts on your own PC, and PSD2Live handles automatic rigging and motion generation.
 
-## 쿠마 원본과 완성 GIF
+The app interface and the screenshots below are currently in Korean. Button names are written as **English** (Korean) so you can find them on screen.
 
-| 원본 일러스트 · PNG | 끄덕임 모션 · GIF |
+> There is still plenty to polish. I will keep improving usability and automatic rigging quality so that anyone can bring a character to life from one picture.
+
+## Original Kuma and the finished GIF
+
+| Original illustration · PNG | Nod motion · GIF |
 |:---:|:---:|
-| <img src="src/kuma.png" alt="곰 후드를 쓴 쿠마 원본 일러스트" width="410"> | <img src="docs/fresh-nod.gif" alt="쿠마의 PSD2Live 기본 끄덕임 모션" width="410"> |
+| <img src="src/kuma.png" alt="Original illustration of Kuma in a bear hood" width="410"> | <img src="docs/fresh-nod.gif" alt="Kuma playing the default PSD2Live nod motion" width="410"> |
 
-[원본 PNG](src/kuma.png) · [끄덕임 GIF](docs/fresh-nod.gif) · [설치 방법](#시작하기) · [설정 화면](#설정) · [제작 과정](#쿠마-예제-따라-하기) · [SAM 편집](#sam으로-브로치만-분리하기) · [라이선스](#라이선스와-저작권)
+[Original PNG](src/kuma.png) · [Nod GIF](docs/fresh-nod.gif) · [Installation](#getting-started) · [Settings](#settings) · [Walkthrough](#kuma-walkthrough) · [SAM editing](#separate-only-the-brooch-with-sam) · [License](#license-and-copyright)
 
-## 쿠마 예제 따라 하기
+## Kuma walkthrough
 
-아래는 현재 소스 버전을 실행한 화면입니다. 처음 두 장은 **미드나잇 오션**, 나머지는 기본 테마인 **모노크롬 누아르**입니다. 기본 쿠마 PNG 한 장을 See-through로 새로 분리하고, 후드와 옷깃 경계를 보정한 뒤 PSD2Live로 리깅했습니다. 기존 v0.1 배포본과는 메뉴가 다릅니다.
+These screenshots show the current source version. The first two use the **Midnight Ocean** theme and the rest use the default **Monochrome Noir**. A single Kuma PNG was newly separated with See-through, the hood and collar borders were corrected, and the result was rigged with PSD2Live. The menus differ from the old v0.1 release.
 
-### 1. 그림 열기
+### 1. Open a picture
 
-기본 캐릭터 쿠마는 1254 × 1254 크기의 투명 PNG입니다. 왼쪽 **파일 열기**로 다른 캐릭터를 선택해도 됩니다. 이번에는 머리 분석 범위를 조절하기 위해 상단 **배경 제거 / 모자**를 누릅니다.
+Kuma, the built-in character, is a 1254 × 1254 transparent PNG. You can choose another character with **Open File** (파일 열기) on the left. For this example, click **Remove Background / Hat** (배경 제거 / 모자) at the top to adjust how much of the head is analyzed.
 
-![파츠가 하나인 쿠마 일러스트와 자동 제작 및 직접 선택 버튼](docs/start.png)
+![Kuma illustration as a single part, with automatic and manual start buttons](docs/start.png)
 
-### 2. 배경과 모자 설정하기
+### 2. Set up the background and hat
 
-쿠마는 이미 배경이 투명하므로 지울 필요가 없습니다. **모자 착용 · 머리 분석 범위 확대**, **모자 · 머리 장식 원본 색 유지**, **파츠 분리만 · 자동 리깅 끄기**를 켜고 아래 제작 버튼을 누릅니다. 모자 착용 옵션은 머리 위쪽과 양옆의 분석 범위를 넓힙니다.
+Kuma already has a transparent background, so nothing needs to be removed. Turn on **Wearing a Hat · Wider Head Analysis** (모자 착용 · 머리 분석 범위 확대), **Keep Original Hat and Head Accessory Colors** (모자 · 머리 장식 원본 색 유지) and **Separate Parts Only · No Automatic Rigging** (파츠 분리만 · 자동 리깅 끄기), then press the start button at the bottom. The hat option widens the analyzed area above and beside the head.
 
-![투명 영역과 머리 분석 범위 확대 옵션이 보이는 배경 및 소품 설정](docs/cutout.png)
+![Background and accessory settings showing the transparent area and the wider head analysis option](docs/cutout.png)
 
-### 3. AI 분리와 파츠 확인
+### 3. Separate with AI and check the parts
 
-See-through가 몸과 얼굴을 나눠 분석하고 파츠의 깊이와 순서를 계산합니다. 기존 분리 원본이 남아 있다면 **최근 작업 → 다시 보정**으로 AI 분리 단계를 건너뛸 수 있습니다.
+See-through analyzes the body and face separately and works out the depth and order of the parts. If the original separation is still available, **Recent Work** (최근 작업) → **Correct Again** (다시 보정) skips the AI step.
 
-| 얼굴 파츠 분리 | 깊이와 순서 계산 |
+| Separating face parts | Estimating depth and order |
 |:---:|:---:|
-| ![쿠마 얼굴 파츠 분리 진행 화면](docs/fresh-separating.png) | ![쿠마 파츠 깊이 추정 진행 화면](docs/fresh-depth.png) |
+| ![Progress while separating Kuma's face parts](docs/fresh-separating.png) | ![Progress while estimating the depth of Kuma's parts](docs/fresh-depth.png) |
 
-이번 예제에서는 **파츠 13개**가 만들어졌습니다. 왼쪽 목록의 눈 아이콘으로 후드와 상의를 번갈아 숨겨 보세요. 후드 아랫단이 상의에 붙어 있거나 목과 뒷머리가 가려지지 않는지 확인합니다.
+This example produced **13 parts**. Use the eye icons in the list on the left to hide the hood and the top in turn. Check that the lower edge of the hood is not stuck to the top and that the neck and back hair are not covered.
 
-![분리된 쿠마의 파츠 목록과 합성 결과](docs/fresh-parts.png)
+![Kuma's separated part list and the combined picture](docs/fresh-parts.png)
 
-### 4. 리깅과 모션 선택
+### 4. Rig and choose a motion
 
-**모델 만들기**를 누르면 PSD2Live가 모델을 만들고 대기 모션을 불러옵니다. 목과 뒷머리가 옷에 가려지는지, 입과 눈이 자연스럽게 보이는지 확인합니다.
+Press **Create Model** (모델 만들기) and PSD2Live builds the model and loads the idle motion. Check that the clothes do not cover the neck or back hair and that the mouth and eyes look natural.
 
-| 자동 리깅 | 대기 모션 |
+| Automatic rigging | Idle motion |
 |:---:|:---:|
-| ![PSD2Live에서 모델을 만드는 과정](docs/fresh-rigging.png) | ![대기 모션을 불러온 모습](docs/fresh-idle.png) |
+| ![PSD2Live building the model](docs/fresh-rigging.png) | ![The idle motion loaded](docs/fresh-idle.png) |
 
-이번 예제에서는 **끄덕임**을 고르고 길이 **1.58초**, 반복 **5회**로 설정했습니다. 모델에서 지원하는 기본 모션이 오른쪽에 모두 표시됩니다.
+This example uses **Nod** (끄덕임) with a length of **1.58 seconds** and **5 repeats**. Every default motion the model supports is listed on the right.
 
-![끄덕임 모션과 총 재생 시간 7.9초](docs/fresh-nod.png)
+![The nod motion with a total playing time of 7.9 seconds](docs/fresh-nod.png)
 
-### 5. GIF 내보내기
+### 5. Export a GIF
 
-상단 **GIF 저장**을 누르거나 **내보내기 → GIF**를 선택합니다. 파츠는 **저장**으로 LMS에 보관합니다. 직접 만든 모션을 다시 편집하려면 **키 파일 저장**을 사용하거나 결과 폴더를 함께 보관하세요.
+Click **Save GIF** (GIF 저장) at the top, or choose **Export** (내보내기) → **GIF**. Use **Save** (저장) to keep the parts as an LMS file. To edit a motion you made again later, use **Save Key File** (키 파일 저장) or keep the result folder with it.
 
-| 현재 작업 저장 | PSD2Live 출력 형식 선택 |
+| Save the current work | Choose a PSD2Live output format |
 |:---:|:---:|
-| ![GIF, PNG, PSD와 모델 내보내기 메뉴](docs/export.png) | ![Live2D, 이미지, 동영상, 게임과 웹 출력 형식](docs/formats.png) |
+| ![Export menu for GIF, PNG, PSD and models](docs/export.png) | ![Live2D, image, video, game and web output formats](docs/formats.png) |
 
-[완성 GIF 다시 보기](docs/fresh-nod.gif) · 512 × 512 · 총 7.9초
+[View the finished GIF again](docs/fresh-nod.gif) · 512 × 512 · 7.9 seconds in total
 
-> 이번 자동 리깅에서 입 모양과 텍스처 배치 관련 경고 10건이 발생했습니다. GIF는 PSD2Live의 PNG 시퀀스로 만든 미리보기입니다. Live2D Cubism에서 사용할 때는 모델을 열어 입 모양과 파츠 순서를 확인하세요.
+> This automatic rig produced 10 warnings about mouth shapes and texture placement. The GIF is a preview made from PSD2Live's PNG sequence. Before using the model in Live2D Cubism, open it and check the mouth shapes and part order.
 
-## SAM으로 브로치만 분리하기
+## Separate only the brooch with SAM
 
-아래는 같은 쿠마 원본으로 진행한 **별도 편집 예제**입니다. 위 GIF 제작에 필요한 단계는 아닙니다. 원하는 소품이 옷 파츠에 붙어 있을 때도 같은 방식으로 분리할 수 있습니다.
+This is a **separate editing example** using the same Kuma picture. It is not needed for the GIF above. The same method works whenever an accessory is stuck to a clothing part.
 
-1. 왼쪽에서 파츠를 선택하고 **파츠 영역 편집**을 엽니다.
-2. **SAM 클릭**으로 리본 중앙의 곰 브로치를 클릭합니다. 후보 3개 중 원하는 범위를 고릅니다. 제외할 위치는 오른쪽 클릭으로 지정합니다.
+1. Select a part on the left and open **Edit Part Area** (파츠 영역 편집).
+2. With **SAM Click** (SAM 클릭), click the bear brooch in the middle of the ribbon. Choose the range you want from the 3 candidates. Right-click places to exclude.
 
-![브로치를 한 번 클릭해 받은 SAM 후보 세 개와 선택 영역](docs/sam-select.png)
+![Three SAM candidates from a single click on the brooch, and the selected area](docs/sam-select.png)
 
-3. **선택 영역만 SAM 재분리**로 윤곽을 다듬습니다. 결과는 처음 선택한 범위 안으로 제한됩니다.
-4. 대상 목록에서 **＋ 새 파츠**를 고르고 이름을 **brooch**로 입력한 뒤 **선택한 픽셀 이동**을 누릅니다. 브로치가 새 파츠로 추가되며, 기존 그림에서 같은 픽셀은 빠집니다.
+3. Refine the outline with **Separate Selection Again with SAM** (선택 영역만 SAM 재분리). The result stays inside the area you first selected.
+4. Choose **+ New Part** (＋ 새 파츠) in the target list, enter **brooch** as the name and press **Move Selected Pixels** (선택한 픽셀 이동). The brooch is added as a new part, and the same pixels are removed from the original part.
 
-| 선택 범위 안에서 재분리 | 이동 후 왼쪽 파츠 목록 |
+| Separated again inside the selection | Part list after the move |
 |:---:|:---:|
-| ![브로치 선택 영역만 다시 분석한 모습](docs/sam-refine.png) | ![분리된 브로치가 독립 파츠로 추가된 모습](docs/sam-move.png) |
+| ![Only the selected brooch area analyzed again](docs/sam-refine.png) | ![The separated brooch added as its own part](docs/sam-move.png) |
 
-## 라이선스와 저작권
+## License and copyright
 
-- **환경 설정 → 라이선스**에서 GPL 전문과 외부 구성 요소 고지, 설치한 기본 NF4 모델의 이용 조건을 확인할 수 있습니다.
-- **Image2Live 자체 코드**는 [GPL-3.0-only](LICENSE)로 배포합니다. [외부 구성 요소별 고지](NOTICE.md)와 [원본 출처 및 사용 방식](#credits)을 함께 확인하세요.
-- **쿠마 예제**는 OpenAI 이미지 생성 도구로 만든 일러스트입니다. 이 그림을 앱 아이콘과 실행 화면, GIF에 사용했습니다. 다른 그림으로 제작한 결과를 배포할 때는 원본 그림과 사용한 모델의 이용 조건을 확인하세요.
-- **SAM 2.1 Tiny**는 [Meta의 Apache-2.0 체크포인트](https://github.com/facebookresearch/sam2#license)를 사용합니다. [모델 파일](https://huggingface.co/facebook/sam2.1-hiera-tiny)은 선택 설치하며 소스 ZIP에 포함하지 않습니다. See-through 가중치에는 별도의 [기반 모델 이용 조건](#see-through-코드와-모델)이 적용됩니다.
-- **Live2D®**는 Live2D Inc.의 등록상표입니다. Image2Live는 독립 프로젝트이며 Live2D Inc.와 제휴 관계가 없습니다. [상표 사용 지침](https://www.live2d.jp/en/brand/)
+- **Settings** (환경 설정) → **License** (라이선스) shows the full GPL text, third-party notices and the terms of the default NF4 models you installed.
+- **Image2Live's own code** is distributed under [GPL-3.0-only](LICENSE). Please also read the [third-party notices](NOTICE.md) (Korean) and [sources and how they are used](#credits).
+- **The Kuma example** is an illustration made with an OpenAI image generation tool. It is used for the app icon, screenshots and GIF. Before distributing results made from another picture, check the terms of that picture and of the models you used.
+- **SAM 2.1 Tiny** uses [Meta's Apache-2.0 checkpoint](https://github.com/facebookresearch/sam2#license). The [model file](https://huggingface.co/facebook/sam2.1-hiera-tiny) is an optional install and is not included in the source ZIP. The See-through weights have separate [base model terms](#see-through-code-and-models).
+- **Live2D®** is a registered trademark of Live2D Inc. Image2Live is an independent project and is not affiliated with Live2D Inc. [Trademark guidelines](https://www.live2d.jp/en/brand/)
 
-## 시작하기
+## Getting started
 
-1. Windows 10/11 x64에서 [최신 소스 ZIP](https://github.com/KUMAVINI/Image2Live-for-live2d/archive/refs/heads/main.zip)을 내려받아 쓰기 가능한 폴더에 **압축을 모두 풉니다**. 첫 설치에는 인터넷과 Windows의 PowerShell, curl.exe가 필요합니다.
-2. **start.cmd**를 실행합니다. 호환되는 Python 3.14가 없으면 uv가 사용자 전용 Python을 내려받습니다. GUI 패키지는 프로젝트의 .venv에 설치하며 시스템 Python과 PATH를 변경하지 않습니다. 바탕화면에 바로가기를 만듭니다.
-3. 처음 열린 **AI 설치** 화면에서 모델 이용 조건을 확인하고 **AI + 기본 도구 한 번에 설치**를 누릅니다. 설치 상태는 **환경 설정 → AI 설치**에서 다시 볼 수 있습니다.
+1. On Windows 10/11 x64, download the [latest source ZIP](https://github.com/KUMAVINI/Image2Live-for-live2d/archive/refs/heads/main.zip) and **extract everything** into a writable folder. The first install needs an internet connection plus PowerShell and curl.exe, which come with Windows.
+2. Run **start.cmd**. If a compatible Python 3.14 is not available, uv downloads a private copy for your user account. GUI packages go into the project's .venv, and your system Python and PATH are not changed. A desktop shortcut is created.
+3. The **AI Setup** (AI 설치) page opens first. Read the model terms, then press **Install AI and Basic Tools** (AI + 기본 도구 한 번에 설치). You can return to this page through **Settings** (환경 설정) → **AI Setup** (AI 설치).
 
-   ![설치 위치, 필요한 항목과 GPU 상태가 보이는 첫 AI 설치 화면](docs/install-before.png)
+   ![First AI setup page showing the install location, required items and GPU status](docs/install-before.png)
 
-   | 설치 중 · 단계와 경과 시간 표시 | 설치 완료 |
+   | Installing · step and elapsed time | Installed |
    |:---:|:---:|
-   | ![PyTorch 설치 단계를 보여 주는 진행 화면](docs/install-progress.png) | ![모든 항목이 설치됨으로 표시된 화면](docs/install-after.png) |
+   | ![Progress page during the PyTorch step](docs/install-progress.png) | ![Page with every item marked as installed](docs/install-after.png) |
 
-   - 시스템 드라이브 공간이 부족하면 설치 전에 맨 위 **설치 위치 → 폴더 변경**으로 다른 드라이브를 고르세요. AI 엔진, 모델, PSD2Live, FFmpeg, SAM, Big-LaMa와 제작 결과가 그 폴더에 저장됩니다. 앱이 다시 시작된 뒤 설치를 누르세요. 영문 경로만 선택할 수 있습니다.
-   - 설치 후에도 **폴더 변경**으로 위치를 전환할 수 있습니다. 기존 설치와 작업 파일은 원래 폴더에 남습니다. 새 위치에 없는 도구는 다시 설치하세요. 원래 폴더를 선택하면 기존 설치를 다시 사용할 수 있습니다. 테마, 경로 설정, GUI용 Python은 `%LOCALAPPDATA%\LayerMotionStudio`에 남습니다.
-   - **파츠 분리 AI만 설치**는 PSD2Live와 FFmpeg 설치를 건너뜁니다. 그림 한 장을 열고 **파츠 분리만**을 누른 뒤 배경을 확인하고 **파츠 분리만 실행**을 누르세요. 자동 리깅 없이 파츠 편집 화면에서 멈춥니다. **내보내기 → PSD**로 레이어를 저장하거나 나중에 **모델 만들기**로 진행하세요.
-   - 배경 처리, AI 파츠 분리, 리깅, 모션 제작 중에는 **작업 중단**을 누르면 다음 단계로 넘어가지 않습니다. 완료된 파일은 유지되며 중단한 단계의 임시 파일이 남을 수 있습니다.
-   - NVIDIA GPU가 있는 경우 CUDA 드라이버를 먼저 확인하고 PyTorch 연산을 검사합니다. 드라이버는 자동 변경하지 않습니다. 필요한 경우 설정의 NVIDIA 링크에서 업데이트하세요. 처음에는 설치 위치의 드라이브에 여유 공간 25 GB 이상을 권장합니다.
-   - **기본 도구만 설치**는 PSD2Live와 FFmpeg를 준비합니다. NVIDIA GPU가 없어도 레이어 PSD를 열어 리깅과 내보내기를 사용할 수 있습니다.
-   - Anime, BiRefNet, Big-LaMa, SAM은 선택 기능을 처음 사용할 때 별도로 설치합니다.
-4. 설치가 끊겼다면 **다시 시도**를 선택하세요. 정상 파일은 재사용합니다. 문제가 계속되면 **설치 복구**로 AI 패키지와 리깅 도구를 다시 설치하고 모델 파일을 검사하세요. GUI가 열리지 않으면 **install.cmd**를 실행하고 오류 메시지를 확인하세요.
+   - If your system drive is short on space, choose another drive before installing with **Install Location** (설치 위치) → **Change Folder** (폴더 변경) at the top. The AI engine, models, PSD2Live, FFmpeg, SAM, Big-LaMa and your results are stored in that folder. The app restarts, and then you can start the install. The path may contain only English (ASCII) characters.
+   - You can also switch locations later with **Change Folder** (폴더 변경). The existing install and work files stay in the old folder. Install again any tools missing from the new location. Choosing the old folder again brings back the earlier install. Theme, path settings and the GUI's Python stay in `%LOCALAPPDATA%\LayerMotionStudio`.
+   - **Install Part Separation AI Only** (파츠 분리 AI만 설치) skips PSD2Live and FFmpeg. Open one picture, press **Separate Parts Only** (파츠 분리만), check the background and press **Run Part Separation Only** (파츠 분리만 실행). It stops at part editing without automatic rigging. Save the layers with **Export** (내보내기) → **PSD**, or continue later with **Create Model** (모델 만들기).
+   - During background processing, AI separation, rigging or motion generation, **Stop** (작업 중단) stops the work before the next step. Finished files are kept, and temporary files from the interrupted step may remain.
+   - With an NVIDIA GPU, the installer first checks the CUDA driver and then tests a PyTorch calculation. It never changes the driver. Update it through the NVIDIA link in the settings if needed. At least 25 GB of free space is recommended on the install drive for the first setup.
+   - **Install Basic Tools Only** (기본 도구만 설치) prepares PSD2Live and FFmpeg. Even without an NVIDIA GPU, you can open a layered PSD, rig it and export it.
+   - Anime, BiRefNet, Big-LaMa and SAM are installed separately the first time you use those optional features.
+4. If the install is interrupted, choose **Try Again** (다시 시도). Valid files are reused. If the problem continues, **Repair Install** (설치 복구) reinstalls the AI packages and rigging tool and checks the model files. If the GUI does not open, run **install.cmd** and read the error message.
 
-## 설정
+## Settings
 
-왼쪽 아래 **설정**을 누르거나 **Ctrl + ,** 키를 누르고 왼쪽에서 항목을 선택합니다. 여러 항목을 바꾼 뒤 오른쪽 아래 **저장**을 한 번 누르세요. **닫기**나 Esc는 입력한 변경 사항을 버립니다. 설치와 폴더 열기 버튼은 즉시 실행됩니다.
+Click **Settings** (환경 설정) at the bottom left or press **Ctrl + ,** and choose a page on the left. Change as many items as you like, then press **Save** (저장) once at the bottom right. **Close** (닫기) or Esc discards your changes. Install and open-folder buttons act immediately.
 
-![테마 카드 여섯 개와 미리보기 배경 설정이 있는 일반 페이지](docs/settings.png)
+![General page with six theme cards and the preview background setting](docs/settings.png)
 
-밝은 화면이 필요하면 **모노크롬 페이퍼**를 고르고 **저장**을 누르세요.
+For a bright interface, choose **Monochrome Paper** (모노크롬 페이퍼) and press **Save** (저장).
 
-![모노크롬 페이퍼 테마를 적용한 작업실](docs/theme-paper.png)
+![The studio with the Monochrome Paper theme](docs/theme-paper.png)
 
-| 메뉴 | 할 수 있는 일 |
+| Page | What you can do |
 |---|---|
-| 일반 | 모노크롬 누아르, 모노크롬 페이퍼, 딥 에메랄드, 미드나잇 오션, 옵시디언 앰버, 네뷸라 오로라 테마를 카드로 선택, 미리보기 배경 선택, 결과 폴더 열기 |
-| AI 설치 | GPU·드라이버와 여유 공간 확인, 일괄 설치, 기본 도구만 설치, 설치 복구 |
-| 외부 도구 | 기존 설치 경로와 사용자 설치 모델의 NF4 또는 BF16 선택 |
-| 모션 검색 | 선택 사항인 로컬 AI 서버 포트 설정 |
-| 라이선스 | 저작권, GPL 전문, 외부 도구 및 기본 모델별 이용 조건 확인 |
+| **General** (일반) | Choose a theme card: Monochrome Noir, Monochrome Paper, Deep Emerald, Midnight Ocean, Obsidian Amber or Nebula Aurora. Choose the preview background and open the result folder |
+| **AI Setup** (AI 설치) | Check the GPU, driver and free space, install everything, install only the basic tools, repair the install |
+| **External Tools** (외부 도구) | Use existing install paths, and choose NF4 or BF16 for models you installed yourself |
+| **Motion Search** (모션 검색) | Set the port of an optional local AI server |
+| **License** (라이선스) | Read the copyright, full GPL text and terms of the external tools and default models |
 
-## 이미지 한 장으로 제작
+## Create from a single image
 
-1. **환경 설정 → AI 설치**에서 필요한 항목을 확인합니다. AI 일괄 설치는 Python 3.12, CUDA 12.8용 PyTorch, 추론 패키지, PSD2Live 3.15.0, See-through와 NF4 모델 두 개 및 스케줄러 설정을 준비합니다. 모델만 약 5.7 GB이며 설치 캐시를 고려해 시스템 드라이브 여유 공간 25 GB 이상을 권장합니다. NVIDIA GPU와 호환 드라이버, Windows의 curl.exe, 인터넷 연결이 필요합니다. 설치 전 각 모델의 이용 조건을 확인하세요.
-2. **파일 열기**를 누르고 단일 캐릭터의 PNG, JPG 또는 WEBP를 고릅니다. 이미 연 파일은 **자동 배경 제거 후 제작** 또는 **배경 직접 보정**을 선택합니다. 설치가 끝난 기본 엔진은 인터넷 없이 실행하도록 구성했습니다. 배경과 가림이 적은 정면 일러스트를 권장합니다. AI가 몸, 얼굴과 깊이를 추정해 PSD를 생성합니다. 프로그램이 분리 결과를 보정하고 PSD2Live로 자동 리깅한 뒤 대기 모션을 재생합니다. 배경과 그림의 복잡도에 따라 누락이나 색상 변화가 생길 수 있습니다.
-3. **세부 조정**
-   왼쪽 목록이나 그림에서 파츠를 선택하고 드래그합니다. 눈 아이콘은 표시 전환, 화살표는 순서 변경입니다. 이름을 두 번 클릭해 변경하세요. 리깅 미리보기에서 파츠를 옮기려면 **편집 화면으로 돌아가기**를 누릅니다. 편집 후 모션을 고르면 새 결과 폴더에 자동으로 다시 리깅한 뒤 해당 모션을 재생합니다. **결과 폴더**에서 새 파일을 확인하세요. Ctrl+Z와 Ctrl+Y로 최근 편집을 취소하거나 다시 실행합니다.
-4. **저장 및 공유**
-   Ctrl+S는 다시 편집할 수 있는 LMS 프로젝트를 저장합니다. LMS에는 원본 픽셀이 들어 있으므로 공개할 때 주의하세요. Ctrl+E로 Live2D 자동 리깅, GIF, PNG, PSD 중 하나를 고릅니다. GIF는 저장 시작 시의 설정으로 만들어지며 저장 중에도 편집할 수 있습니다.
+1. Check the required items in **Settings** (환경 설정) → **AI Setup** (AI 설치). The full AI install prepares Python 3.12, PyTorch for CUDA 12.8, inference packages, PSD2Live 3.15.0, See-through, two NF4 models and the scheduler settings. The models alone are about 5.7 GB, and at least 25 GB of free space is recommended to allow for install caches. You need an NVIDIA GPU with a compatible driver, Windows' curl.exe and an internet connection. Read each model's terms before installing.
+2. Press **Open File** (파일 열기) and choose a PNG, JPG or WEBP of a single character. For a file that is already open, choose **Remove Background and Create** (자동 배경 제거 후 제작) or **Correct Background Manually** (배경 직접 보정). Once installed, the default engine is set up to run offline. Front-facing illustrations with a simple background and little overlap work best. The AI estimates the body, face and depth and creates a PSD. The program corrects the separation, rigs it with PSD2Live and plays the idle motion. Depending on the complexity of the picture, parts may be missing or colors may change.
+3. **Fine-tuning**
+   Select a part in the list or picture and drag it. The eye icon shows or hides it, and the arrows change its order. Double-click a name to rename it. To move parts from the rigged preview, press **Back to Part Editing** (파츠 편집으로 돌아가기). After editing, choosing a motion rigs the character again into a new result folder and plays that motion. Find the new files with **Result Folder** (결과 폴더). Ctrl+Z and Ctrl+Y undo and redo recent edits.
+4. **Saving and sharing**
+   Ctrl+S saves an LMS project you can edit again. An LMS file contains the original pixels, so be careful when sharing it. Ctrl+E lets you choose Live2D automatic rigging, GIF, PNG or PSD. A GIF uses the settings from the moment saving starts, and you can keep editing while it is saved.
 
-## 한 창에서 편집하기
+## Edit in one window
 
-파츠 편집과 설정은 작업실 안에서 열립니다. 배경 보정과 파츠 모션은 원래 미리보기 자리에 표시하고 조작 버튼은 오른쪽 패널에 놓습니다. 위쪽 메뉴를 누르면 열린 화면을 정리한 뒤 해당 기능으로 이동합니다. 완성한 파츠 모션은 작업실로 이어져 재생 길이와 반복, 저장, 파츠 편집에 그대로 사용할 수 있습니다. 작업 중에는 미리보기 위에 현재 단계와 경과 시간을 표시합니다. 퍼센트는 현재 단계의 진행률이며, 측정할 수 없는 단계에서는 **처리 중**으로 표시합니다. 왼쪽 위 **이전**으로 직전 화면에 돌아갈 수 있습니다. **Esc**는 현재 선택이나 미리보기를 먼저 종료합니다. 내보내기와 최근 결과는 오른쪽 패널에 표시됩니다. 불투명도, 이름 입력, 종료·삭제·설치 확인, 경고와 오류 안내, 파일·폴더 선택과 직접 실행하는 외부 편집기는 별도 창을 사용합니다.
+Part editing and settings open inside the studio. Background correction and part motion use the normal preview area, with their controls in the right panel. Clicking a top menu closes the open page and moves to that feature. A finished part motion continues in the studio, where you can set its length and repeats, save it and edit its parts. While work is running, the preview shows the current step and elapsed time. The percentage is for the current step, and steps that cannot be measured show **Processing** (처리 중). The back button at the top left returns to the previous page. **Esc** first ends the current selection or preview. Export and recent results appear in the right panel. Opacity, name entry, exit, delete and install confirmations, warnings and errors, file and folder pickers and the external editor use separate windows.
 
-### 복원·지우기 단축키
+### Restore and erase shortcuts
 
-브러시 한 획을 Ctrl+Z로 되돌리고 Ctrl+Y 또는 Ctrl+Shift+Z로 다시 실행합니다. 그리는 중에는 Esc로 현재 획이나 올가미를 취소할 수 있습니다. 이름이나 숫자를 입력할 때는 입력칸의 단축키를 사용합니다.
+Ctrl+Z undoes one brush stroke, and Ctrl+Y or Ctrl+Shift+Z redoes it. While drawing, Esc cancels the current stroke or lasso. When you are typing a name or number, the text field's own shortcuts apply.
 
-| 키 | 배경 보정 | 파츠 영역 편집 |
+| Key | Background correction | Part area editing |
 |---|---|---|
-| B / E | 복원 / 지우기 | 추가 / 빼기 |
-| L | 올가미 | 올가미 |
-| [ / ] | 브러시 축소 / 확대 | 브러시 축소 / 확대 |
-| H | 모자 보호 | — |
-| + / − / 0 | 확대 / 축소 / 화면 맞춤 | — |
+| B / E | Restore / erase | Add / subtract |
+| L | Lasso | Lasso |
+| [ / ] | Smaller / larger brush | Smaller / larger brush |
+| H | Protect hat | — |
+| + / − / 0 | Zoom in / zoom out / fit | — |
 
-## 파츠를 골라 모션 만들기
+## Choose parts and make a motion
 
-상단 **파츠 모션**에서 고정할 파츠와 움직일 파츠를 고릅니다. 그림 속 인원수나 종류를 분석하지 않으며 추가 AI 모델이 필요 없습니다. 파츠가 두 개 이상이면 리깅하지 않아도 사용할 수 있습니다. 그림 한 장이면 **AI로 자동 분리** 또는 **직접 영역 나누기**를 먼저 안내합니다.
+In **Part Motion** (파츠 모션) at the top, choose which parts stay fixed and which ones move. It does not analyze how many people or what is in the picture, and it needs no additional AI model. With two or more parts, you can use it without rigging. For a single picture, it first offers **Separate with AI** (AI로 자동 분리) or **Divide Areas Manually** (직접 영역 나누기).
 
-1. 오른쪽에서 움직임 1~4 중 하나를 고릅니다.
-2. 왼쪽 목록이나 그림에서 파츠를 누르면 그 움직임에 들어갑니다. 다시 누르면 고정됩니다. 처음에는 모두 고정입니다. **추천 배치**는 파츠 이름을 보고 머리, 머리카락, 몸을 나눕니다.
-3. 움직임마다 동작과 세기, 횟수를 정합니다. 바꾼 내용은 미리보기에서 바로 반복 재생됩니다.
-4. **모션 완성하기**를 누르면 작업실에서 재생합니다. **GIF 저장** 또는 **내보내기 → 파츠 모션 모델**로 저장하세요.
+1. Choose one of motions 1–4 on the right.
+2. Click a part in the list or picture to add it to that motion. Click again to fix it. Everything starts fixed. **Suggested Arrangement** (추천 배치) sorts head, hair and body by part name.
+3. Set the movement, strength and number of cycles for each motion. Changes loop in the preview right away.
+4. Press **Finish Motion** (모션 완성하기) to play it in the studio. Save it with **Save GIF** (GIF 저장) or **Export** (내보내기) → **Part Motion Model** (파츠 모션 모델).
 
-![쿠마의 파츠를 추천 배치로 나눠 미리보는 파츠 모션 화면](docs/part-motion.png)
+![Part motion page previewing Kuma's parts in the suggested arrangement](docs/part-motion.png)
 
-| 설정 | 설명 |
+| Setting | Description |
 |---|---|
-| 동작 | 살랑살랑, 회전, 위아래 이동, 좌우 이동, 숨쉬기, 떨림 |
-| 함께 따라가기 | 다른 움직임에 얹습니다. 예를 들어 머리카락이 머리를 따라가면서 따로 흔들립니다. |
-| 시작 시점 늦추기 | 여러 움직임이 동시에 시작하지 않게 합니다. |
-| 이어진 곳 부드럽게 | 중심 가까이는 고정하고 멀어질수록 움직입니다. 0%면 전체가 같은 폭으로 움직입니다. |
-| 중심 | 붙어 있을 자리입니다. 미리보기의 동그라미를 끌거나 **중심 찍기**로 정합니다. |
+| **Movement** (동작) | Sway, rotate, move up and down, move left and right, breathe, shake |
+| **Follow** (함께 따라가기) | Rides on another motion. For example, hair can follow the head while swaying by itself. |
+| **Delay Start** (시작 시점 늦추기) | Keeps several motions from starting at the same time. |
+| **Soften Joint** (이어진 곳 부드럽게) | Holds the area near the center still and moves more with distance. At 0% the whole part moves by the same amount. |
+| **Center** (중심) | The point that stays attached. Drag the circle in the preview or set it with **Set Center** (중심 찍기). |
 
-- 파츠 옆 **편집**이나 마우스 오른쪽 버튼으로 영역 나누기·다듬기(SAM, 올가미, 브러시), 합치기, 이름 변경, 숨기기, 삭제를 할 수 있습니다. 끝나면 움직임 설정을 유지한 채 돌아오며, 잘라낸 새 파츠는 원래 파츠의 움직임을 이어받습니다.
-- 설정은 같은 그림을 여는 동안 유지됩니다. 나중에 다시 쓰려면 **설정 저장**을 누르세요. 다른 그림에는 이름이 같은 파츠에만 적용됩니다.
-- 가려져 있던 부분은 가까운 색으로 조금만 이어 그립니다. 파츠를 크게 움직이면 뒤쪽 빈 곳이 보일 수 있습니다.
-- **Live2D ZIP**에는 런타임 모델, 텍스처와 반복 모션이 들어갑니다. 압축을 풀고 Scene.model3.json을 여세요. 자동 재생하지 않는 뷰어에서는 Idle 그룹의 모션을 선택하세요. 편집용 CMO3는 포함되지 않습니다. 모델 저장에는 PSD2Live 3.15.0과 JPype1을 사용합니다.
-- 결과는 설치 위치의 part-motions 폴더에 원본 파츠, 설정과 함께 저장됩니다.
+- Use **Edit** (편집) beside a part, or right-click it, to divide or refine its area (SAM, lasso, brush), merge, rename, hide or delete it. You return with your motion settings kept, and a newly cut part inherits the motion of its original part.
+- Settings are kept while the same picture is open. Press **Save Settings** (설정 저장) to use them later. In another picture they apply only to parts with the same name.
+- Hidden areas are extended only slightly with nearby colors. Large movements may reveal gaps behind a part.
+- The **Live2D ZIP** contains a runtime model, textures and the looping motion. Extract it and open Scene.model3.json. If your viewer does not autoplay, choose the motion in the Idle group. An editable CMO3 is not included. Saving the model uses PSD2Live 3.15.0 and JPype1.
+- Results are saved in the part-motions folder of the install location, together with the original parts and settings.
 
-## 원하는 모션 만들기
+## Make your own motion
 
-리깅을 마친 뒤 오른쪽 **모션 만들기**를 누릅니다. 첫 실행에는 PSD2Live가 모델의 파라미터와 범위를 읽는 시간이 필요합니다.
+After rigging, press **Create Motion** (모션 만들기) on the right. The first time, PSD2Live needs a moment to read the model's parameters and ranges.
 
-### 예제 모션 불러오기
+### Load the example motion
 
-1. [쿠마의 인사 키 파일](docs/kuma-greeting.json)을 내려받거나 소스 폴더의 `docs/kuma-greeting.json`을 사용합니다.
-2. **모션 만들기 → 키 파일 열기**에서 JSON을 선택합니다. 20 FPS, 3초 길이의 키 여섯 개가 표시됩니다.
-3. **모션 생성 후 재생**을 누릅니다. 나중에 **모션 보관함**에서 다시 재생할 수 있습니다.
+1. Download the [Kuma greeting key file](docs/kuma-greeting.json), or use `docs/kuma-greeting.json` in the source folder.
+2. Choose the JSON in **Create Motion** (모션 만들기) → **Open Key File** (키 파일 열기). Six keys appear, 3 seconds long at 20 FPS.
+3. Press **Generate and Play** (모션 생성 후 재생). You can play it again later from **Motion Library** (모션 보관함).
 
-![1.9초에 고개 좌우 값을 15로 설정한 쿠마의 인사 키프레임 편집기](docs/fresh-keys.png)
+![Keyframe editor for Kuma's greeting with head X set to 15 at 1.9 seconds](docs/fresh-keys.png)
 
-| 시간 | 0초 | 0.6초 | 1.2초 | 1.9초 | 2.3초 | 3초 |
+| Time | 0 s | 0.6 s | 1.2 s | 1.9 s | 2.3 s | 3 s |
 |---|---:|---:|---:|---:|---:|---:|
-| 고개 좌우 | 0 | −15 | 0 | 15 | 12 | 0 |
-| 고개 위아래 | 0 | 3 | −10 | 4 | 2 | 0 |
-| 고개 기울기 | 0 | −7 | 0 | 7 | 5 | 0 |
+| Head X (고개 좌우) | 0 | −15 | 0 | 15 | 12 | 0 |
+| Head Y (고개 위아래) | 0 | 3 | −10 | 4 | 2 | 0 |
+| Head Z (고개 기울기) | 0 | −7 | 0 | 7 | 5 | 0 |
 
-### 처음부터 직접 만들기
+### Start from scratch
 
-1. 새 모델의 기본 자세가 0초에 있습니다. 시간을 0.5초로 바꾸고 **고개 좌우**를 12로 조절한 뒤 **키 추가 / 수정**을 누릅니다.
-2. 1초를 입력하고 **자세 초기화 → 키 추가 / 수정**을 누르면 처음 자세로 돌아옵니다. 마지막 키가 전체 길이를 정합니다.
-3. 직선, 부드럽게, 유지 후 전환 중 하나를 고르고 **모션 생성 후 재생**을 누릅니다. 그래프의 점이나 목록에서 키를 선택해 수정할 수 있습니다. 생성한 모션 재생 중 **모션 만들기**를 다시 누르면 해당 키가 열립니다.
-4. **키 파일 저장**은 편집용 JSON을 만듭니다. **모션 보관함**에서는 PSD2Live 프로젝트를 열거나, 선택한 클립을 다른 모델에 적용할 템플릿으로 저장하거나, 물리 효과와 잔동작을 새 클립에 기록할 수 있습니다. 템플릿과 키 파일은 서로 다른 형식입니다. 모델마다 지원하는 파라미터가 다릅니다.
-5. **결과 폴더**에서 생성된 프로젝트를 확인합니다. **내보내기 → 모델 / 동영상 / 이미지 변환**은 PSD2Live 원본을 사용합니다. 화면의 합성 배경, 길이와 반복을 유지하려면 **GIF 저장**을 사용하세요. MP4, MOV, WebM, APNG, WebP는 FFmpeg를 사용합니다. 설치된 실행 파일을 찾지 못하면 자동 설치 또는 직접 선택을 안내합니다.
+1. A new model's default pose is at 0 seconds. Change the time to 0.5 seconds, set **Head X** (고개 좌우) to 12 and press **Add / Edit Key** (키 추가 / 수정).
+2. Enter 1 second and press **Reset Pose** (자세 초기화) → **Add / Edit Key** (키 추가 / 수정) to return to the first pose. The last key sets the total length.
+3. Choose linear, smooth, or hold then switch, and press **Generate and Play** (모션 생성 후 재생). Select keys from the graph or the list to edit them. Pressing **Create Motion** (모션 만들기) again while a generated motion is playing opens its keys.
+4. **Save Key File** (키 파일 저장) creates a JSON file for editing. In **Motion Library** (모션 보관함) you can open a PSD2Live project, save a selected clip as a template for other models, or record physics and secondary motion into a new clip. Templates and key files are different formats. Supported parameters vary by model.
+5. Find the generated project with **Result Folder** (결과 폴더). **Export** (내보내기) → **Convert Model / Video / Image** (모델 / 동영상 / 이미지 변환) uses the original PSD2Live project. To keep the background, length and repeats you see on screen, use **Save GIF** (GIF 저장). MP4, MOV, WebM, APNG and WebP use FFmpeg. If no installed executable is found, the app offers to install it or let you choose one.
 
-![생성한 쿠마의 인사와 기본 클립이 함께 표시된 모션 보관함](docs/fresh-library.png)
+![Motion library showing the generated Kuma greeting with the default clips](docs/fresh-library.png)
 
-## 배경과 모자 분리
+## Separating the background and hat
 
-후드와 옷깃이 함께 분리된 기존 작업은 **최근 작업 → 다시 보정**으로 원본 분리 PSD를 다시 처리한 뒤 **모델 만들기**를 누르세요. AI 원본과 메타데이터가 남은 작업에서만 표시됩니다. 수동 편집은 새 보정본에 이전되지 않으며 기존 폴더는 유지됩니다.
+If the hood and collar were separated together in earlier work, use **Recent Work** (최근 작업) → **Correct Again** (다시 보정) to process the original separated PSD again, then press **Create Model** (모델 만들기). This is shown only when the AI original and its metadata remain. Manual edits are not carried over to the new version, and the old folder is kept.
 
 
-**배경 제거 / 모자 → Anime / BiRefNet / 기본 → 자동 분리 미리보기** 순서로 사용하세요. 모델을 바꾼 뒤 다시 미리보기를 누르면 같은 원본으로 비교할 수 있습니다. 브러시 표시를 지우려면 **원본으로**를 누르세요.
+Use **Remove Background / Hat** (배경 제거 / 모자) → **Anime / BiRefNet /** **Basic** (기본) → **Preview Automatic Separation** (자동 분리 미리보기) in that order. Change the model and preview again to compare results from the same original. Press **Back to Original** (원본으로) to clear brush marks.
 
-- **Anime** · 애니 캐릭터 전용, 1024 입력, 약 204 MB
-- **BiRefNet** · 고해상도 경계와 반투명 영역, 2048 입력, 약 444 MB
-- **기본** · 모델 다운로드 없이 OpenCV GrabCut 사용
+- **Anime** · for anime characters, 1024 input, about 204 MB
+- **BiRefNet** · high-resolution borders and translucent areas, 2048 input, about 444 MB
+- **Basic** (기본) · uses OpenCV GrabCut without a model download
 
-↓ 표시가 있는 모델은 기본 AI 환경 설치 후 버튼을 눌러 설치합니다. 설치한 뒤에는 오프라인으로 실행하며 CUDA를 사용할 수 있으면 GPU를 사용합니다. 마지막 선택은 다음 자동 제거에도 적용됩니다. 이미 투명한 이미지는 바로 제작 시 자동 제거를 건너뜁니다.
+Models marked with ↓ can be installed from their button after the default AI environment is ready. They then run offline and use the GPU when CUDA is available. Your last choice also applies to the next automatic removal. Images that are already transparent skip removal when you start directly.
 
-**AI 제작**을 누르면 먼저 분리할 영역을 확인합니다. 현재 그림은 캔버스 위 **배경 제거 / 모자**로 열 수 있습니다. 이 단계에서 **캐릭터만 PNG 저장**을 선택하면 리깅 없이 투명 PNG를 저장합니다.
+**Correct Background Manually** (배경 직접 보정) lets you check the separated area first. You can open the current picture with **Remove Background / Hat** (배경 제거 / 모자) above the canvas. Choosing **Save Character Only as PNG** (캐릭터만 PNG 저장) here saves a transparent PNG without rigging.
 
-- **자동 배경 제거 후 제작** · 현재 그림을 마지막에 선택한 방식으로 분리한 다음 바로 AI 제작을 시작합니다. 기존 투명 PNG는 원래 투명도를 유지합니다. 분리 후 남은 영역이 2% 미만이거나 99%를 초과하면 직접 확인할 수 있도록 멈춥니다.
-- **배경 직접 보정** · 분리가 끝나면 제작 전에 멈춥니다. 제거된 곳은 기본적으로 투명한 체크무늬로 보입니다. 빠진 부분은 **복원**으로, 남은 배경은 **지우기**로 칠하세요. **제거 영역 표시**를 켜면 원본에서 지워진 부분을 분홍색으로 확인할 수 있습니다. 원본부터 투명한 픽셀은 복원되지 않습니다.
-- **경계 기준** · 기본 50%에서 AI가 만든 반투명 경계를 선명하게 자릅니다. 오른쪽으로 옮기면 배경을 더 제거하고 왼쪽으로 옮기면 가는 머리카락을 더 남깁니다. **원래 경계** 또는 0%로 돌아가면 부드러운 AI 결과를 사용합니다. 원본 그림 자체의 투명도는 유지합니다.
-- **정밀 보정** · 휠로 최대 16배까지 확대하고 휠 버튼을 누른 채 드래그해 이동합니다. **맞춤**은 전체 보기, Ctrl+Z는 실행 취소, Ctrl+Y는 다시 실행입니다. **이대로 AI 제작** 또는 **캐릭터만 PNG 저장**으로 보정을 반영하세요.
-- **배경 제거 / 모자** · 자동 분리 없이 원본을 엽니다. **올가미**를 선택하고 마우스로 지울 부분을 둘러 그린 뒤 놓으면 안쪽이 지워집니다. **지우기**는 칠한 부분만 제거합니다. 편집을 마친 뒤 **이대로 AI 제작**을 누르세요.
-- **자동 분리 미리보기** · 자동으로 경계를 찾은 뒤 결과를 확인하고 직접 수정할 수 있습니다. 기존 투명 PNG는 알파 채널을 유지합니다. 빠진 부분에 **복원**, 남은 배경에 **지우기**로 선을 그린 뒤 **자동 분리 미리보기**를 다시 누르면 기본 모드는 표시를 기준으로 다시 계산하고, Anime과 BiRefNet은 새 결과에 브러시 표시를 다시 적용합니다. 마지막 경계는 브러시로 직접 다듬을 수 있습니다. Ctrl+Z로 되돌립니다.
-- **원래 배경 유지 · AI로 빈자리 채우기** · 배경이 있는 원본 그림에서 **배경 채우기 미리보기**를 누르세요. 캐릭터를 아직 분리하지 않았다면 자동으로 분리합니다. 이미 보정한 경우에는 현재 경계를 사용합니다. **배경만 보기**로 결과를 확인하고 **배경 PNG 저장**으로 따로 보관할 수 있습니다.
-- **이대로 AI 제작**을 누르면 캐릭터만 파츠로 분리하고 배경은 고정합니다. 앱 미리보기와 GIF에는 배경이 합성됩니다. 독립적인 Cubism 모델과 함께 사용할 배경은 PNG로 저장하세요.
-- **이미 배경을 제거한 경우** · 같은 구도의 배경이 있는 원본 파일을 다시 선택하세요. 분리된 파츠의 현재 윤곽으로 원본에서 비울 곳을 결정하므로 캐릭터 위치나 크기가 바뀌었다면 잔상이 생길 수 있습니다.
-- **Big-LaMa**는 최초 설치 시 약 206 MB를 받고 이후 로컬에서 주변 무늬를 보고 빈 곳을 추정합니다. 가려진 물체나 글자가 원래대로 재현되지는 않습니다. **간편 채우기**는 추가 모델 없이 OpenCV로 채웁니다. 별도로 갖고 있는 배경은 **다른 배경 이미지 선택**으로 불러오세요.
-- **모자 보호** · 모자 챙이나 머리핀의 보이는 면만 칠합니다. 표시한 부분은 맨 위에 별도 파츠로 추가됩니다. **모자 · 머리 장식 원본 색 유지**를 선택하면 엔진이 찾은 모자 부분에 원본 색을 반영합니다. 이 경우 자동 리깅 전에 멈춥니다. 겹친 파츠의 표시 여부와 순서를 조정한 뒤 **모델 만들기**를 누르세요.
-- **기존 파츠에 배경만 적용** · 분리된 프로젝트에서 배경 이미지 교체 또는 제거를 선택합니다. 다시 리깅하지 않아도 됩니다. 변경 뒤 Ctrl+S로 LMS를 저장하세요.
+- **Remove Background and Create** (자동 배경 제거 후 제작) · Separates the current picture with the method you last chose, then starts AI creation immediately. Transparent PNGs keep their transparency. It stops for you to check if less than 2% or more than 99% of the picture remains.
+- **Correct Background Manually** (배경 직접 보정) · Stops before creation once the background is separated. Removed areas appear as a transparent checkerboard. Paint missing parts with **Restore** (복원) and leftover background with **Erase** (지우기). Turn on **Show Removed Area** (제거 영역 표시) to see the removed parts of the original in pink. Pixels that were transparent in the original cannot be restored.
+- **Border Threshold** (경계 기준) · The default 50% cuts the AI's translucent border sharply. Move right to remove more background, or left to keep more fine hair. **Original Border** (원래 경계) or 0% uses the soft AI result. The original picture's own transparency is kept.
+- **Precise correction** · Zoom up to 16× with the wheel and drag with the wheel button to move. **Fit** (맞춤) shows the whole picture, Ctrl+Z undoes and Ctrl+Y redoes. Apply the correction with the start button at the bottom or **Save Character Only as PNG** (캐릭터만 PNG 저장).
+- **Remove Background / Hat** (배경 제거 / 모자) · Opens the original without automatic separation. Choose **Lasso** (올가미), draw around the part to remove and release to erase the inside. **Erase** (지우기) removes only what you paint. When you finish, press the start button at the bottom.
+- **Preview Automatic Separation** (자동 분리 미리보기) · Finds the border automatically so you can check and edit it. Transparent PNGs keep their alpha channel. Mark missing parts with **Restore** (복원) and leftover background with **Erase** (지우기), then press **Preview Automatic Separation** (자동 분리 미리보기) again. The basic mode recalculates from your marks, while Anime and BiRefNet apply them to the new result. Refine the final border with the brush. Ctrl+Z undoes.
+- **Keep Original Background · Fill Gaps with AI** (원래 배경 유지 · AI로 빈자리 채우기) · For an original picture with a background, press **Preview Background Fill** (배경 채우기 미리보기). If the character is not separated yet, this is done automatically. If you already corrected it, the current border is used. Check the result with **Show Background Only** (배경만 보기) and save it separately with **Save Background PNG** (배경 PNG 저장).
+- Starting AI creation from here separates only the character into parts and keeps the background fixed. The background is included in the app preview and GIF. To use it with a standalone Cubism model, save it as a PNG.
+- **If you already removed the background** · Choose the original file again, with the same composition and its background. The current outline of the separated parts decides what to clear from the original, so traces may remain if the character has moved or changed size.
+- **Big-LaMa** downloads about 206 MB the first time, then runs locally and estimates empty areas from the surrounding pattern. It cannot recreate hidden objects or text as they were. **Simple Fill** (간편 채우기) uses OpenCV without another model. Load a background of your own with **Choose Another Background Image** (다른 배경 이미지 선택).
+- **Hat H** (모자 H) · Paint only the visible surface of a hat brim or hairpin. The marked area is added on top as a separate part. **Keep Original Hat and Head Accessory Colors** (모자 · 머리 장식 원본 색 유지) applies the original colors to the hat area the engine found. In this case the work stops before automatic rigging. Adjust the visibility and order of overlapping parts, then press **Create Model** (모델 만들기).
+- **Apply Only Background to Existing Parts** (기존 파츠에 배경만 적용) · Replaces or removes the background image in a separated project. No new rigging is needed. Save the LMS with Ctrl+S afterwards.
 
-고정 배경은 미리보기, GIF, PNG와 내보낸 PSD에 들어갑니다. LMS에는 배경이 별도로 저장되며 Cubism 모델에는 포함되지 않습니다. [분리 화면](src/cutout.py)과 [로컬 배경 처리](src/matte.py)는 설치된 이미지 엔진의 OpenCV와 NumPy를 사용합니다. 배경 분리용 추가 모델은 필요하지 않습니다.
+The fixed background is included in the preview, GIF, PNG and exported PSD. It is stored separately in the LMS and is not included in the Cubism model. The [separation page](src/cutout.py) and [local background processing](src/matte.py) use OpenCV and NumPy from the installed image engine. No additional model is required to separate a background.
 
-## 파츠 사이에 틈이 보일 때
+## If gaps show between parts
 
-상단 **리깅 설정**에서 분리 수준을 고릅니다. 그림 한 장을 열었을 때는 다음 제작에 적용됩니다. 이미 분리한 프로젝트는 **정리하고 다시 리깅**을 누르면 별도 결과 폴더에 저장합니다. 자동 병합 전 파츠는 결과 폴더의 `unmerged.lms`에 보관합니다.
+Choose the separation level in **Rigging Settings** (리깅 설정) at the top. With a single picture open, it applies to the next creation. For a separated project, **Clean Up and Rig Again** (정리하고 다시 리깅) saves to a new result folder. The parts from before automatic merging are kept in `unmerged.lms` in the result folder.
 
-| 모드 | 인접 파츠 처리 | 1024px 기준 겹침 폭 | 움직임 기본값 |
+| Mode | Neighboring parts | Overlap at 1024px | Default movement |
 |---|---|---:|---:|
-| Simple | 옷, 얼굴 주변, 머리 장식을 각 그룹 안에서 병합 | 10px | 55% |
-| Balanced | 옷과 소품을 보수적으로 병합 | 6px | 75% |
-| Advanced | 현재 파츠 유지 | 2px · 맞닿은 경계만 | 100% |
+| Simple | Merges clothes, face surroundings and head accessories within each group | 10px | 55% |
+| Balanced | Merges clothes and accessories conservatively | 6px | 75% |
+| Advanced | Keeps the current parts | 2px · touching borders only | 100% |
 
-모든 모드와 직접 나누거나 옮긴 파츠에 아래 기본 보정이 자동으로 적용됩니다. 편집용 파츠는 바꾸지 않습니다. 이전에 만든 모델은 다시 리깅해야 반영됩니다.
+The basic corrections below are applied automatically in every mode, including to parts you divided or moved yourself. Your editable parts are not changed. Existing models must be rigged again.
 
-- **맞닿은 경계 틈 메우기** · 위 파츠의 반투명 가장자리 아래에서 아래 파츠를 불투명하게 채웁니다. 두 파츠의 부드러운 가장자리가 만나면 배경이 얇은 선으로 비치는 문제를 막습니다. 캐릭터 바깥 윤곽과 눈·입·코·눈썹 파츠는 바꾸지 않습니다.
-- **분리 결과 다듬기** · AI 분리본을 읽을 때 작은 부스러기를 둘러싼 파츠에 합치고, 잘못 나뉜 경계 픽셀을 색이 맞는 파츠로 옮기고, 보이는 경계를 원본 색에 맞춥니다. 입 레이어에 섞여 들어간 손끝은 얼굴 앞의 손 파츠로 되돌립니다. 예전 작업은 **최근 작업 → 다시 보정**으로 적용하세요.
-- **투명 영역 색 채우기** · PSD로 저장할 때 완전히 투명한 픽셀에 가장 가까운 가장자리 색을 넣습니다. 보이는 그림은 같고, Cubism과 PSD2Live의 텍스처 보간에서 검은색이 섞여 생기던 어두운 경계선을 줄입니다.
+- **Closing gaps at touching borders** · Fills the lower part opaquely under the translucent edge of the part above. This prevents the background from showing as a thin line where two soft edges meet. The character's outer outline and the eye, mouth, nose and eyebrow parts are not changed.
+- **Cleaning up the separation** · When an AI separation is loaded, small specks are merged into the surrounding part, misassigned border pixels are moved to the part with the matching color, and visible borders are matched to the original colors. Fingertips mixed into the mouth layer are returned to the hand part in front of the face. For earlier work, apply this with **Recent Work** (최근 작업) → **Correct Again** (다시 보정).
+- **Filling color into transparent areas** · When saving a PSD, fully transparent pixels receive the color of the nearest edge. The visible picture is the same, and this reduces the dark borders caused by black blending in when Cubism and PSD2Live interpolate textures.
 
-### 내부 경계 보정
+### Correcting inner borders
 
-**리깅 설정**의 Simple 또는 Balanced에서 설정하세요. 기존 모델을 열고 **정리하고 다시 리깅**을 누르면 새 결과 폴더가 만들어집니다. Advanced는 아래 보정을 건너뛰고 위의 기본 보정만 적용합니다.
+Set these in Simple or Balanced under **Rigging Settings** (리깅 설정). Open an existing model and press **Clean Up and Rig Again** (정리하고 다시 리깅) to create a new result folder. Advanced skips the corrections below and applies only the basic ones above.
 
-- **경계 보정**은 0~100%, **내부 블렌딩**은 0~12px입니다. 기본값은 70%와 4px입니다. 범위는 1024px 캔버스 기준입니다. 둘 중 하나를 0으로 설정하면 색상과 프레임 틈새 보정이 꺼집니다. 자동 병합과 경계 확장은 별도입니다.
-- **원본 선 보호**는 원본의 명암 차이가 큰 선을 보정에서 제외합니다. 자동 연결된 원본이 없으면 같은 구도의 **원본 선택**을 사용하세요. 원본이 없을 때는 색 차이가 작은 경계만 완화합니다. 화면에 보이는 파츠 바깥의 투명도는 바꾸지 않습니다.
-- **목 · 어깨 연결 고정**은 상의와 목록상 인접하고 영역이 맞닿은 목, 목 장식, 팔 파츠를 한 덩어리로 합칩니다. 목을 따로 움직이고 싶다면 이 설정을 끄세요. Simple 자체의 자동 병합은 여전히 적용됩니다.
-- **모션 틈새 보정**은 정지 그림의 안쪽에서 양쪽이 불투명한 좁은 틈만 프레임별로 채웁니다. 파츠 모션, 일반 모션, 직접 만든 모션과 WAV 립싱크의 미리보기 및 GIF에 적용합니다. Cubism 모델에는 파츠의 색상 보정과 결합, 경계 확장이 반영됩니다. 외부 플레이어에는 프레임별 보정이 적용되지 않습니다.
-- **숨은 경계 AI 채우기**는 분리한 프로젝트에서 선택할 수 있습니다. 위 파츠에 완전히 가려진 빈 곳에만 Big-LaMa를 적용합니다. 기본은 근처 색을 연장합니다. 이미 편집한 프로젝트에서는 합친 파츠를 다시 나누려면 먼저 병합 전 파일을 여세요.
-- **머리와 몸의 움직임**은 10~100%로 조절합니다. Cubism 리깅은 고개와 몸의 변형 범위를, 미리보기와 GIF는 PSD2Live 모션의 해당 곡선과 호흡을 조절합니다. 눈 깜빡임, 입과 WAV 립싱크는 그대로 둡니다.
-- **모션에 배경 추가**는 재생된 화면에서 상단 **배경 추가 → 배경 이미지 추가 · 교체**를 선택하세요. 현재 위치에서 일시정지하며 다시 리깅할 필요가 없습니다. 배경은 캔버스 비율에 맞게 가운데를 기준으로 잘립니다. **배경 제거**로 되돌리고 Ctrl+S로 LMS에 저장할 수 있습니다. GIF에는 현재 배경이 포함됩니다.
+- **Border Correction** (경계 보정) ranges from 0–100% and **Inner Blending** (내부 블렌딩) from 0–12px. The defaults are 70% and 4px, based on a 1024px canvas. Setting either to 0 turns off color and frame-gap correction. Automatic merging and border extension are separate.
+- **Protect Original Lines** (원본 선 보호) leaves out lines with strong contrast in the original. If no original is linked automatically, use **Choose Original** (원본 선택) with the same composition. Without an original, only borders with small color differences are softened. Transparency outside the visible parts is not changed.
+- **Fix Neck and Shoulder Joint** (목 · 어깨 연결 고정) joins neck, neckwear and arm parts to the top when they are next to it in the list and touch it. Turn it off if you want the neck to move separately. Simple's own automatic merging still applies.
+- **Motion Gap Correction** (모션 틈새 보정) fills only narrow gaps inside the still picture that have opaque pixels on both sides, frame by frame. It applies to previews and GIFs of part motions, normal motions, your own motions and WAV lip sync. The Cubism model includes the color correction, joining and border extension of the parts. Frame-by-frame correction does not apply in external players.
+- **Fill Hidden Borders with AI** (숨은 경계 AI 채우기) is available for separated projects. It uses Big-LaMa only on empty areas completely covered by the part above. By default, nearby colors are extended. To divide merged parts again in an edited project, open the file from before the merge first.
+- **Head and Body Movement** (머리와 몸의 움직임) ranges from 10–100%. For Cubism rigging it controls how far the head and body deform. For previews and GIFs it controls the matching curves and breathing in PSD2Live motions. Blinking, the mouth and WAV lip sync are unchanged.
+- **To add a background to a motion**, choose **Add Background** (배경 합성) → **Add or Replace Background Image** (배경 이미지 추가 · 교체) at the top while the motion is loaded. It pauses at the current position, and no new rigging is needed. The background is cropped from the center to fit the canvas. Undo it with **Remove Background** (배경 제거), or save it to the LMS with Ctrl+S. The current background is included in GIFs.
 
-## 파츠 합치기
+## Merge parts
 
-1. 왼쪽에서 이름과 순서를 유지할 기준 파츠를 선택하고 **파츠 합치기**를 누르세요.
-2. 함께 움직일 파츠를 여러 개 체크하세요. 숨긴 파츠는 먼저 표시해야 합니다. **선택만 보기**를 끄면 전체 그림에서 합성 순서를 확인할 수 있습니다.
-3. 분리 당시의 원본과 파츠 구성이 일치하는 프로젝트에서는 **원본 색 복원**으로 겹친 곳의 잘못된 색을 보정할 수 있습니다. 선택한 파츠의 불투명한 영역에 원본 색을 적용하므로 눈과 머리 경계도 확인하세요.
-4. **합치기**를 누르면 현재 불투명도를 반영해 한 파츠로 만듭니다. Ctrl+Z로 취소할 수 있습니다. 원래 파츠를 보관하려면 별도 LMS 파일로 저장하세요. 모션은 다시 리깅한 뒤 확인하세요.
+1. On the left, select the part whose name and order you want to keep, then press **Merge Parts** (파츠 합치기).
+2. Check the parts that should move together. Show hidden parts first. Turn off **Show Selection Only** (선택만 보기) to check the stacking order in the full picture.
+3. In projects that still match the original and its part layout, **Restore Original Colors** (원본 색 복원) can correct wrong colors in overlapping areas. It applies original colors to the opaque area of the selected parts, so check the eye and hair borders too.
+4. **Merge** (합치기) makes one part using the current opacity. Ctrl+Z undoes it. Save a separate LMS file if you want to keep the original parts. Rig again before checking motions.
 
-## 모자가 상의에 섞였을 때
+## If a hat is mixed into the top
 
-새 그림은 **배경 제거 / 모자 → 모자 착용 · 머리 분석 범위 확대**를 켜세요. [머리 영역 보정](src/headroom.py)은 추정된 머리 크기를 기준으로 위쪽 80%, 양옆 48%, 아래쪽 23%까지 원본 범위 안에서 확장합니다. 머리 분석에 더 넓은 영역이 들어가므로 작은 얼굴의 세부 표현은 달라질 수 있습니다. 모자 보호로 직접 칠한 경우에도 이 옵션이 적용됩니다. 분리 후 파츠 확인 단계에서 멈춥니다.
+For a new picture, turn on **Remove Background / Hat** (배경 제거 / 모자) → **Wearing a Hat · Wider Head Analysis** (모자 착용 · 머리 분석 범위 확대). [Head area correction](src/headroom.py) extends the estimated head size by up to 80% above, 48% to each side and 23% below, within the original picture. Because a wider area is analyzed, details in small faces may change. The option also applies when you paint the hat yourself. It stops at the part check after separation.
 
-이미 분리한 그림은 다시 생성할 필요 없이 다음 순서로 수정합니다.
+A picture you already separated can be corrected without generating it again.
 
-1. 왼쪽에서 **topwear**를 선택하고 **파츠 영역 편집**을 누릅니다. 선택한 파츠만 확대해서 보여 줍니다.
-2. **SAM 클릭**으로 모자 안쪽을 왼쪽 클릭하고, 옷처럼 빼고 싶은 부분을 오른쪽 클릭합니다. 최대 세 가지 후보 중 하나를 고릅니다.
-3. 범위를 직접 제한하려면 **올가미**로 둘러 그린 뒤 **선택 영역만 SAM 재분리**를 누르세요. 선택 주위만 다시 분석하며 결과는 처음 선택한 영역 안으로 제한합니다. **추가**와 **빼기**로 경계를 다듬습니다.
-4. 대상 목록에서 **headwear**를 고릅니다. 없다면 **새 파츠**를 선택하고 이름을 headwear로 입력합니다. **선택한 픽셀 이동**을 눌러 적용합니다. 기존 파츠에 합치면 겹치는 부분은 이동한 픽셀이 위에 놓입니다. 원래 좌표를 유지하며 전체를 옮기면 빈 파츠는 없어집니다.
-5. 잘못 옮겼다면 Ctrl+Z로 되돌립니다. LMS에 저장하고 모션을 선택해 다시 리깅하세요.
+1. Select **topwear** on the left and press **Edit Part Area** (파츠 영역 편집). Only the selected part is shown, enlarged.
+2. With **SAM Click** (SAM 클릭), left-click inside the hat and right-click areas to leave out, such as clothes. Choose one of up to three candidates.
+3. To limit the range yourself, draw around it with **Lasso** (올가미) and press **Separate Selection Again with SAM** (선택 영역만 SAM 재분리). Only the area around the selection is analyzed again, and the result stays inside your first selection. Refine the border with **Add** (추가) and **Subtract** (빼기).
+4. Choose **headwear** in the target list. If it is missing, choose **+ New Part** (＋ 새 파츠) and enter headwear as the name. Press **Move Selected Pixels** (선택한 픽셀 이동) to apply. When merging into an existing part, the moved pixels go on top where they overlap. Coordinates are kept, and a part that becomes empty is removed.
+5. Undo a wrong move with Ctrl+Z. Save the LMS, then choose a motion to rig again.
 
-[파츠 편집기](src/part_editor.py)의 수동 도구는 모델 없이 쓸 수 있습니다. [SAM 연동](src/segment.py)은 기본 AI 환경의 Transformers와 [Meta SAM 2.1 Hiera Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5)를 사용합니다. 설치 버튼으로 약 156 MB를 한 번 받고 로컬에서 실행합니다. 선택 후보는 현재 파츠의 픽셀만 분리합니다. 가려져 사라진 부분은 새로 그리지 않습니다.
+The manual tools in the [part editor](src/part_editor.py) work without a model. The [SAM integration](src/segment.py) uses Transformers from the default AI environment and [Meta SAM 2.1 Hiera Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5). The install button downloads about 156 MB once, and it then runs locally. Candidates separate only pixels in the current part. Hidden areas are not redrawn.
 
-## 모션과 GIF
+## Motions and GIFs
 
-- **최근 작업**에서 저장된 모델을 열거나 동일한 파츠의 LMS를 다시 엽니다. 필요 없는 작업은 왼쪽 칸을 선택하고 **선택한 작업 삭제**를 누르면 Windows 휴지통으로 이동합니다. 현재 열려 있는 작업은 삭제할 수 없습니다. 프로젝트와 연결할 수 있도록 결과 폴더를 보관하세요.
+- **Recent Work** (최근 작업) opens saved models or the LMS with the same parts. To remove work you no longer need, check the box on its left and press **Delete Selected Work** (선택한 작업 삭제). It moves to the Windows Recycle Bin. Work that is currently open cannot be deleted. Keep the result folder so projects stay linked.
 
-  ![열기, 다시 보정, 삭제를 할 수 있는 최근 작업 목록](docs/history.png)
+  ![Recent work list with open, correct again and delete options](docs/history.png)
 
-- [모션 목록](src/gallery.py)은 [PSD2Live 출력](src/motion.py)에서 확인된 지원 동작만 보여 줍니다. 파츠를 편집해도 목록이 유지됩니다. 모션을 선택하면 수정한 파츠로 다시 리깅합니다.
-- **모션 찾기**에 ‘2초 동안 고개를 두 번 끄덕여 줘’처럼 입력합니다. 기본은 키워드 검색입니다. 포트를 지정하면 일치하는 키워드가 없을 때만 로컬 OpenAI 호환 서버에 문장과 후보를 보내 기존 모션을 선택합니다. 새로운 동작을 생성하지 않습니다.
-- 후드와 앞머리의 경계가 확인되면 털 안감과 앞머리가 약간 겹치도록 처리합니다. 리깅용 복사본에서는 후드를 머리 장식으로 분류하고 앞머리 투과 효과를 끕니다.
-- 눈이 두 개로 분리되는 그림은 리깅용 복사본에서 좌우 눈을 따로 연결합니다. 큰 홍채가 깜빡인 뒤 잘리는 현상을 줄이기 위해 일반 모션 미리보기와 GIF에서만 홍채와 흰자를 함께 움직입니다. 이 경우 눈꺼풀은 움직이지만 동공만 따로 이동하지 않습니다. 편집용 PSD와 Cubism 내보내기에서는 독립적인 홍채를 유지합니다.
-- PSD2Live가 기본 입 모양 변형을 경고하면 대기, 깜빡임, 끄덕임, 도리도리 미리보기와 GIF에서 얼굴에 원래 입선을 합성한 별도 PSD를 사용합니다. 얼굴과 입이 한 개씩 있고 중간에 겹치는 파츠가 없는 경우에 적용합니다. 편집 원본과 Cubism 모델, 말하기 및 립싱크는 그대로 유지합니다.
-- **WAV 립싱크**는 [PSD2Live의 bake-lip](src/director.py)을 사용합니다. GIF에는 소리가 포함되지 않습니다.
-- [미리보기와 GIF](src/playback.py)는 PSD2Live의 PNG 시퀀스를 사용합니다. 길이와 반복 변경은 Cubism 모델을 수정하지 않습니다. [진행 패널](src/activity.py)에서 분리와 렌더링 상태를 확인할 수 있습니다.
+- The [motion list](src/gallery.py) shows only supported motions found in the [PSD2Live output](src/motion.py). It stays available after you edit parts. Choosing a motion rigs the edited parts again.
+- Type something like “nod twice in 2 seconds” in **Find Motion** (모션 찾기), in Korean (‘2초 동안 고개를 두 번 끄덕여 줘’). It searches by keyword by default. If you set a port, the sentence and candidates are sent to a local OpenAI-compatible server only when no keyword matches, and it picks an existing motion. It does not generate new movement.
+- When the border between hood and front hair is confirmed, the fur lining and front hair are made to overlap slightly. In the rigging copy, the hood is treated as a head accessory and the front hair's see-through effect is turned off.
+- If a picture's eyes are separated into two, the rigging copy connects the left and right eyes individually. To reduce large irises being cut off after a blink, the iris and eye white move together, only in normal motion previews and GIFs. The eyelids still move, but the pupil does not move on its own. The editable PSD and Cubism export keep independent irises.
+- If PSD2Live warns about default mouth shapes, idle, blink, nod and shake previews and GIFs use a separate PSD with the original mouth line drawn onto the face. This applies when there is one face and one mouth with no overlapping part between them. The editable original, Cubism model, talking and lip sync are unchanged.
+- **WAV Lip Sync** (WAV 립싱크) uses [PSD2Live's bake-lip](src/director.py). GIFs do not contain sound.
+- [Previews and GIFs](src/playback.py) use PSD2Live's PNG sequence. Changing length or repeats does not modify the Cubism model. The [progress panel](src/activity.py) shows the state of separation and rendering.
 
-- PSD는 기본 픽셀 레이어와 위치, 표시 상태, 불투명도만 보존합니다. 그룹, 마스크, 효과, 혼합 모드, 벡터, 색상 프로필은 달라질 수 있습니다. 원본은 따로 보관하세요.
-- PNG는 정지 합성 이미지입니다. GIF에는 선택한 고정 배경과 반복 횟수가 적용됩니다. 고정 배경이 없으면 어두운 바탕으로 저장합니다.
+- PSD files keep only basic pixel layers, position, visibility and opacity. Groups, masks, effects, blend modes, vectors and color profiles may change. Keep your original separately.
+- PNG is a still, combined image. GIFs include your fixed background and number of repeats. Without a fixed background, they are saved on a dark color.
 
-## 결과 및 문제 해결
+## Results and troubleshooting
 
-- PSD2Live가 눈꺼풀 계산 중 FittedEyeMotion 범위 오류로 멈추면, 간격이 있는 양쪽 눈 파츠를 분리해 리깅만 한 번 다시 시도합니다. 성공한 경우 결과 폴더의 rig-source에 리깅용 PSD가 따로 저장되며 원래 편집용 PSD와 LMS는 유지됩니다.
+- If PSD2Live stops with a FittedEyeMotion range error while calculating the eyelids, eye parts with a gap between them are split and rigging is tried once more. If it succeeds, the rigging PSD is saved separately in rig-source in the result folder, and your editable PSD and LMS are kept.
 
-- 결과는 설치 위치의 results 아래 개별 폴더에 저장됩니다. 기본 설치 위치는 %LOCALAPPDATA%\LayerMotionStudio입니다. 설정 → 일반에서 결과 폴더를 열 수 있습니다. 입력 PNG, 중간 결과, 로그, input.psd와 character.lms가 개인 PC에 남습니다. 작업 도중 다른 파일을 열거나 편집하면 작업을 보호하기 위해 자동 적용을 생략합니다. 이 경우 input.psd를 열고 모델 만들기를 누르세요.
-- 엔진은 설치 위치의 engine 폴더에 있습니다. 문제가 발생하면 install.log 또는 결과 폴더의 run.log를 확인한 후 설치 복구를 이용하세요. 외부에 로그를 공유하기 전에 개인 경로를 확인하세요.
-- CTRL+O로 PSD, PNG, JPG, WEBP, LMS를 열 수 있습니다. 파츠 추가는 기존 캔버스 크기를 유지합니다. 
+- Results are saved in separate folders under results in the install location. The default location is %LOCALAPPDATA%\LayerMotionStudio. Open the result folder from **Settings** (환경 설정) → **General** (일반). The input PNG, intermediate results, logs, input.psd and character.lms stay on your PC. If you open another file or edit while work is running, results are not applied automatically, to protect your work. In that case, open input.psd and press **Create Model** (모델 만들기).
+- The engine is in the engine folder of the install location. If something goes wrong, check install.log or run.log in the result folder, then use **Repair Install** (설치 복구). Check logs for personal paths before sharing them.
+- Ctrl+O opens PSD, PNG, JPG, WEBP and LMS files. Adding a part keeps the current canvas size.
 
-## PSD2Live 자동 리깅
+## PSD2Live automatic rigging
 
-AI 제작이 끝나면 같은 결과 폴더에 보정된 character.psd와 Cubism 폴더가 생성됩니다. 편집용 character.cmo3, 실행용 character.moc3와 character.model3.json, 텍스처와 모션 파일을 함께 확인하세요. 실행용 파일을 이동할 때는 폴더 구조를 유지하세요. rigging.log에 표시되는 경고를 확인하고 눈과 입, 머리카락을 검토하세요.
+When AI creation finishes, the corrected character.psd and a Cubism folder are created in the same result folder. It contains the editable character.cmo3, the runtime character.moc3 and character.model3.json, textures and motion files. Keep the folder structure when moving the runtime files. Read the warnings in rigging.log and check the eyes, mouth and hair.
 
-기존의 여러 레이어가 있는 그림도 오른쪽 모델 만들기 또는 내보내기 → 모델 만들기에서 변환할 수 있습니다. PSD2Live는 현재 파츠의 기본 자세에서 리깅과 모션을 새로 만듭니다. 미리보기에서 지정한 모션을 그대로 저장하려면 GIF를 사용하세요. 환경 설정 → AI 설치에서 PSD2Live 편집기를 열어 CMO3를 직접 수정할 수 있습니다.
+You can also convert existing layered pictures with **Create Model** (모델 만들기) on the right or **Export** (내보내기) → **Create Model** (모델 만들기). PSD2Live creates new rigging and motions from the default pose of the current parts. To save a motion exactly as set in the preview, use a GIF. You can open the PSD2Live editor from **Settings** (환경 설정) → **AI Setup** (AI 설치) and edit the CMO3 directly.
 
-- 설정 → 외부 도구에서 신뢰하는 별도 See-through 저장소와 전용 Python을 모두 지정하면 그 환경을 우선 사용합니다. 이 경우 모델을 추가 다운로드할 수 있습니다. 경로를 지우면 기본 엔진으로 돌아갑니다. 경로는 개인 설정 파일에만 저장합니다.
+- If you set both a separate See-through repository you trust and its own Python in **Settings** (환경 설정) → **External Tools** (외부 도구), that environment is used first. It may download additional models. Clear the paths to return to the default engine. Paths are stored only in your personal settings file.
 
 <a id="credits"></a>
-## 원본 출처와 사용 방식
+## Sources and how they are used
 
-Image2Live for Live2D는 [See-through](https://github.com/qingkong151/see-through-live2d)의 파츠 분리와 [PSD2Live](https://github.com/tsunehimatoi/psd2live)의 자동 리깅을 하나의 작업 흐름으로 연결합니다. 두 프로젝트의 개발자와 모델 제작자에게 감사드립니다.
+Image2Live for Live2D joins part separation by [See-through](https://github.com/qingkong151/see-through-live2d) and automatic rigging by [PSD2Live](https://github.com/tsunehimatoi/psd2live) into one workflow. Thank you to the developers of both projects and the model creators.
 
-| 단계 | 원본 프로젝트 및 제작자 | 이 앱에서 사용하는 방식 |
+| Step | Original project and creators | How this app uses it |
 |---|---|---|
-| 1. 이미지 준비 | Image2Live for Live2D · [layers.py](src/layers.py), [creation.py](src/creation.py) | 선택한 그림이나 현재 캔버스의 보이는 파츠를 합성해 작업 폴더에 `input.png`로 저장합니다. |
-| 2. 파츠 분리 | [See-through 연구팀](https://arxiv.org/abs/2602.03749) · [사용한 소스](https://github.com/qingkong151/see-through-live2d/tree/e4cb250dc69defe6f982168dab684aa461552b5b) | [external.py](src/external.py)가 전용 Python에서 원본 `inference_psd_quantized.py`를 실행합니다. 기본 설치는 NF4, 해상도 1024, 로컬 모델 경로를 사용합니다. |
-| 3. 파츠 보정 | Image2Live for Live2D · [creation.py](src/creation.py) | See-through가 생성한 `input.psd`에서 빈 레이어와 투명 여백을 정리합니다. 투명 배경 그림은 원본과 대조해 누락된 윤곽을 별도 레이어로 보완합니다. |
-| 4. 편집과 모션 | Image2Live for Live2D · [studio.py](src/studio.py), [motion.py](src/motion.py) | 파츠 편집과 생성된 모션 선택을 지원합니다. 기본 리깅 미리보기는 PSD2Live의 렌더링 결과를 사용합니다. |
-| 5. 자동 리깅 | [tsunehimatoi 및 PSD2Live 기여자](https://github.com/tsunehimatoi/psd2live/graphs/contributors) · [v3.15.0](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0) | [rigging.py](src/rigging.py)가 보정한 `character.psd`를 포터블판의 명령행 인터페이스로 전달합니다. PSD2Live가 메시, 변형기, 파라미터, 물리 효과와 자체 모션을 생성합니다. |
-| 6. 결과 확인 | Image2Live for Live2D · [rigging.py](src/rigging.py) | `Cubism` 폴더에서 CMO3와 MOC3, 모델 JSON이 참조하는 파일의 존재와 MOC3 헤더를 확인합니다. 리깅 품질은 `rigging.log`와 실제 모델에서 확인하세요. |
+| 1. Prepare the image | Image2Live for Live2D · [layers.py](src/layers.py), [creation.py](src/creation.py) | Combines the chosen picture or the visible parts on the canvas and saves it as `input.png` in the work folder. |
+| 2. Separate parts | [See-through research team](https://arxiv.org/abs/2602.03749) · [source used](https://github.com/qingkong151/see-through-live2d/tree/e4cb250dc69defe6f982168dab684aa461552b5b) | [external.py](src/external.py) runs the original `inference_psd_quantized.py` in a dedicated Python. The default install uses NF4, resolution 1024 and local model paths. |
+| 3. Correct parts | Image2Live for Live2D · [creation.py](src/creation.py) | Cleans up empty layers and transparent margins in the `input.psd` made by See-through. For pictures with a transparent background, missing outlines are found by comparing with the original and added as a separate layer. |
+| 4. Edit and animate | Image2Live for Live2D · [studio.py](src/studio.py), [motion.py](src/motion.py) | Supports part editing and choosing generated motions. The default rigged preview uses PSD2Live's rendering. |
+| 5. Automatic rigging | [tsunehimatoi and PSD2Live contributors](https://github.com/tsunehimatoi/psd2live/graphs/contributors) · [v3.15.0](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0) | [rigging.py](src/rigging.py) passes the corrected `character.psd` to the portable edition's command-line interface. PSD2Live creates the meshes, deformers, parameters, physics and its own motions. |
+| 6. Check the result | Image2Live for Live2D · [rigging.py](src/rigging.py) | Checks the `Cubism` folder for the CMO3, MOC3 and files referenced by the model JSON, and checks the MOC3 header. Judge rigging quality from `rigging.log` and the actual model. |
 
-이 프로젝트에서 작성한 [GUI](src/workspace.py), [설치 관리](src/engine.py), 프로젝트 저장, 파츠 보정, 미리보기 모션 및 내보내기 연결 코드는 [GPL-3.0-only](LICENSE)로 배포합니다. [쿠마 일러스트](src/kuma.png)는 이 프로젝트를 위해 OpenAI 이미지 생성 도구로 만든 캐릭터입니다. [설정 화면](src/preferences.py)은 KUMA Harness의 메뉴 배치와 조작 방식을 참고했습니다.
+The code written for this project, including the [GUI](src/workspace.py), [install management](src/engine.py), project saving, part correction, preview motions and export integration, is distributed under [GPL-3.0-only](LICENSE). The [Kuma illustration](src/kuma.png) is a character made for this project with an OpenAI image generation tool. The [settings page](src/preferences.py) is based on the menu layout and controls of KUMA Harness.
 
-### See-through 코드와 모델
+### See-through code and models
 
-원 논문은 Jian Lin, Chengze Li, Haoyun Qin, Kwun Wang Chan, Yanghua Jin, Hanyuan Liu, Stephen Chun Wang Choy, Xueting Liu의 [*See-through: Single-image Layer Decomposition for Anime Characters*](https://arxiv.org/abs/2602.03749)입니다.
+The paper is [*See-through: Single-image Layer Decomposition for Anime Characters*](https://arxiv.org/abs/2602.03749) by Jian Lin, Chengze Li, Haoyun Qin, Kwun Wang Chan, Yanghua Jin, Hanyuan Liu, Stephen Chun Wang Choy and Xueting Liu.
 
-- **코드**는 [qingkong151/see-through-live2d의 e4cb250dc6 커밋](https://github.com/qingkong151/see-through-live2d/commit/e4cb250dc69defe6f982168dab684aa461552b5b)을 내려받습니다. [Apache-2.0 원문](https://github.com/qingkong151/see-through-live2d/blob/e4cb250dc69defe6f982168dab684aa461552b5b/LICENSE)과 [모델 고지에 표기된 연구팀 저장소](https://github.com/shitagaki-lab/see-through)를 참고하세요.
-- **가중치**는 The See-through Authors가 공개한 두 NF4 모델을 Hugging Face의 `24yearsold` 계정에서 받습니다. 저작권 표기는 **Copyright 2026 The See-through Authors**입니다. 연구팀이 기여한 부분에는 Apache-2.0이 적용되며 기반 모델의 이용 조건도 함께 적용됩니다. 아래 링크는 설치 코드가 지정한 리비전입니다.
+- **Code** is downloaded from [commit e4cb250dc6 of qingkong151/see-through-live2d](https://github.com/qingkong151/see-through-live2d/commit/e4cb250dc69defe6f982168dab684aa461552b5b). See the [Apache-2.0 text](https://github.com/qingkong151/see-through-live2d/blob/e4cb250dc69defe6f982168dab684aa461552b5b/LICENSE) and the [research team repository named in the model notices](https://github.com/shitagaki-lab/see-through).
+- **Weights** are two NF4 models released by The See-through Authors, downloaded from the `24yearsold` account on Hugging Face. The copyright notice is **Copyright 2026 The See-through Authors**. Apache-2.0 applies to the research team's contributions, and the terms of the base models also apply. The links below point to the revisions set in the install code.
 
-| 모델과 배포처 | 역할 | 라이선스와 출처 고지 |
+| Model and source | Role | License and notices |
 |---|---|---|
-| [LayerDiff 3D NF4](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/tree/96f9311ff449dc86cfaba101ce4dfb4fd4958b80) · 96f9311ff4 | 몸과 얼굴의 파츠 및 투명 레이어 생성 | [LICENSE](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/blob/96f9311ff449dc86cfaba101ce4dfb4fd4958b80/LICENSE) · [NOTICE](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/blob/96f9311ff449dc86cfaba101ce4dfb4fd4958b80/NOTICE) |
-| [Marigold Depth NF4](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/tree/e53b344b5aa5beec7c141bd5601decaaff0898c9) · e53b344b5a | 각 파츠의 깊이 추정과 레이어 순서 결정에 사용 | [LICENSE](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/LICENSE) · [NOTICE](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/NOTICE) |
+| [LayerDiff 3D NF4](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/tree/96f9311ff449dc86cfaba101ce4dfb4fd4958b80) · 96f9311ff4 | Generates body and face parts and transparent layers | [LICENSE](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/blob/96f9311ff449dc86cfaba101ce4dfb4fd4958b80/LICENSE) · [NOTICE](https://huggingface.co/24yearsold/seethroughv0.0.2_layerdiff3d_nf4/blob/96f9311ff449dc86cfaba101ce4dfb4fd4958b80/NOTICE) |
+| [Marigold Depth NF4](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/tree/e53b344b5aa5beec7c141bd5601decaaff0898c9) · e53b344b5a | Estimates the depth of each part and helps decide layer order | [LICENSE](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/LICENSE) · [NOTICE](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/NOTICE) |
 
-두 모델의 원본 고지에 기재된 기반 모델은 다음과 같습니다. 기본 설치는 위의 NF4 가중치에 포함된 구성 요소를 사용합니다.
+The original notices of the two models name the following base models. The default install uses the components contained in the NF4 weights above.
 
-| 기반 모델 · 제작자 | 사용된 부분 | 원본 고지상 이용 조건 |
+| Base model · creator | Part used | Terms in the original notice |
 |---|---|---|
-| [Animagine XL 4.0](https://huggingface.co/cagliostrolab/animagine-xl-4.0) · Cagliostro Labs | LayerDiff 3D의 UNet 학습 기반, 텍스트 인코더와 토크나이저 | CreativeML Open RAIL++-M |
-| [Stable Diffusion XL 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) · Stability AI | Animagine XL의 기반 모델 | CreativeML Open RAIL++-M |
-| [LayerDiffuse](https://huggingface.co/lllyasviel/LayerDiffuse_Diffusers) · Lvmin Zhang | 투명도 처리용 VAE 및 UNet의 어텐션 가중치 | CreativeML Open RAIL-M |
-| [SDXL-VAE-FP16-Fix](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) · madebyollin | LayerDiff 3D의 이미지 인코딩과 디코딩 | MIT |
-| [Marigold Depth v1.1](https://huggingface.co/prs-eth/marigold-depth-v1-1) · PRS, ETH Zürich | 깊이 추정 UNet의 학습 기반, VAE, 텍스트 인코더와 토크나이저 | Open RAIL++-M |
-| Stable Diffusion 2 · Stability AI 및 기여자 | Marigold의 기반 모델. [Marigold의 고지 참조](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/NOTICE) | CreativeML Open RAIL++-M, Attachment A의 사용 제한 포함 |
+| [Animagine XL 4.0](https://huggingface.co/cagliostrolab/animagine-xl-4.0) · Cagliostro Labs | Training base for LayerDiff 3D's UNet, text encoders and tokenizers | CreativeML Open RAIL++-M |
+| [Stable Diffusion XL 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) · Stability AI | Base model of Animagine XL | CreativeML Open RAIL++-M |
+| [LayerDiffuse](https://huggingface.co/lllyasviel/LayerDiffuse_Diffusers) · Lvmin Zhang | VAE for transparency and UNet attention weights | CreativeML Open RAIL-M |
+| [SDXL-VAE-FP16-Fix](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix) · madebyollin | Image encoding and decoding in LayerDiff 3D | MIT |
+| [Marigold Depth v1.1](https://huggingface.co/prs-eth/marigold-depth-v1-1) · PRS, ETH Zürich | Training base for the depth UNet, VAE, text encoder and tokenizer | Open RAIL++-M |
+| Stable Diffusion 2 · Stability AI and contributors | Base model of Marigold. [See Marigold's notice](https://huggingface.co/24yearsold/seethroughv0.0.1_marigold_nf4/blob/e53b344b5aa5beec7c141bd5601decaaff0898c9/NOTICE) | CreativeML Open RAIL++-M, including the use restrictions in Attachment A |
 
-추론에 필요한 [스케줄러 설정 파일](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/blob/main/scheduler/scheduler_config.json)은 `frankjoshua/juggernautXL_version6Rundiffusion`에서 받습니다. 이 저장소에서는 설정 JSON만 내려받습니다. 설치 시점의 기본 브랜치를 사용하므로 파일 버전은 달라질 수 있습니다.
+The [scheduler settings file](https://huggingface.co/frankjoshua/juggernautXL_version6Rundiffusion/blob/main/scheduler/scheduler_config.json) needed for inference comes from `frankjoshua/juggernautXL_version6Rundiffusion`. Only the settings JSON is downloaded from that repository. It uses the default branch at install time, so the file version may differ.
 
-### PSD2Live와 Cubism 출력
+### PSD2Live and Cubism output
 
-기본 설치는 [공식 Windows x64 포터블 ZIP](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0) 중 `PSD2Live-3.15.0-windows-x64-portable.zip`을 내려받아 SHA-256을 확인합니다. 포터블판에 포함된 Java 런타임으로 `io.github.psd2live.MainKt`를 별도 프로세스에서 실행하며, 텍스처 아틀라스 크기는 2048입니다. 편집기 실행 경로를 바꿔도 자동 리깅은 이 고정 버전을 사용합니다.
+The default install downloads `PSD2Live-3.15.0-windows-x64-portable.zip` from the [official Windows x64 portable releases](https://github.com/tsunehimatoi/psd2live/releases/tag/v3.15.0) and checks its SHA-256. It runs `io.github.psd2live.MainKt` in a separate process with the Java runtime included in the portable edition, using a texture atlas size of 2048. Automatic rigging uses this fixed version even if you change the editor path.
 
-PSD2Live 전체 프로그램은 [GPL-3.0](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/LICENSE)입니다. [해당 버전의 소스](https://github.com/tsunehimatoi/psd2live/tree/v3.15.0)와 [제3자 구성 요소 고지](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/THIRD_PARTY_NOTICES.md)에서 모듈별 조건을 확인할 수 있습니다. 이 앱은 PSD2Live의 MIT 모듈을 따로 이식하지 않았습니다. 공개 소스 ZIP에는 Live2D Cubism Editor나 SDK도 포함하지 않습니다.
+PSD2Live as a whole is licensed under [GPL-3.0](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/LICENSE). See the [source of this version](https://github.com/tsunehimatoi/psd2live/tree/v3.15.0) and its [third-party notices](https://github.com/tsunehimatoi/psd2live/blob/v3.15.0/THIRD_PARTY_NOTICES.md) for the terms of each module. This app does not port PSD2Live's MIT modules separately. The public source ZIP also does not include Live2D Cubism Editor or the SDK.
 
-### 설치 도구와 라이브러리
+### Install tools and libraries
 
-| 구성 요소 | 용도 |
+| Component | Purpose |
 |---|---|
-| [uv 관리형 Python](https://docs.astral.sh/uv/guides/install-python/) · [python-build-standalone](https://github.com/astral-sh/python-build-standalone) | 시스템에 호환 Python이 없을 때 GUI용 Python 3.14 준비 |
-| [imageio-ffmpeg 0.8.2](https://pypi.org/project/imageio-ffmpeg/0.8.2/) | Windows x64용 FFmpeg 실행 파일을 별도 설치 |
-| [CPython 3.14](https://www.python.org/), [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/), [pip](https://pip.pypa.io/) | Windows GUI 실행, 기본 가상환경과 패키지 설치 |
-| [Pillow 13.0.0](https://pypi.org/project/Pillow/13.0.0/) · MIT-CMU | 레이어 합성, 이미지 변형과 GIF·PNG 저장 |
-| [psd-tools 1.28.0](https://pypi.org/project/psd-tools/1.28.0/) · MIT | 편집기에서 PSD 픽셀 레이어 읽기 및 쓰기 |
-| [curl](https://curl.se/), [Astral uv 0.14.0](https://pypi.org/project/uv/0.14.0/) | 설치 파일과 모델 다운로드, 추론용 Python 3.12 환경 관리 |
-| [PyTorch 2.8.0 및 torchvision 0.23.0](https://download.pytorch.org/whl/cu128) | CUDA 12.8용 GPU 추론 환경 |
+| [Python managed by uv](https://docs.astral.sh/uv/guides/install-python/) · [python-build-standalone](https://github.com/astral-sh/python-build-standalone) | Provides Python 3.14 for the GUI when the system has no compatible version |
+| [imageio-ffmpeg 0.8.2](https://pypi.org/project/imageio-ffmpeg/0.8.2/) | Separate install of the FFmpeg executable for Windows x64 |
+| [CPython 3.14](https://www.python.org/), [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/), [pip](https://pip.pypa.io/) | Windows GUI, basic virtual environment and package install |
+| [Pillow 13.0.0](https://pypi.org/project/Pillow/13.0.0/) · MIT-CMU | Layer compositing, image transforms and saving GIF and PNG |
+| [psd-tools 1.28.0](https://pypi.org/project/psd-tools/1.28.0/) · MIT | Reading and writing PSD pixel layers in the editor |
+| [curl](https://curl.se/), [Astral uv 0.14.0](https://pypi.org/project/uv/0.14.0/) | Downloading installers and models, managing the Python 3.12 inference environment |
+| [PyTorch 2.8.0 and torchvision 0.23.0](https://download.pytorch.org/whl/cu128) | GPU inference environment for CUDA 12.8 |
 
 <details>
-<summary>See-through 전용 환경에 직접 설치하는 패키지와 버전</summary>
+<summary>Packages and versions installed directly into the See-through environment</summary>
 
-[engine.py](src/engine.py)의 `DEPS` 기준입니다. GUI의 [requirements.txt](requirements.txt)와 별도 환경이므로 같은 패키지의 버전이 다를 수 있습니다.
+Based on `DEPS` in [engine.py](src/engine.py). This environment is separate from the GUI's [requirements.txt](requirements.txt), so versions of the same package may differ.
 
 [pycocotools 2.0.11](https://pypi.org/project/pycocotools/2.0.11/) · [numpy 2.2.6](https://pypi.org/project/numpy/2.2.6/) · [pillow 12.1.1](https://pypi.org/project/pillow/12.1.1/) · [opencv-python 4.13.0.92](https://pypi.org/project/opencv-python/4.13.0.92/) · [pillow-jxl-plugin 1.3.7](https://pypi.org/project/pillow-jxl-plugin/1.3.7/) · [scipy 1.15.3](https://pypi.org/project/scipy/1.15.3/) · [scikit-learn 1.7.2](https://pypi.org/project/scikit-learn/1.7.2/) · [scikit-image 0.25.2](https://pypi.org/project/scikit-image/0.25.2/) · [einops 0.8.2](https://pypi.org/project/einops/0.8.2/) · [transformers 5.0.0](https://pypi.org/project/transformers/5.0.0/) · [diffusers 0.37.0](https://pypi.org/project/diffusers/0.37.0/) · [huggingface-hub 1.7.2](https://pypi.org/project/huggingface-hub/1.7.2/) · [tokenizers 0.22.2](https://pypi.org/project/tokenizers/0.22.2/) · [accelerate 1.13.0](https://pypi.org/project/accelerate/1.13.0/) · [safetensors 0.7.0](https://pypi.org/project/safetensors/0.7.0/) · [kornia 0.8.2](https://pypi.org/project/kornia/0.8.2/) · [omegaconf 2.3.0](https://pypi.org/project/omegaconf/2.3.0/) · [natsort 8.4.0](https://pypi.org/project/natsort/8.4.0/) · [termcolor 3.3.0](https://pypi.org/project/termcolor/3.3.0/) · [pyyaml 6.0.3](https://pypi.org/project/pyyaml/6.0.3/) · [psd-tools (composite) 1.14.2](https://pypi.org/project/psd-tools/1.14.2/) · [tqdm 4.67.3](https://pypi.org/project/tqdm/4.67.3/) · [bitsandbytes 0.49.2](https://pypi.org/project/bitsandbytes/0.49.2/) · [matplotlib 3.9.4](https://pypi.org/project/matplotlib/3.9.4/)
 
 </details>
 
-## 점검 및 배포
+## Checks and distribution
 
-프로젝트 루트에서 PowerShell로 실행합니다. 외부 프로그램 호출은 테스트에서 모의 실행합니다.
+Run these in PowerShell from the project root. The tests simulate calls to external programs.
 
-| 경로 | 용도 |
+| Path | Purpose |
 |---|---|
-| [src/](src/) | GUI, 모션, AI 추론 및 리깅 연동 |
-| [tests/](tests/) | 실행, 편집 및 내보내기 테스트 |
-| [tools/](tools/) | 소스 배포 ZIP 생성 |
-| `dist/` | 배포 ZIP 출력 위치 |
-| `docs/screenshots/`, `logs/` | 로컬 화면 캡처와 개발 로그. 공개 ZIP에서 제외합니다. |
+| [src/](src/) | GUI, motion, AI inference and rigging integration |
+| [tests/](tests/) | Run, editing and export tests |
+| [tools/](tools/) | Creates the source ZIP |
+| `dist/` | Output folder for the ZIP |
+| `docs/screenshots/`, `logs/` | Local screenshots and development logs. Not included in the public ZIP. |
 
 ~~~powershell
 .venv\Scripts\python.exe -X utf8 -m unittest discover -s tests -v
 .venv\Scripts\python.exe -X utf8 tools\package.py
 ~~~
 
-[배포 스크립트](tools/package.py)는 지정한 파일만 모아 `dist/LayerMotionStudio-source.zip`을 만듭니다. 배포 시 LICENSE와 NOTICE.md를 포함하세요.
+The [distribution script](tools/package.py) collects only the listed files into `dist/LayerMotionStudio-source.zip`. Include LICENSE and NOTICE.md when distributing.
 
 
-소스 ZIP에는 설치 및 연동 코드와 문서를 담습니다. 공개용 쿠마 예제를 제외한 개인 그림과 생성 결과, 외부 프로그램, AI 모델, 개인 설정은 포함하지 않습니다. 설치한 엔진이나 모델을 별도로 배포할 경우에는 각 원본의 라이선스와 고지를 확인하세요.
+The source ZIP contains the install and integration code and documentation. Except for the public Kuma example, it does not contain personal pictures or results, external programs, AI models or personal settings. If you distribute an installed engine or model separately, check the license and notices of each original.
