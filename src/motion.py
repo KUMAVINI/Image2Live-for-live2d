@@ -11,11 +11,11 @@ import engine
 import layers
 
 CLIPS={
-    "idle":("대기","편안하게 숨 쉬며 대기","대기|숨|호흡|가만|쉬는|편안|차분|기본|idle|breath"),
-    "blink":("눈 깜빡임","두 눈을 감았다 뜨기","눈|깜[빡박]|blink"),
-    "nod":("끄덕임","고개를 위아래로","끄덕|인사|긍정|위아래|동의|nod|yes"),
-    "shake":("도리도리","고개를 좌우로 흔들기","도리|흔들|아니|싫|거절|부정|좌우|shake|no\\b"),
-    "talk":("말하기","입을 움직이며 대화","말하|말해|대화|말한|입을|이야기|수다|talk|speak")
+    "idle":("대기","편안하게 숨 쉬며 대기","대기|숨|호흡|가만|쉬는|편안|차분|기본|idle|breath|\\brest|calm|待機|呼吸|息"),
+    "blink":("눈 깜빡임","두 눈을 감았다 뜨기","눈|깜[빡박]|blink|\\beyes?\\b|まばた|瞬き|目"),
+    "nod":("끄덕임","고개를 위아래로","끄덕|인사|긍정|위아래|동의|nod|\\byes\\b|\\bagree|うなず|頷|お辞儀|はい"),
+    "shake":("도리도리","고개를 좌우로 흔들기","도리|흔들|아니|싫|거절|부정|좌우|shake|no\\b|disagree|首を(?:横に)?振|首振|いいえ"),
+    "talk":("말하기","입을 움직이며 대화","말하|말해|대화|말한|입을|이야기|수다|talk|speak|話|喋|しゃべ|口を")
 }
 
 
@@ -49,18 +49,18 @@ def choose(text,available,forced=None):
     words=text.strip().lower()
     if not words:
         raise ValueError("예시처럼 원하는 동작을 적어 주세요.")
-    if re.search(r"하지 마|말고|않[고게]|말아|제외|하지마",words):
+    if re.search(r"하지 마|말고|않[고게]|말아|제외|하지마|don.?t\b|\bnot\b|without|except|ないで|せずに|以外",words):
         raise ValueError("원하는 동작만 짧게 적어 주세요.")
     matches=[forced] if forced in available else [k for k in available if re.search(CLIPS[k][2],words)]
     if not matches:
         raise ValueError("일치하는 원본 모션이 없어요. 목록을 확인하세요.")
     if len(matches)>1:
         raise ValueError("한 번에 모션 하나만 선택해 주세요.")
-    secs=re.search(r"(\d+(?:\.\d+)?)\s*(?:초|sec)",words)
-    reps=re.search(r"(\d+)\s*(?:번|회)",words)
-    n=int(reps[1]) if reps else 2 if "두번" in words.replace(" ","") else 3 if "세번" in words.replace(" ","") else 1
+    secs=re.search(r"(\d+(?:\.\d+)?)\s*(?:초|sec|s\b|秒)",words)
+    reps=re.search(r"(\d+)\s*(?:번|회|times|x\b|×|回)",words)
+    n=int(reps[1]) if reps else 2 if re.search(r"두\s*번|twice|two times|二回",words) else 3 if re.search(r"세\s*번|three times|三回",words) else 1
     key=matches[0]
-    length=float(secs[1]) if secs else available[key]*(1.5 if "천천" in words else .75 if "빠르" in words or "빨리" in words else 1)
+    length=float(secs[1]) if secs else available[key]*(1.5 if re.search("천천|slow|ゆっくり",words) else .75 if re.search("빠르|빨리|fast|quick|速く|早く",words) else 1)
     if not .2<=length<=60 or not 1<=n<=20:
         raise ValueError("한 번에 0.2~60초, 반복은 1~20회로 지정하세요.")
     return key,round(length,2),n

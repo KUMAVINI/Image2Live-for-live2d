@@ -10,6 +10,10 @@ if __name__ == "__main__":
         import ctypes
         import traceback
 
+        try:
+            from language import tr
+        except Exception:
+            tr = str
         log = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "LayerMotionStudio" / "startup.log"
         try:
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -20,7 +24,7 @@ if __name__ == "__main__":
         if sys.stderr is not None:
             traceback.print_exception(kind, error, tb)
         if os.name == "nt":
-            ctypes.windll.user32.MessageBoxW(0, f"{error}\n\n{detail}", "Layer Motion Studio 실행 오류", 16)
+            ctypes.windll.user32.MessageBoxW(0, tr(f"{error}\n\n{detail}"), tr("Layer Motion Studio 실행 오류"), 16)
 
     sys.excepthook = startup_error
 
@@ -42,7 +46,8 @@ from activity import Activity
 from creation import Creation, restore_hood
 from director import direct
 from playback import Playback, write_clip
-from workspace import after, application, button, label, layout, pixmap, prompt, stack
+from workspace import after, application, button, label, layout, pixmap, prompt, speak, stack
+from language import Raw, tr
 
 
 class Studio(Playback,Creation,Q.QMainWindow):
@@ -232,7 +237,33 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.show_title(title)
         self.refresh()
 
+    def translate(self,code):
+        """Build the window again in another language. The work stays as it is."""
+        if self.play:
+            self.preview()
+        demo=self.parts[0].name==tr("쿠마") and not self.origin and not self.dirty
+        speak(application(),code)
+        old=self.activity
+        old.clock.stop()
+        pending=self.gallery.prompted
+        layout(self)
+        self.activity=Activity(self)
+        if old.active:
+            self.activity.show(old.title,"",old.percent,old.log)
+            self.activity.step,self.activity.desc,self.activity.since=old.step,old.desc,old.since
+        if demo:
+            self.parts[0].name=tr("쿠마")
+        self.update_tools()
+        self.gallery.prompted=pending
+        if self.frames:
+            self.gallery.seconds.setValue(self.duration)
+            self.gallery.repeat.setValue(self.repeat)
+        self.show_title(self.heading)
+        self.refresh()
+        self.setFocus()
+
     def show_title(self,title):
+        self.heading=title
         self.info.setText(f"{self.size[0]} × {self.size[1]}     /     {title}")
 
     @property
@@ -241,7 +272,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     def update_selection(self):
         self.list.rebuild()
-        self.name.setText(self.part.name)
+        self.name.setText(Raw(self.part.name))
         self.effects.setText(f"불투명도   {round(self.part.opacity*100/255)}%")
 
     def refresh(self):

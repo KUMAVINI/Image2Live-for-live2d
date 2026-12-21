@@ -17,6 +17,7 @@ import layers
 import cutout
 import rigging
 import setup_tools
+from language import tr
 
 
 
@@ -581,7 +582,7 @@ def attach_outline(original,parts):
             image.alpha_composite(part.image,(part.x-l,part.y-t))
             result[index-1]=layers.Part(part.name,image,l,t)
         else:
-            detached=layers.Part("원본 윤곽 보완",image,l,t)
+            detached=layers.Part(tr("원본 윤곽 보완"),image,l,t)
     if (need & (owner==0)).any():
         result.insert(0,detached)
     return result

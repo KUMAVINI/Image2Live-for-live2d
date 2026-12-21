@@ -10,6 +10,7 @@ from math import cos, sin
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 import themes as T
+from language import tr
 from workspace import after, line_pen
 
 
@@ -100,7 +101,7 @@ class Activity(Q.QWidget):
         self.clock=QtCore.QTimer(self)
         self.clock.setInterval(40)
         self.clock.timeout.connect(self.refresh)
-        self.stop=Q.QPushButton("작업 중단",self)
+        self.stop=Q.QPushButton(tr("작업 중단"),self)
         self.stop.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.stop.setCursor(Qt.CursorShape.PointingHandCursor)
         self.stop.setStyleSheet("QPushButton{background:#493046;color:#ffd0db;padding:3px 10px}"
@@ -176,7 +177,7 @@ class Activity(Q.QWidget):
         state=self.state() if self.active else None
         self.stop.setVisible(state is not None)
         if state is not None:
-            self.stop.setText("중단 중…" if state else "작업 중단")
+            self.stop.setText(tr("중단 중…" if state else "작업 중단"))
             self.stop.setEnabled(not state)
             size=self.stop.sizeHint()
             card=self.card()
@@ -243,7 +244,7 @@ class Activity(Q.QWidget):
         font.setBold(True)
         p.setFont(font)
         p.setPen(QtGui.QColor(color))
-        value=QtGui.QFontMetrics(font).elidedText(value,Qt.TextElideMode.ElideRight,int(w))
+        value=QtGui.QFontMetrics(font).elidedText(tr(value),Qt.TextElideMode.ElideRight,int(w))
         p.drawText(QtCore.QRectF(x,y,w,h),align|Qt.AlignmentFlag.AlignVCenter,value)
 
     def paint_card(self,p,t):

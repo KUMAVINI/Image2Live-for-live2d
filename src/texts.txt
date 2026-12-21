@@ -1,0 +1,835 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
+# SPDX-License-Identifier: GPL-3.0-only
+# Korean¦English¦Japanese. {} takes any words, {#} a number and {=} a name that stays as it is.
+PSD 읽기¦Reading PSD¦PSDを読み込み中
+좌우 파츠 분석¦Analyzing left and right parts¦左右のパーツを解析中
+움직임과 변형 생성¦Creating movement and deformation¦動きと変形を作成中
+텍스처 배치¦Placing textures¦テクスチャを配置中
+MOC3 출력¦Writing MOC3¦MOC3を出力中
+CMO3 저장¦Saving CMO3¦CMO3を保存中
+모델 검증 완료¦Model checked¦モデルの検証完了
+작업 중단 중…¦Stopping…¦作業を中断中…
+작업 중단에 실패했어요. 다시 시도하세요.¦Could not stop the work. Please try again.¦作業を中断できませんでした。もう一度お試しください。
+제작을 중단했습니다. 완료되지 않은 결과는 적용하지 않았어요.¦Stopped. Unfinished results were not applied.¦制作を中断しました。未完成の結果は適用していません。
+작업 중단¦Stop¦作業を中断
+PSD2Live 설치¦Installing PSD2Live¦PSD2Liveのインストール
+중단 중…¦Stopping…¦中断中…
+처리 중¦Working¦処理中
+{}/{} 단계¦Step {}/{}¦{}/{} 段階
+단계 진행률¦Step progress¦段階の進行率
+경과  {}:{}¦Time  {}:{}¦経過  {}:{}
+파츠 PSD가 생성되지 않았습니다.¦No part PSD was created.¦パーツPSDが作成されませんでした。
+분리한 파츠가 부족합니다. 정면 캐릭터 그림으로 다시 시도하세요.¦Too few parts were separated. Try again with a front-facing character.¦分離したパーツが足りません。正面のキャラクターの絵でもう一度お試しください。
+원본과 겹치는 파츠가 부족합니다. 원본 크기를 확인하세요.¦Too few parts overlap the original. Check the size of the original.¦原画と重なるパーツが足りません。原画のサイズを確認してください。
+AI 시작 중¦Starting AI¦AIを起動中
+3/3  PSD 조립¦3/3  Building the PSD¦3/3  PSDを組み立て中
+2/3  깊이와 순서 계산¦2/3  Estimating depth and order¦2/3  奥行きと順序を計算中
+1/3  몸과 얼굴 파츠 분리¦1/3  Separating body and face parts¦1/3  体と顔のパーツを分離中
+1/3  얼굴 파츠 분리¦1/3  Separating face parts¦1/3  顔のパーツを分離中
+1/3  몸 파츠 분리¦1/3  Separating body parts¦1/3  体のパーツを分離中
+모델을 GPU에 불러오는 중¦Loading the model onto the GPU¦モデルをGPUに読み込み中
+설치 중…¦Installing…¦インストール中…
+작업 중…¦Working…¦作業中…
+다른 그림으로 시작¦Start with Another Picture¦別の絵で始める
+AI 엔진 설치¦Install AI Engine¦AIエンジンをインストール
+See-through NF4   •   준비 완료¦See-through NF4   •   Ready¦See-through NF4   •   準備完了
+직접 지정한 See-through¦Your own See-through¦自分で指定したSee-through
+See-through   •   설치 필요¦See-through   •   Not installed¦See-through   •   未インストール
+일반¦General¦一般
+파츠 분리 AI 설치¦Installing part separation AI¦パーツ分離AIのインストール
+FFmpeg 설치¦Installing FFmpeg¦FFmpegのインストール
+기본 도구 설치¦Installing basic tools¦基本ツールのインストール
+설치 복구¦Repair Install¦インストールを修復
+필수 구성 요소 설치¦Installing required components¦必須コンポーネントのインストール
+설치 상태 확인 중¦Checking the install¦インストール状態を確認中
+   ·   설치 상태를 확인합니다.¦Checking the install.¦インストール状態を確認します。
+포터블판 다운로드 및 검증¦Downloading and checking the portable edition¦ポータブル版をダウンロードして検証中
+PSD2Live 3.15.0 다운로드 및 설치 중…¦Downloading and installing PSD2Live 3.15.0…¦PSD2Live 3.15.0をダウンロードしてインストール中…
+파츠가 한 개입니다. 먼저 자동 제작 또는 직접 배경 제거를 선택하세요.¦There is only one part. Create automatically or remove the background first.¦パーツが1つだけです。先に自動制作または背景の手動除去を選んでください。
+PSD2Live 자동 리깅¦PSD2Live automatic rigging¦PSD2Live自動リギング
+모델 준비 중¦Preparing the model¦モデルを準備中
+PSD2Live   ·   메시, 움직임, 물리 효과와 Cubism 모델 생성 중…¦PSD2Live   ·   Creating meshes, movement, physics and the Cubism model…¦PSD2Live   ·   メッシュ、動き、物理演算、Cubismモデルを作成中…
+PSD2Live 작업 실패   ·   ¦PSD2Live failed¦PSD2Liveの作業に失敗
+rigging.log 확인¦check rigging.log¦rigging.logを確認
+눈꺼풀 움직임 계산 오류 · 눈 파츠의 위치와 분리 상태를 확인하세요.¦Could not calculate the eyelid movement · Check the position and separation of the eye parts.¦まぶたの動きの計算エラー · 目のパーツの位置と分離状態を確認してください。
+설치에 실패했습니다.¦The install failed.¦インストールに失敗しました。
+리깅에 실패했습니다. PSD와 LMS는 보존했습니다.\n파츠 조정 후 다시 리깅할 수 있어요.¦Rigging failed. The PSD and LMS were kept.\nAdjust the parts and rig again.¦リギングに失敗しました。PSDとLMSは残しています。\nパーツを調整して再リギングできます。
+\n\n결과 폴더를 열까요?¦Open the result folder?¦結果フォルダーを開きますか？
+PSD2Live 설치 완료   ·   자동 리깅을 사용할 수 있어요.¦PSD2Live installed   ·   Automatic rigging is ready.¦PSD2Liveのインストール完了   ·   自動リギングを使えます。
+입 모양¦mouth shapes¦口の形
+시선 연결¦eye tracking¦視線の連動
+그리기 순서¦drawing order¦描画順
+경고 {#}건¦{} warnings¦警告{}件
+경고 {#}건 {}¦{} warnings: {}¦警告{}件 {}
+CMO3 · MOC3 생성 완료¦CMO3 · MOC3 created¦CMO3 · MOC3の作成完了
+모델 저장 완료¦Model saved¦モデルの保存完了
+AI 설치¦AI Setup¦AIインストール
+캐릭터 한 명이 그려진 그림을 선택하세요¦Choose a picture of a single character¦キャラクターが1人だけの絵を選んでください
+파일을 열 수 없어요¦Could not open the file¦ファイルを開けません
+진행 중인 작업이 끝나면 배경을 편집할 수 있어요.¦You can edit the background when the current work finishes.¦進行中の作業が終わると背景を編集できます。
+AI 파츠 분리¦AI part separation¦AIパーツ分離
+모델을 불러오는 중¦Loading the model¦モデルを読み込み中
+AI 제작 시작   ·   로컬에서 파츠를 분리합니다.¦AI started   ·   Separating parts on this PC.¦AI制作を開始   ·   このPCでパーツを分離します。
+   ·   다른 그림을 열면 결과는 별도 폴더에 저장합니다.¦If you open another picture, the result is saved in its own folder.¦別の絵を開くと、結果は別のフォルダーに保存されます。
+설치 로그를 확인하세요.¦Check the install log.¦インストールログを確認してください。
+환경 설정 → AI 설치에서 다시 시도하세요.¦Try again in Settings → AI Setup.¦環境設定 → AIインストールでもう一度お試しください。
+{} 실패¦{} failed¦{}に失敗
+다시 시도¦Try Again¦再試行
+로그 폴더 열기¦Open Log Folder¦ログフォルダーを開く
+닫기¦Close¦閉じる
+분리 AI 설치 완료 · 그림을 열고 파츠 분리만 버튼을 누르세요.¦Separation AI installed · Open a picture and press Separate Only.¦分離AIのインストール完了 · 絵を開いて「パーツ分離のみ」を押してください。
+PSD2Live와 FFmpeg 설치 완료   ·   파츠가 나뉜 PSD를 열어 모델을 만들 수 있어요.¦PSD2Live and FFmpeg installed   ·   Open a layered PSD to create a model.¦PSD2LiveとFFmpegのインストール完了   ·   パーツ分けされたPSDを開いてモデルを作成できます。
+설치 완료   ·   그림을 열고 자동 배경 제거 후 제작을 누르세요.¦Installed   ·   Open a picture and press Remove Background and Create.¦インストール完了   ·   絵を開いて「背景を自動除去して制作」を押してください。
+작업 실패   ·   ¦Failed¦作業に失敗
+AI 작업 실패¦AI work failed¦AI作業に失敗
+GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?¦Check GPU memory and the installed models.\nOpen the folder with the log?¦GPUメモリーとモデルのインストール状態を確認してください。\nログのあるフォルダーを開きますか？
+편집 중인 그림을 유지했어요. 결과 폴더에서 input.psd를 열 수 있어요.¦The picture you are editing was kept. Open input.psd from the result folder.¦編集中の絵をそのまま残しました。結果フォルダーのinput.psdを開けます。
+결과 읽기 실패   ·   ¦Could not read the result¦結果の読み込みに失敗
+AI 결과 확인¦Check the AI result¦AIの結果を確認
+AI 캐릭터¦AI character¦AIキャラクター
+분리 원본으로 다시 보정했습니다. 파츠를 확인하고 모델 만들기를 누르세요.¦Corrected again from the original separation. Check the parts and press Create Model.¦分離の原本から補正し直しました。パーツを確認して「モデルを作成」を押してください。
+파츠 분리 완료 · 내보내기에서 PSD로 저장하거나 모델 만들기로 리깅하세요.¦Parts separated · Export a PSD or rig with Create Model.¦パーツ分離完了 · PSDで書き出すか「モデルを作成」でリギングしてください。
+배경과 소품¦Background & Props¦背景と小物
+제거 영역 표시¦Show Removed Area¦除去領域を表示
+맞춤¦Fit¦全体
+경계 기준¦Border threshold¦境界の基準
+원래 경계¦Original¦元の境界
+간편 채우기¦Simple Fill¦簡易塗り
+배경만 보기¦Background Only¦背景のみ表示
+배경 PNG 저장¦Save Background PNG¦背景PNGを保存
+↶ 실행 취소¦↶ Undo¦↶ 元に戻す
+↷ 다시 실행¦↷ Redo¦↷ やり直し
+원본으로¦Reset¦原画に戻す
+01    배경¦01    Background¦01    背景
+투명하게 제거¦Make transparent¦透明にする
+원래 배경 유지 · AI로 빈자리 채우기¦Keep background · fill gaps with AI¦元の背景を維持 · AIで空白を埋める
+다른 배경 이미지 선택¦Choose another background¦別の背景画像を選択
+자동 제거 후 바로 제작¦Remove and Create Now¦自動除去してすぐ制作
+자동 분리 미리보기¦Preview Separation¦自動分離プレビュー
+02    경계와 소품¦02    Border and props¦02    境界と小物
+복원 B¦Restore B¦復元 B
+지우기 E¦Erase E¦消去 E
+모자 H¦Hat H¦帽子 H
+올가미 L¦Lasso L¦投げ縄 L
+브러시 크기   [  /  ]¦Brush size   [  /  ]¦ブラシサイズ   [  /  ]
+모자 착용 · 머리 분석 범위 확대¦Wearing a hat · wider head analysis¦帽子あり · 頭の解析範囲を拡大
+모자 · 머리 장식 원본 색 유지¦Keep hat and hair accessory colors¦帽子 · 頭の飾りの元の色を維持
+파츠 분리만 · 자동 리깅 끄기¦Separate only · no rigging¦パーツ分離のみ · 自動リギングなし
+캐릭터만 PNG 저장¦Save Character PNG¦キャラクターのみPNG保存
+기존 파츠에 배경만 적용¦Apply Background to Current Parts¦既存のパーツに背景のみ適用
+이대로 AI 제작¦Create with AI¦この状態でAI制作
+기존 투명 영역을 유지합니다. 필요하면 경계를 다듬으세요.¦The transparent area is kept. Refine the border if needed.¦元の透明領域を維持します。必要なら境界を整えてください。
+원본에서 직접 지우거나 올가미로 둘러 그리세요. 자동 제거는 버튼을 눌렀을 때만 실행합니다.¦Erase directly or draw around an area with the lasso. Automatic removal runs only when you press its button.¦原画を直接消すか、投げ縄で囲んでください。自動除去はボタンを押したときだけ実行します。
+기본¦Basic¦基本
+처음 선택할 때 모델을 내려받습니다.¦The model is downloaded when you first choose it.¦初めて選ぶときにモデルをダウンロードします。
+환경 설정 → AI 설치에서 기본 환경을 먼저 설치하세요.¦Install the default environment in Settings → AI Setup first.¦先に環境設定 → AIインストールで基本環境を入れてください。
+BiRefNet HR-Matting (444 MB) 및 timm¦BiRefNet HR-Matting (444 MB) and timm¦BiRefNet HR-Matting (444 MB)とtimm
+배경 제거 모델 설치¦Install background removal model¦背景除去モデルのインストール
+{}을 설치할까요? 모델과 실행 코드를 내려받고 이후에는 오프라인으로 처리합니다.¦Install {}? The model and its code are downloaded once, then it runs offline.¦{}をインストールしますか？モデルと実行コードをダウンロードし、その後はオフラインで処理します。
+{} 설치 중…¦Installing {}…¦{}をインストール中…
+AI 환경의 Python 실행 경로를 확인하세요.¦Check the path of the AI environment's Python.¦AI環境のPythonの実行パスを確認してください。
+모델 설치 실패 · 인터넷 연결과 저장 공간을 확인하고 다시 선택하세요.¦Could not install the model · Check your connection and free space, then choose it again.¦モデルのインストールに失敗 · 接続と空き容量を確認して、もう一度選んでください。
+Anime · 애니 캐릭터 전용¦Anime · for anime characters¦Anime · アニメキャラクター専用
+BiRefNet · 고정밀 경계¦BiRefNet · precise borders¦BiRefNet · 高精度の境界
+기본 · OpenCV¦Basic · OpenCV¦基本 · OpenCV
+  |  자동 분리 미리보기를 눌러 결과를 확인하세요.¦Press Preview Separation to check the result.¦「自動分離プレビュー」を押して結果を確認してください。
+이번 창에서만 선택한 모델을 사용합니다.¦The chosen model is used in this window only.¦選んだモデルはこの画面でのみ使います。
+환경 설정 → AI 설치에서 엔진을 설치한 후 이용하세요.¦Install the engine in Settings → AI Setup first.¦環境設定 → AIインストールでエンジンを入れてからご利用ください。
+작업이 끝나면 닫을 수 있어요. 자동 분리 중에는 작업 중단을 누르세요.¦You can close this when the work finishes. Press Stop to cancel automatic separation.¦作業が終わると閉じられます。自動分離中は「作業を中断」を押してください。
+빠진 머리카락이나 옷을 칠해 복원하세요.¦Paint missing hair or clothes to restore them.¦欠けた髪や服を塗って復元してください。
+지우려는 곳만 칠하세요. 실수한 부분은 복원 브러시로 되돌릴 수 있어요.¦Paint only what you want to erase. The restore brush brings back mistakes.¦消したい部分だけを塗ってください。間違えた部分は復元ブラシで戻せます。
+지울 영역을 둘러 그린 뒤 놓으세요. 시작점과 끝점을 연결해 안쪽만 지웁니다.¦Draw around the area to erase and release. The ends are joined and only the inside is erased.¦消す領域を囲んで離してください。始点と終点をつなぎ、内側だけを消します。
+모자나 소품의 보이는 면을 칠하세요. 표시한 부분은 맨 위에 별도 파츠로 추가됩니다.¦Paint the visible surface of a hat or prop. The marked area is added on top as a separate part.¦帽子や小物の見える面を塗ってください。印を付けた部分は一番上に別パーツとして追加されます。
+배경만 적용할 때는 브러시 편집이 반영되지 않습니다. 원본으로 돌아간 뒤 적용하세요.¦Brush edits are not included when only the background is applied. Reset first, then apply.¦背景のみ適用する場合、ブラシの編集は反映されません。原画に戻してから適用してください。
+고정 배경을 변경했어요. Ctrl+S로 프로젝트에 저장하세요.¦Fixed background changed. Press Ctrl+S to save it in the project.¦固定背景を変更しました。Ctrl+Sでプロジェクトに保存してください。
+배경 채우기 미리보기¦Preview Background Fill¦背景の塗りをプレビュー
+파츠 분리만 실행¦Run Separation Only¦パーツ分離のみ実行
+배경 포함 제작¦Create with Background¦背景を含めて制作
+배경 포함 파츠 분리¦Separate with Background¦背景を含めてパーツ分離
+자동 제거 후 파츠 분리¦Remove and Separate Parts¦自動除去してパーツ分離
+원래 배경 채우기¦Fill Original Background¦元の背景を埋める
+배경 저장¦Save Background¦背景を保存
+원본을 보존하려면 다른 이름을 선택하세요.¦Choose another name to keep the original.¦原本を残すため、別の名前を選んでください。
+캐릭터가 없는 배경을 PNG로 저장했어요.¦Saved the background without the character as a PNG.¦キャラクターのいない背景をPNGで保存しました。
+간편 채우기는 주변 색을 사용합니다.¦Simple Fill uses the surrounding colors.¦簡易塗りは周囲の色を使います。
+Big-LaMa로 배경 무늬를 추정합니다.¦Big-LaMa estimates the background pattern.¦Big-LaMaで背景の模様を推定します。
+고정 배경¦Fixed background¦固定背景
+배경 이미지를 열지 못했어요. 다른 파일을 선택하세요.¦Could not open the background image. Choose another file.¦背景画像を開けませんでした。別のファイルを選んでください。
+배경 채우기 미리보기를 누르세요. 이미 분리된 그림은 배경이 있는 원본을 선택하세요.¦Press Preview Background Fill. If the picture is already cut out, choose the original with its background.¦「背景の塗りをプレビュー」を押してください。すでに切り抜いた絵の場合は、背景のある原画を選んでください。
+체크 무늬는 투명 영역입니다.¦The checkerboard shows transparent areas.¦市松模様は透明領域です。
+분리 전 원본 그림 선택 · 같은 구도와 크기¦Choose the original picture · same composition and size¦分離前の原画を選択 · 同じ構図とサイズ
+원래 배경을 채우려면 배경이 있는 같은 구도의 원본 그림이 필요합니다.¦To fill the original background, you need the original picture with its background and the same composition.¦元の背景を埋めるには、同じ構図で背景のある原画が必要です。
+원본을 열지 못했어요. PNG, JPG 또는 WEBP 파일을 확인하세요.¦Could not open the original. Check that it is a PNG, JPG or WEBP file.¦原画を開けませんでした。PNG、JPG、WEBPファイルか確認してください。
+투명 배경입니다. 분리 전 배경이 포함된 원본을 선택하세요.¦The background is transparent. Choose the original that includes its background.¦背景が透明です。背景を含む分離前の原画を選んでください。
+배경 영역이 없어요. 지우기로 캐릭터 주변 배경을 먼저 분리하세요.¦There is no background area. Erase the background around the character first.¦背景の領域がありません。先に消去でキャラクターの周りの背景を分離してください。
+AI 배경 채우기¦AI background fill¦AI背景塗り
+Big-LaMa 모델(206 MB)을 설치할까요? 설치 후 오프라인에서 실행합니다. 간편 채우기는 별도 모델이 필요 없습니다.¦Install the Big-LaMa model (206 MB)? It runs offline once installed. Simple Fill needs no model.¦Big-LaMaモデル(206 MB)をインストールしますか？その後はオフラインで動きます。簡易塗りに追加モデルは不要です。
+부드러운 경계¦Soft border¦やわらかい境界
+오른쪽으로 갈수록 배경을 더 지워요. 머리카락이 잘리면 왼쪽으로 옮기세요.¦Move right to erase more background. If hair is cut off, move left.¦右に動かすほど背景を多く消します。髪が切れる場合は左に動かしてください。
+작업을 중단하거나 완료한 뒤 실행 취소할 수 있어요.¦You can undo after the work is stopped or finished.¦作業を中断または完了すると元に戻せます。
+그리던 올가미를 취소했어요.¦Lasso cancelled.¦描いていた投げ縄を取り消しました。
+실행 취소¦Undo¦元に戻す
+다시 실행¦Redo¦やり直し
+{}할 편집이 없어요.¦{}: nothing left.¦{}: 対象の編集がありません。
+{}   ·   되돌리기 {}회   ·   다시 실행 {}회¦{}   ·   Undo {}   ·   Redo {}¦{}   ·   元に戻す {}回   ·   やり直し {}回
+올가미 영역을 지웠어요. Ctrl+Z로 되돌릴 수 있어요.¦Erased the lasso area. Ctrl+Z undoes it.¦投げ縄の領域を消しました。Ctrl+Zで戻せます。
+자동 분리에는 환경 설정 → AI 설치가 필요합니다. 브러시로 직접 지울 수도 있어요.¦Automatic separation needs Settings → AI Setup. You can also erase with the brush.¦自動分離には環境設定 → AIインストールが必要です。ブラシで直接消すこともできます。
+자동 분리 중 · 끝나면 바로 제작합니다.¦Separating · Creation starts when this finishes.¦自動分離中 · 終わるとすぐに制作します。
+캐릭터 영역을 분리한 뒤 배경을 채웁니다.¦The character is separated first, then the background is filled.¦キャラクター領域を分離してから背景を埋めます。
+Big-LaMa · 배경을 복원하고 있어요…¦Big-LaMa · Restoring the background…¦Big-LaMa · 背景を復元しています…
+배경을 계산하고 있어요…¦Calculating the background…¦背景を計算しています…
+AI 환경의 Python 실행 경로를 확인해 주세요.¦Check the path of the AI environment's Python.¦AI環境のPythonの実行パスを確認してください。
+배경 채우기¦Fill background¦背景を埋める
+배경 분리¦Separate background¦背景分離
+Big-LaMa로 빈자리를 그리는 중¦Drawing the gaps with Big-LaMa¦Big-LaMaで空白を描画中
+주변 색으로 빈자리를 채우는 중¦Filling the gaps with nearby colors¦周囲の色で空白を塗りつぶし中
+Anime · 캐릭터 경계를 찾는 중¦Anime · Finding the character's border¦Anime · キャラクターの境界を検出中
+BiRefNet · 머리카락 경계를 찾는 중¦BiRefNet · Finding the hair border¦BiRefNet · 髪の境界を検出中
+캐릭터 경계를 찾는 중¦Finding the character's border¦キャラクターの境界を検出中
+배경 작업을 중단했어요. 이전 선택을 유지합니다.¦Background work stopped. The previous selection is kept.¦背景の作業を中断しました。以前の選択を維持します。
+배경 채우기 실패 · 주변 배경을 충분히 남기거나 간편 채우기를 선택하세요.¦Could not fill the background · Leave more of it around the character or use Simple Fill.¦背景の塗りに失敗 · 周囲の背景を十分に残すか、簡易塗りを選んでください。
+GPU 메모리가 부족합니다. 다른 GPU 작업을 종료하거나 기본 모드를 선택하세요.¦Not enough GPU memory. Close other GPU work or choose the basic mode.¦GPUメモリーが足りません。他のGPU作業を終了するか、基本モードを選んでください。
+AI 배경 제거 실패 · 다른 모델이나 기본 모드로 다시 시도하세요.¦AI background removal failed · Try another model or the basic mode.¦AI背景除去に失敗 · 別のモデルか基本モードでもう一度お試しください。
+분리 실패 · 캐릭터와 배경을 각각 표시하거나 AI 환경의 OpenCV 설치를 확인하세요.¦Separation failed · Mark the character and background, or check OpenCV in the AI environment.¦分離に失敗 · キャラクターと背景をそれぞれ印付けするか、AI環境のOpenCVを確認してください。
+배경만 보기로 확인한 뒤 ‘이대로 AI 제작’을 누르세요. 배경은 모션과 GIF에서 고정됩니다.¦Check it with Background Only, then press Create with AI. The background stays fixed in motions and GIFs.¦「背景のみ表示」で確認してから「この状態でAI制作」を押してください。背景はモーションとGIFで固定されます。
+배경만 보기로 확인한 뒤 ‘기존 파츠에 배경만 적용’을 누르세요.¦Check it with Background Only, then press Apply Background to Current Parts.¦「背景のみ表示」で確認してから「既存のパーツに背景のみ適用」を押してください。
+배경을 찾지 못했어요. 지우기 브러시로 배경을 표시하세요.¦No background found. Mark it with the erase brush.¦背景が見つかりませんでした。消去ブラシで背景に印を付けてください。
+자동 분리 범위가 불확실해 제작을 멈췄어요. 원본으로 돌아가 직접 선택하세요.¦Stopped because the separated area is uncertain. Reset and select it yourself.¦自動分離の範囲が不確かなため制作を止めました。原画に戻して自分で選んでください。
+  |  빠진 부분은 복원으로, 남은 배경은 지우기로 다듬으세요. 휠로 확대 · 휠 버튼으로 이동¦Restore missing parts and erase leftover background. Wheel zooms · wheel button moves¦欠けた部分は復元、残った背景は消去で整えてください。ホイールで拡大 · ホイールボタンで移動
+체크무늬는 투명 영역입니다. 복원과 지우기로 고치세요. 휠로 확대 · 휠 버튼으로 이동¦The checkerboard is transparent. Fix it with restore and erase. Wheel zooms · wheel button moves¦市松模様は透明領域です。復元と消去で直してください。ホイールで拡大 · ホイールボタンで移動
+캐릭터 저장¦Save Character¦キャラクターを保存
+투명 PNG를 저장했어요.¦Saved a transparent PNG.¦透過PNGを保存しました。
+남은 캐릭터가 없어요. 복원하거나 원본으로 돌아가세요.¦Nothing of the character is left. Restore it or press Reset.¦キャラクターが残っていません。復元するか原画に戻してください。
+환경 설정 → AI 설치에서 먼저 엔진을 설치하세요. 현재 결과는 PNG로 저장할 수 있습니다.¦Install the engine in Settings → AI Setup first. You can save the current result as a PNG.¦先に環境設定 → AIインストールでエンジンを入れてください。現在の結果はPNGで保存できます。
+자동 리깅을 위해 PSD2Live 포터블판을 다운로드합니다.¦The PSD2Live portable edition is downloaded for automatic rigging.¦自動リギングのためPSD2Liveのポータブル版をダウンロードします。
+새로 분리하기¦Separate again¦新しく分離する
+현재 파츠를 한 장으로 합쳐 다시 분리합니다. 저장하지 않은 편집은 대체됩니다.¦The current parts are merged into one picture and separated again. Unsaved edits are replaced.¦現在のパーツを1枚にまとめて分離し直します。未保存の編集は置き換えられます。
+새로 분리¦Separate Again¦新しく分離
+모델 파라미터 확인¦Checking model parameters¦モデルのパラメーターを確認
+파일 변환¦Converting files¦ファイル変換
+템플릿 저장¦Save Template¦テンプレート保存
+키프레임 기록¦Recording keyframes¦キーフレームを記録
+템플릿 적용¦Apply Template¦テンプレート適用
+물리 효과 기록¦Recording physics¦物理演算を記録
+WAV 입 모양 분석¦Analyzing mouth shapes in the WAV¦WAVの口の形を解析
+모델과 모션 파일 생성¦Creating model and motion files¦モデルとモーションのファイルを作成
+모션 확인¦Checking the motion¦モーションを確認
+미리보기 렌더링¦Rendering the preview¦プレビューをレンダリング
+파츠 틈새 보정¦Correcting gaps between parts¦パーツのすき間を補正
+모델 분석¦Analyzing the model¦モデルを解析
+내보내기¦Export¦書き出し
+모션 제작¦Creating motion¦モーション制作
+PSD2Live 시작 중¦Starting PSD2Live¦PSD2Liveを起動中
+{#}프레임¦{} frames¦{}フレーム
+결과 파일을 만들지 못했습니다.¦No result file was created.¦結果ファイルを作成できませんでした。
+모션 저장 완료   ·   ¦Motion saved¦モーションの保存完了
+PSD2Live 립싱크 · WAV 선택¦PSD2Live lip sync · Choose a WAV¦PSD2Liveリップシンク · WAVを選択
+0.2~60초 길이의 WAV를 선택하세요.¦Choose a WAV between 0.2 and 60 seconds long.¦長さ0.2〜60秒のWAVを選んでください。
+WAV 파일 확인¦Check the WAV file¦WAVファイルを確認
+PSD2Live 립싱크¦PSD2Live lip sync¦PSD2Liveリップシンク
+입 벌림 강도 (0.1~3) · 소리는 GIF에 포함되지 않아요.¦Mouth opening strength (0.1–3) · GIFs do not include sound.¦口の開き具合 (0.1〜3) · GIFに音は含まれません。
+PyTorch CUDA 연산 확인¦Checking PyTorch CUDA¦PyTorch CUDAの計算を確認
+PyTorch가 GPU를 사용할 수 없습니다. NVIDIA 드라이버를 업데이트하고 설치 복구를 실행하세요.¦PyTorch cannot use the GPU. Update the NVIDIA driver and run Repair Install.¦PyTorchがGPUを使えません。NVIDIAドライバーを更新し、インストールを修復してください。
+CUDA · See-through 설치 확인 중¦Checking CUDA · See-through¦CUDA · See-throughのインストールを確認中
+AI 준비 완료¦AI ready¦AIの準備完了
+2/5   독립 Python 3.12 설치¦2/5   Installing a private Python 3.12¦2/5   専用のPython 3.12をインストール
+3/5   PyTorch CUDA 12.8 설치¦3/5   Installing PyTorch CUDA 12.8¦3/5   PyTorch CUDA 12.8をインストール
+4/5   추론 라이브러리 설치¦4/5   Installing inference libraries¦4/5   推論ライブラリーをインストール
+5/5   모델 준비¦5/5   Preparing models¦5/5   モデルを準備
+외부 도구 설정에서 별도 설치한 PSD2Live 실행 파일을 선택하세요.¦Choose your own PSD2Live executable in the External Tools settings.¦外部ツールの設定で、別途インストールしたPSD2Liveの実行ファイルを選んでください。
+외부 도구 설정에서 See-through 폴더와 전용 Python을 지정하세요.¦Set the See-through folder and its Python in the External Tools settings.¦外部ツールの設定で、See-throughのフォルダーと専用Pythonを指定してください。
+모션 고르기¦Choose a Motion¦モーションを選ぶ
+모션 보관함¦Motion Library¦モーション保管庫
+모델을 만들면 PSD2Live가 제공하는 동작을 여기서 고를 수 있어요.\n\n① 원하는 모션 선택\n② 길이와 반복 조절\n③ GIF 저장¦Create a model to choose from the motions PSD2Live provides.\n\n① Choose a motion\n② Set the length and repeats\n③ Save a GIF¦モデルを作成すると、PSD2Liveが用意する動作をここで選べます。\n\n① モーションを選択\n② 長さと繰り返しを調整\n③ GIFを保存
+고개를 두 번 끄덕여 줘¦nod twice¦2回うなずいて
+모션 찾기¦Find Motion¦探す
+무한¦∞¦無限
+적용¦Apply¦適用
+길이(초)¦Length¦長さ(秒)
+반복¦Loops¦反復
+{#}초 ✓¦{}s ✓¦{}秒 ✓
+{#}초 ▶¦{}s ▶¦{}秒 ▶
+예시   2초 동안 고개를 두 번 끄덕여 줘¦Example   nod twice in 2 seconds¦例   2秒で2回うなずいて
+로컬 AI가 원본 모션을 찾고 있어요…¦The local AI is looking for a motion…¦ローカルAIが元のモーションを探しています…
+로컬 AI 서버와 포트를 확인하세요.¦Check the local AI server and port.¦ローカルAIサーバーとポートを確認してください。
+{}   ·   {#}초 × {#}회¦{}   ·   {}s × {}¦{}   ·   {}秒 × {}回
+한 번 {#}초  ×  {#}회   ·   총 {#}초¦{}s once  ×  {}   ·   {}s total¦1回{}秒  ×  {}回   ·   合計{}秒
+한 번 {#}초   ·   계속 반복¦{}s once   ·   repeats endlessly¦1回{}秒   ·   繰り返し続ける
+쿠마¦Kuma¦クマ
+캔버스 크기를 확인하세요.¦Check the canvas size.¦キャンバスのサイズを確認してください。
+읽을 수 있는 이미지 레이어가 없습니다.¦There are no readable image layers.¦読み込める画像レイヤーがありません。
+지원하지 않는 형식입니다.¦This format is not supported.¦対応していない形式です。
+대기¦Idle¦待機
+편안하게 숨 쉬며 대기¦Breathe calmly¦ゆったり呼吸して待機
+눈 깜빡임¦Blink¦まばたき
+두 눈을 감았다 뜨기¦Close and open eyes¦両目を閉じて開く
+끄덕임¦Nod¦うなずき
+고개를 위아래로¦Nod up and down¦頭を上下に
+도리도리¦Shake¦首振り
+고개를 좌우로 흔들기¦Turn left and right¦頭を左右に振る
+말하기¦Talk¦話す
+입을 움직이며 대화¦Move the mouth¦口を動かして会話
+예시처럼 원하는 동작을 적어 주세요.¦Describe a motion, as in the example.¦例のように、したい動作を書いてください。
+원하는 동작만 짧게 적어 주세요.¦Describe only the motion you want, briefly.¦したい動作だけを短く書いてください。
+일치하는 원본 모션이 없어요. 목록을 확인하세요.¦No motion matches. Check the list.¦一致するモーションがありません。一覧を確認してください。
+한 번에 모션 하나만 선택해 주세요.¦Choose one motion at a time.¦一度に1つのモーションだけを選んでください。
+한 번에 0.2~60초, 반복은 1~20회로 지정하세요.¦Set 0.2–60 seconds per play and 1–20 repeats.¦1回0.2〜60秒、繰り返しは1〜20回で指定してください。
+모델 서버 응답을 확인하세요.¦Check the response of the model server.¦モデルサーバーの応答を確認してください。
+모델에서 일치하는 동작을 찾지 못했어요.¦The model did not find a matching motion.¦モデルが一致する動作を見つけられませんでした。
+{} ~ {} 범위의 숫자를 입력하세요. ({})¦Enter a number from {} to {}. ({})¦{}〜{}の範囲の数字を入力してください。({})
+모션 이름을 1~64자로 입력하세요.¦Enter a motion name of 1–64 characters.¦モーション名を1〜64文字で入力してください。
+0초와 0.2초 이후에 자세를 각각 추가하세요.¦Add one pose at 0 seconds and another at 0.2 seconds or later.¦0秒と0.2秒以降に、それぞれポーズを追加してください。
+이 모델에 없는 파라미터가 있어요. {}¦This model does not have these parameters: {}¦このモデルにないパラメーターがあります。{}
+파라미터를 조절한 뒤 해당 시점에 자세를 추가하세요.¦Adjust a parameter, then add the pose at that time.¦パラメーターを調整してから、その時点にポーズを追加してください。
+고개 좌우¦Head X¦頭の左右
+고개 위아래¦Head Y¦頭の上下
+고개 기울기¦Head tilt¦頭の傾き
+볼 홍조¦Blush¦頬の赤み
+그늘¦Shadow¦影
+왼눈 뜨기¦Left eye open¦左目の開き
+오른눈 뜨기¦Right eye open¦右目の開き
+시선 좌우¦Gaze X¦視線の左右
+시선 위아래¦Gaze Y¦視線の上下
+입 벌리기¦Mouth open¦口の開き
+입꼬리¦Mouth corners¦口角
+호흡¦Breath¦呼吸
+몸 좌우¦Body X¦体の左右
+몸 기울기¦Body tilt¦体の傾き
+키프레임¦Keyframes¦キーフレーム
+조절할 수 있는 파라미터가 없습니다.¦There are no adjustable parameters.¦調整できるパラメーターがありません。
+저장하지 않은 키프레임이 사라집니다. 이 화면을 닫을까요?¦Unsaved keyframes will be lost. Close this page?¦未保存のキーフレームが消えます。この画面を閉じますか？
+모션 만들기   ·   PSD2Live¦Create Motion   ·   PSD2Live¦モーションを作成   ·   PSD2Live
+새 모션¦New motion¦新しいモーション
+모션 이름¦Motion name¦モーション名
+최대 60초   ·   마지막 키가 종료 시점¦Up to 60 seconds   ·   The last key sets the end¦最大60秒   ·   最後のキーが終了時点
+시간을 입력하고 자세를 조절한 뒤 키를 추가하세요. 같은 시간에 추가하면 기존 키가 바뀝니다.¦Enter a time, set the pose and add a key. Adding a key at the same time replaces it.¦時間を入力し、ポーズを調整してからキーを追加します。同じ時間に追加すると既存のキーが置き換わります。
+시간 (초)¦Time (s)¦時間 (秒)
+파라미터 검색¦Search parameters¦パラメーターを検索
+직선¦Linear¦直線
+부드럽게¦Smooth¦なめらか
+유지 후 전환¦Hold, then switch¦保持してから切り替え
+키 사이 움직임¦Between keys¦キー間の動き
+      {#} 초      ·    {#}개 변경¦{} s      ·    {} changed¦{} 秒      ·    {}個変更
+{#} 초      ·    {#}개 변경¦{} s      ·    {} changed¦{} 秒      ·    {}個変更
+키 {#}개    ·    길이 {#}초    ·    현재 자세에서 변경한 값 {#}개¦Keys {}    ·    Length {}s    ·    Values changed in this pose: {}¦キー{}個    ·    長さ{}秒    ·    現在のポーズで変更した値 {}個
+현재 자세에서 변경한 값 {#}개    ·    키 추가로 확정하세요.¦Values changed in this pose: {}    ·    Add a key to keep them.¦現在のポーズで変更した値 {}個    ·    キーを追加して確定してください。
+검색 결과 없음¦No results¦検索結果なし
+{}    {} ~ {}    기본 {}¦{}    {} to {}    default {}¦{}    {} ~ {}    標準 {}
+선택한 키를 수정하거나 시간을 바꿔 복사할 수 있어요.¦Edit the selected key, or change the time to copy it.¦選んだキーを修正するか、時間を変えてコピーできます。
+키 파일 저장¦Save Key File¦キーファイルを保存
+키 파일을 저장했어요.   ·   ¦Key file saved.¦キーファイルを保存しました。
+키 파일 열기¦Open Key File¦キーファイルを開く
+키프레임 파일 확인¦Check the keyframe file¦キーフレームファイルを確認
+자세 초기화¦Reset Pose¦ポーズをリセット
+＋ 키 추가 / 수정¦+ Add / Edit Key¦＋ キーを追加 / 修正
+삭제¦Delete¦削除
+모션 생성 후 재생¦Generate and Play¦モーションを生成して再生
+진행 중인 작업이 끝나면 모션을 편집할 수 있어요.¦You can edit motions when the current work finishes.¦進行中の作業が終わるとモーションを編集できます。
+리깅 필요¦Rigging needed¦リギングが必要
+먼저 현재 파츠로 모델을 만들어 주세요.¦Create a model from the current parts first.¦先に現在のパーツでモデルを作成してください。
+프로젝트 확인¦Check the project¦プロジェクトを確認
+원본 파일을 찾을 수 없어요.\n¦The original file was not found.¦元のファイルが見つかりません。
+모션 보관함   ·   PSD2Live¦Motion Library   ·   PSD2Live¦モーション保管庫   ·   PSD2Live
+프로젝트 모션¦Project motions¦プロジェクトのモーション
+물리 잔동작 (초)¦Physics settling (s)¦物理の余韻 (秒)
+PSD2Live 템플릿¦PSD2Live template¦PSD2Liveテンプレート
+템플릿 저장 완료   ·   ¦Template saved¦テンプレートの保存完了
+프로젝트 열기¦Open Project¦プロジェクトを開く
+선택 재생¦Play Selected¦選択を再生
+물리 굽기¦Bake Physics¦物理を記録
+물리 굽기는 흔들림과 잔동작을 새 모션에 기록합니다.¦Bake Physics records swaying and settling into a new motion.¦「物理を記録」は揺れと余韻を新しいモーションに記録します。
+이 모델에서 만든 모션¦Motions made with this model¦このモデルで作ったモーション
+WAV 립싱크¦WAV Lip Sync¦WAVリップシンク
+아직 저장된 모션이 없습니다.¦No saved motions yet.¦保存したモーションはまだありません。
+저장한 모션 재생¦Play Saved Motion¦保存したモーションを再生
+프로젝트 열기…¦Open Project…¦プロジェクトを開く…
+이미지¦Image¦画像
+동영상¦Video¦動画
+게임 / 웹¦Game / Web¦ゲーム / Web
+포즈 PSD¦Posed PSD¦ポーズPSD
+PNG 연속¦PNG Sequence¦PNG連番
+시트¦Sheet¦シート
+현재 파츠로 모델을 만든 뒤 이용하세요.¦Create a model from the current parts first.¦現在のパーツでモデルを作成してからご利用ください。
+PSD2Live 내보내기¦PSD2Live Export¦PSD2Live書き出し
+출력 형식¦Output format¦出力形式
+원본 프로젝트 기준입니다. 배경 합성·재생 길이·반복은 메인 화면의 GIF 저장을 사용하세요.¦Uses the original project. For the background, length and repeats, use Save GIF on the main screen.¦元のプロジェクトが基準です。背景合成·長さ·繰り返しはメイン画面の「GIFを保存」を使ってください。
+선택한 모션   ·   ¦Selected motion¦選択したモーション
+긴 변 (px)¦Long side (px)¦長辺 (px)
+시점 (초)¦Time (s)¦時点 (秒)
+배율¦Scale¦倍率
+물리 효과¦Physics¦物理演算
+사용자 데이터¦User data¦ユーザーデータ
+표시 정보¦Display info¦表示情報
+모션 포함¦Include motions¦モーションを含む
+아틀라스¦Atlas¦アトラス
+입 추적¦Mouth tracking¦口のトラッキング
+FFmpeg가 없으면 자동 설치하거나 실행 파일을 직접 선택할 수 있습니다.¦If FFmpeg is missing, you can install it automatically or choose the executable.¦FFmpegがない場合は、自動インストールするか実行ファイルを直接選べます。
+영상 변환에 FFmpeg가 필요합니다. 전용 폴더에 자동으로 설치할 수 있어요.¦Video conversion needs FFmpeg. It can be installed automatically in its own folder.¦動画変換にはFFmpegが必要です。専用フォルダーに自動でインストールできます。
+자동 설치¦Install Automatically¦自動インストール
+파일 직접 선택¦Choose File¦ファイルを直接選択
+취소¦Cancel¦キャンセル
+FFmpeg 선택¦Choose FFmpeg¦FFmpegを選択
+새 결과 폴더를 만들 위치¦Where to create the new result folder¦新しい結果フォルダーの作成先
+저장 위치 선택 후 내보내기¦Choose Location and Export¦保存先を選んで書き出す
+진행 중인 작업이 끝나면 파츠 모션을 만들 수 있어요.¦You can make part motions when the current work finishes.¦進行中の作業が終わるとパーツモーションを作れます。
+파츠가 필요해요¦Parts are needed¦パーツが必要です
+고정할 곳과 움직일 곳을 고르려면 그림을 먼저 파츠로 나눠야 해요.¦Split the picture into parts first, so you can choose what stays fixed and what moves.¦固定する場所と動かす場所を選ぶには、先に絵をパーツに分ける必要があります。
+AI로 자동 분리¦Separate with AI¦AIで自動分離
+직접 영역 나누기¦Divide Manually¦領域を手動で分割
+움직임 {}¦Motion {}¦動き{}
+고정¦Fixed¦固定
+편집¦Edit¦編集
+ (숨김)¦ (hidden)¦ (非表示)
+파츠 모션¦Part Motion¦パーツモーション
+파츠¦Parts¦パーツ
+파츠를 누르면 오른쪽에서 고른 움직임에 들어가고, 다시 누르면 고정됩니다.¦Click a part to add it to the motion chosen on the right. Click again to fix it.¦パーツを押すと右で選んだ動きに入り、もう一度押すと固定されます。
+추천 배치¦Suggest¦おすすめ配置
+모두 고정¦Fix All¦すべて固定
+Ⅱ 정지¦Ⅱ Stop¦Ⅱ 停止
+모션 완성하기¦Finish Motion¦モーションを完成
+움직임 선택¦Choose a motion¦動きを選択
+움직임 {} 설정 · 이 상태에서 파츠를 누르면 움직임 {}에 들어갑니다.¦Motion {} settings · Click parts now to add them to motion {}.¦動き{}の設定 · この状態でパーツを押すと動き{}に入ります。
+동작¦Movement¦動作
+함께 따라가기¦Follow¦一緒に動く
+세기¦Strength¦強さ
+한 번 재생하는 동안 횟수¦Cycles per play¦1回の再生中の回数
+회¦×¦回
+시작 시점 늦추기¦Delay start¦開始を遅らせる
+이어진 곳 부드럽게¦Soften joint¦つなぎ目をなめらかに
+중심 찍기¦Set Center¦中心を指定
+움직이지 않고 붙어 있을 자리입니다. 미리보기의 동그라미를 끌어도 됩니다.¦The point that stays attached. You can also drag the circle in the preview.¦動かずにつながっている位置です。プレビューの丸をドラッグしても変えられます。
+중심 자동¦Auto Center¦中心を自動
+전체¦Overall¦全体
+길이 (초)¦Length (s)¦長さ (秒)
+설정 열기¦Open Settings¦設定を開く
+설정 저장¦Save Settings¦設定を保存
+이전 설정을 이어서 편집합니다.¦Continuing with your previous settings.¦以前の設定から続けて編集します。
+움직일 파츠를 고르세요. 모르겠으면 추천 배치를 누른 뒤 바꿔도 됩니다.¦Choose the parts to move. If unsure, press Suggest and change it from there.¦動かすパーツを選んでください。迷ったら「おすすめ配置」を押してから変えられます。
+되돌릴 변경이 없습니다.¦There is nothing to undo.¦元に戻す変更がありません。
+직전 변경을 되돌렸습니다.¦Undid the last change.¦直前の変更を元に戻しました。
+파츠 이름으로는 추천할 수 없어요. 움직일 파츠를 직접 눌러 주세요.¦The part names give no suggestion. Click the parts you want to move.¦パーツ名からは推薦できません。動かすパーツを直接押してください。
+파츠 이름을 보고 머리, 머리카락, 몸을 나눴어요. 파츠를 눌러 바꿀 수 있습니다.¦Sorted into head, hair and body by part name. Click parts to change it.¦パーツ名を見て頭、髪、体に分けました。パーツを押して変えられます。
+모든 파츠를 고정했습니다.¦All parts are fixed.¦すべてのパーツを固定しました。
+{} / {} 움직임¦{} / {} moving¦{} / {} 動く
+고정 {}개   ·   움직임 {}개¦Fixed {}   ·   Moving {}¦固定{}個   ·   動く{}個
+파츠 {}개가 함께 움직입니다.¦Parts moving together: {}¦パーツ{}個が一緒に動きます。
+아직 파츠가 없어요. 왼쪽 목록이나 그림에서 파츠를 누르세요.¦No parts yet. Click parts in the list or picture.¦まだパーツがありません。左の一覧か絵でパーツを押してください。
+없음¦None¦なし
+위치를 누르세요¦Click a point¦位置を押してください
+영역 나누기 · 다듬기 (SAM, 올가미, 브러시)¦Divide or refine area (SAM, lasso, brush)¦領域の分割 · 調整 (SAM、投げ縄、ブラシ)
+다른 파츠와 합치기¦Merge with other parts¦他のパーツと結合
+이름 변경¦Rename¦名前を変更
+숨기기¦Hide¦非表示
+다시 표시¦Show¦再表示
+{} / {}초¦{} / {}s¦{} / {}秒
+▶ 재생¦▶ Play¦▶ 再生
+붙어 있어야 할 자리를 미리보기에서 누르세요. Esc로 취소합니다.¦Click the point in the preview that should stay attached. Esc cancels.¦つながったままにする位置をプレビューで押してください。Escで取り消します。
+움직임 {}의 중심을 정했습니다.¦Center of motion {} set.¦動き{}の中心を決めました。
+파츠 모션 설정 저장¦Save part motion settings¦パーツモーションの設定を保存
+저장하지 못했어요¦Could not save¦保存できませんでした
+설정을 저장했습니다. · ¦Settings saved.¦設定を保存しました。
+파츠 모션 설정 열기¦Open part motion settings¦パーツモーションの設定を開く
+설정 파일 확인¦Check the settings file¦設定ファイルを確認
+파츠 모션 설정 파일이 아니거나 내용이 손상됐어요.¦This is not a part motion settings file, or it is damaged.¦パーツモーションの設定ファイルではないか、内容が壊れています。
+설정을 불러왔습니다. 이름이 같은 파츠에만 적용했어요.¦Settings loaded. They apply only to parts with the same name.¦設定を読み込みました。名前が同じパーツにだけ適用しました。
+미리보기에서 본 움직임을 큰 크기로 저장하고 있어요.¦Saving the previewed motion at full size.¦プレビューで見た動きを大きなサイズで保存しています。
+파츠 모션 제작¦Creating part motion¦パーツモーションの制作
+준비 중¦Preparing¦準備中
+제작을 중단했어요. 설정은 그대로 있습니다.¦Stopped. Your settings are unchanged.¦制作を中断しました。設定はそのままです。
+모션을 만들지 못했어요. · ¦Could not create the motion.¦モーションを作成できませんでした。
+모션 완성¦Motion finished¦モーション完成
+중심 찍기를 취소했습니다.¦Setting the center was cancelled.¦中心の指定を取り消しました。
+진행 중인 작업은 작업 중단으로 멈출 수 있습니다.¦Press Stop to cancel the current work.¦進行中の作業は「作業を中断」で止められます。
+‹  이전¦‹  Back¦‹  前へ
+‹  작업실¦‹  Studio¦‹  作業画面
+적용하지 않은 편집이 사라집니다. 이 화면을 닫을까요?¦Edits you have not applied will be lost. Close this page?¦適用していない編集が消えます。この画面を閉じますか？
+편집 닫기¦Close editing¦編集を閉じる
+계속 편집¦Keep Editing¦編集を続ける
+예¦Yes¦はい
+아니요¦No¦いいえ
+계속¦Continue¦続ける
+확인¦OK¦確認
+현재 파츠와 다른 대상을 선택하세요.¦Choose a target other than the current part.¦現在のパーツとは別の対象を選んでください。
+선택 영역에 보이는 픽셀이 없습니다.¦There are no visible pixels in the selection.¦選択範囲に見えるピクセルがありません。
+새 파츠 이름을 입력하세요.¦Enter a name for the new part.¦新しいパーツの名前を入力してください。
+이동할 파츠와 대상 파츠를 모두 표시하세요.¦Show both the source and target parts.¦移動するパーツと対象のパーツを両方表示してください。
+영역 재분리 · 파츠 이동¦Separate Area · Move Pixels¦領域の再分離 · パーツ移動
+선택한 파츠만 확대해서 표시합니다.¦Only the selected part is shown, enlarged.¦選んだパーツだけを拡大して表示します。
+SAM 클릭¦SAM Click¦SAM
+추가 B¦Add B¦追加 B
+빼기 E¦Cut E¦除外 E
+선택 영역만 SAM 재분리¦Refine Selection with SAM¦選択範囲だけSAMで再分離
+취소 Ctrl+Z¦Undo Ctrl+Z¦戻す Ctrl+Z
+다시 Ctrl+Y¦Redo Ctrl+Y¦再実行 Ctrl+Y
+초기화¦Clear¦初期化
+02    인물 영역 확인¦02    Check the person's area¦02    人物領域の確認
+다른 사람은 오른쪽 클릭으로 제외하세요. 팔이나 손만 보이면 보이는 부분만 선택하세요. 겹친 픽셀은 마지막으로 선택한 인물에게 배정됩니다.¦Right-click other people to leave them out. If only an arm or hand is visible, select just that. Overlapping pixels go to the last person selected.¦他の人は右クリックで除外してください。腕や手だけが見える場合は、見える部分だけを選んでください。重なるピクセルは最後に選んだ人物に割り当てられます。
+이 영역으로 지정¦Use This Area¦この領域に決定
+선택 취소¦Clear Selection¦選択を取り消す
+02    선택 영역 보내기¦02    Send the selection¦02    選択範囲を送る
+＋ 새 파츠¦+ New Part¦＋ 新しいパーツ
+새 파츠 이름¦new part¦新しいパーツ
+선택한 픽셀 이동¦Move Selected Pixels¦選択したピクセルを移動
+이름을 입력하세요. 새 파츠는 맨 위에 놓입니다.¦Enter a name. The new part is placed on top.¦名前を入力してください。新しいパーツは一番上に置かれます。
+대상 위에 합치며 대상의 불투명도와 표시 상태를 따릅니다.¦Merged on top of the target, using its opacity and visibility.¦対象の上に結合し、対象の不透明度と表示状態に従います。
+왼쪽 클릭은 포함, 오른쪽 클릭은 제외합니다. 여러 점으로 범위를 좁히세요.¦Left-click includes and right-click excludes. Use several points to narrow it down.¦左クリックで含め、右クリックで除きます。複数の点で範囲を絞ってください。
+영역을 둘러 그리면 선택에 추가됩니다. 선택 영역만 SAM으로 다시 나눌 수 있습니다.¦Draw around an area to add it to the selection. You can then refine it with SAM.¦領域を囲むと選択に追加されます。選択範囲だけをSAMで分け直せます。
+선택할 부분을 칠하세요.¦Paint the area to select.¦選ぶ部分を塗ってください。
+선택에서 빼고 싶은 부분을 칠하세요.¦Paint the area to remove from the selection.¦選択から除きたい部分を塗ってください。
+SAM 2.1 Tiny 설치 · 156 MB¦Install SAM 2.1 Tiny · 156 MB¦SAM 2.1 Tinyをインストール · 156 MB
+영역 분석이 끝나면 편집을 되돌릴 수 있어요.¦You can undo edits when the analysis finishes.¦領域の解析が終わると編集を元に戻せます。
+먼저 포함할 부분을 왼쪽으로 클릭하세요.¦Left-click the area to include first.¦先に含める部分を左クリックしてください。
+환경 설정 → AI 설치에서 전용 Python을 준비하세요. 올가미와 브러시는 바로 사용 가능합니다.¦Set up the Python environment in Settings → AI Setup. The lasso and brush work right away.¦環境設定 → AIインストールで専用Pythonを準備してください。投げ縄とブラシはすぐに使えます。
+SAM 설치 버튼을 누르세요. 최초 다운로드에만 인터넷이 필요합니다.¦Press the SAM install button. Only the first download needs the internet.¦SAMのインストールボタンを押してください。インターネットが必要なのは初回のダウンロードだけです。
+SAM 2.1 Tiny를 다운로드하고 파일을 확인합니다…¦Downloading SAM 2.1 Tiny and checking the files…¦SAM 2.1 Tinyをダウンロードしてファイルを確認します…
+SAM 2.1 Tiny 설치¦Installing SAM 2.1 Tiny¦SAM 2.1 Tinyのインストール
+다운로드 및 파일 확인 중  ·  156 MB¦Downloading and checking files  ·  156 MB¦ダウンロードとファイル確認中  ·  156 MB
+SAM 설치 실패 · 인터넷 연결을 확인하세요.¦Could not install SAM · Check your internet connection.¦SAMのインストールに失敗 · インターネット接続を確認してください。
+설치 완료 · SAM 클릭을 선택하세요.¦Installed · Choose SAM Click.¦インストール完了 · SAMを選んでください。
+먼저 올가미나 브러시로 재분리할 범위를 선택하세요.¦Select an area with the lasso or brush first.¦先に投げ縄かブラシで再分離する範囲を選んでください。
+SAM이 영역을 찾고 있어요. 첫 선택은 모델을 불러오는 시간이 필요합니다.¦SAM is finding the area. The first use takes a moment to load the model.¦SAMが領域を探しています。初回はモデルの読み込みに時間がかかります。
+SAM을 실행할 수 없습니다. AI 설치 상태를 확인하세요.¦SAM cannot run. Check the AI install.¦SAMを実行できません。AIのインストール状態を確認してください。
+영역 찾기¦Finding area¦領域を検出
+SAM이 선택한 부분의 경계를 찾는 중¦SAM is finding the border of the selected area¦SAMが選んだ部分の境界を検出中
+SAM 실행 실패 · sam2.1-tiny/last-run.log를 확인하세요. 올가미도 사용할 수 있습니다.¦SAM failed · Check sam2.1-tiny/last-run.log. You can also use the lasso.¦SAMの実行に失敗 · sam2.1-tiny/last-run.logを確認してください。投げ縄も使えます。
+분리된 영역이 없습니다. 다른 위치를 선택하세요.¦No area was separated. Choose another point.¦分離された領域がありません。別の位置を選んでください。
+후보 {}¦Option {}¦候補{}
+후보를 고른 뒤 추가·빼기로 경계를 다듬거나 대상 파츠로 옮기세요.¦Choose an option, then refine the border with add and cut or move it to another part.¦候補を選んでから、追加·除外で境界を整えるか、対象のパーツに移してください。
+먼저 옮길 영역을 선택하세요.¦Select an area to move first.¦先に移動する領域を選んでください。
+픽셀 이동 완료 · Ctrl+Z로 되돌리거나 모션을 선택해 다시 리깅하세요.¦Pixels moved · Ctrl+Z undoes it. Choose a motion to rig again.¦ピクセルの移動完了 · Ctrl+Zで戻すか、モーションを選んで再リギングしてください。
+합칠 파츠를 한 개 이상 선택하세요.¦Choose at least one part to merge.¦結合するパーツを1つ以上選んでください。
+숨겨진 파츠는 먼저 표시한 뒤 합치세요.¦Show hidden parts before merging them.¦非表示のパーツは先に表示してから結合してください。
+선택 영역이 너무 큽니다. 파츠 위치를 확인하세요.¦The selected area is too large. Check the part positions.¦選択範囲が大きすぎます。パーツの位置を確認してください。
+합칠 픽셀이 없습니다.¦There are no pixels to merge.¦結合するピクセルがありません。
+작업이 끝난 뒤 합칠 수 있어요.¦You can merge when the work finishes.¦作業が終わると結合できます。
+보이는 파츠가 두 개 이상 필요해요. 기준 파츠의 눈 아이콘과 불투명도를 확인하세요.¦At least two visible parts are needed. Check the eye icon and opacity of the base part.¦見えるパーツが2つ以上必要です。基準パーツの目のアイコンと不透明度を確認してください。
+파츠 합치기¦Merge Parts¦パーツを結合
+파츠 합치기   /   ¦Merge Parts¦パーツを結合
+기준 파츠의 이름과 순서를 유지합니다. 합친 파츠는 함께 움직입니다.¦The base part keeps its name and order. Merged parts move together.¦基準パーツの名前と順序を維持します。結合したパーツは一緒に動きます。
+   ·   기준¦   ·   base¦   ·   基準
+   ·   숨김¦   ·   hidden¦   ·   非表示
+{}개 합치기¦Merge ({})¦{}個を結合
+합치기¦Merge¦結合
+중간에 다른 파츠가 있어 겹치는 순서가 달라질 수 있어요. 전체 모습도 확인하세요.¦Another part lies between them, so the stacking order may change. Check the whole picture too.¦間に別のパーツがあるため、重なり順が変わることがあります。全体も確認してください。
+현재 불투명도를 반영합니다. 합친 뒤 Ctrl+Z로 되돌릴 수 있어요.¦The current opacity is applied. Ctrl+Z undoes the merge.¦現在の不透明度を反映します。結合後にCtrl+Zで元に戻せます。
+한 장으로 합치면 리깅 전에 파츠를 다시 분리해야 합니다.¦If you merge everything into one, you must separate parts again before rigging.¦1枚に結合すると、リギング前にパーツを分離し直す必要があります。
+선택만 보기¦Show selection only¦選択のみ表示
+원본 색 복원¦Restore original colors¦元の色を復元
+파츠 합치기 완료 · Ctrl+Z로 되돌릴 수 있어요. 모션 사용 시 다시 리깅하세요.¦Parts merged · Ctrl+Z undoes it. Rig again before using motions.¦パーツの結合完了 · Ctrl+Zで戻せます。モーションを使うには再リギングしてください。
+진행 중인 작업이 끝나면 파츠를 선택하세요.¦You can select parts when the current work finishes.¦進行中の作業が終わったらパーツを選んでください。
+살랑살랑¦Sway¦ゆらゆら
+회전¦Rotate¦回転
+위아래 이동¦Up and down¦上下移動
+좌우 이동¦Left and right¦左右移動
+숨쉬기¦Breathe¦呼吸
+떨림¦Shiver¦震え
+모션 설정 값이 올바르지 않습니다.¦The motion settings contain an invalid value.¦モーション設定の値が正しくありません。
+알 수 없는 움직임입니다.¦Unknown movement.¦不明な動きです。
+중심 위치가 올바르지 않습니다.¦The center position is not valid.¦中心の位置が正しくありません。
+파츠 모션 설정 파일이 아닙니다.¦This is not a part motion settings file.¦パーツモーションの設定ファイルではありません。
+파츠 구성이 다른 모션 설정입니다.¦These settings are for a different set of parts.¦パーツ構成が異なるモーション設定です。
+따라갈 움직임이 서로 맞물려 있습니다.¦The motions follow each other in a loop.¦追従する動きが互いに循環しています。
+1/3  파츠 경계 보정 중¦1/3  Correcting part borders¦1/3  パーツの境界を補正中
+2/3  움직임 만들기  ·  {}/{}¦2/3  Creating movement  ·  {}/{}¦2/3  動きを作成  ·  {}/{}
+3/3  Live2D 모델과 반복 모션 저장 중¦3/3  Saving the Live2D model and looping motion¦3/3  Live2Dモデルと繰り返しモーションを保存中
+환경 설정 → AI 설치에서 PSD2Live를 설치하면 모델도 저장합니다.¦Install PSD2Live in Settings → AI Setup to save a model too.¦環境設定 → AIインストールでPSD2Liveを入れるとモデルも保存します。
+전체 경로를 선택하세요.¦Choose a full path.¦完全なパスを選んでください。
+AI 도구가 한글 등 영문 외 문자가 있는 경로를 읽지 못할 수 있어요. 영문 경로를 선택하세요.¦The AI tools may not read a path with non-English characters. Choose a path in English letters.¦AIツールは英数字以外の文字を含むパスを読めないことがあります。英数字のパスを選んでください。
+Windows 폴더에는 설치할 수 없어요.¦You cannot install into the Windows folder.¦Windowsフォルダーにはインストールできません。
+이 폴더에 파일을 만들 수 없어요. 쓰기 권한을 확인하세요.¦Files cannot be created in this folder. Check the write permission.¦このフォルダーにファイルを作成できません。書き込み権限を確認してください。
+진행 중인 작업이 끝나면 최근 작업을 열 수 있어요.¦You can open recent work when the current work finishes.¦進行中の作業が終わると最近の作業を開けます。
+최근 작업¦Recent Work¦最近の作業
+다시 볼 캐릭터를 고르세요¦Choose a character to open again¦もう一度見るキャラクターを選んでください
+다시 보정은 최초 AI 분리본을 사용합니다. 삭제한 작업은 Windows 휴지통에서 복원할 수 있어요.¦Correct Again uses the first AI separation. Deleted work can be restored from the Recycle Bin.¦「再補正」は最初のAI分離結果を使います。削除した作業はWindowsのごみ箱から復元できます。
+선택한 작업 삭제 ({})¦Delete Selected ({})¦選択した作業を削除 ({})
+선택한 작업 삭제¦Delete Selected¦選択した作業を削除
+선택 해제¦Select None¦選択を解除
+모두 선택¦Select All¦すべて選択
+아직 저장된 리깅 결과가 없습니다.¦No saved rigging results yet.¦保存したリギング結果はまだありません。
+현재 열려 있는 작업은 삭제할 수 없어요.¦Work that is open cannot be deleted.¦現在開いている作業は削除できません。
+삭제할 작업으로 선택¦Select for deletion¦削除する作業として選択
+   ·   사용 중¦   ·   Open now¦   ·   使用中
+   ·   바로 재생¦   ·   Ready to play¦   ·   すぐに再生
+다시 보정¦Correct Again¦再補正
+진행 중인 작업이나 저장이 끝난 뒤 삭제하세요.¦Delete after the current work or save finishes.¦進行中の作業や保存が終わってから削除してください。
+{} 외 {}개¦{} and {} more¦{} ほか{}個
+최근 작업 삭제¦Delete recent work¦最近の作業を削除
+{} 작업을 휴지통으로 옮길까요?\n모델, 파츠, 미리보기와 이 작업에서 만든 모션이 함께 이동합니다.¦Move {} to the Recycle Bin?\nThe model, parts, previews and motions made from it are moved together.¦{}をごみ箱に移動しますか？\nモデル、パーツ、プレビュー、この作業で作ったモーションも一緒に移動します。
+휴지통으로 이동¦Move to Recycle Bin¦ごみ箱に移動
+{}개 작업을 휴지통으로 옮기는 중…¦Moving {} to the Recycle Bin…¦{}個の作業をごみ箱に移動中…
+{}개 작업을 휴지통으로 옮겼어요.¦Moved to the Recycle Bin: {}.¦{}個の作業をごみ箱に移動しました。
+ {}개는 옮기지 못했어요. 폴더나 파일을 연 프로그램을 닫고 다시 시도하세요.¦ Not moved: {}. Close any program using the folder or files and try again.¦ {}個は移動できませんでした。フォルダーやファイルを開いているプログラムを閉じて、もう一度お試しください。
+작업을 휴지통으로 옮겼어요.¦Moved to the Recycle Bin.¦ごみ箱に移動しました。
+휴지통으로 옮기는 중이에요. 잠시만 기다려 주세요.¦Moving to the Recycle Bin. Please wait.¦ごみ箱に移動しています。少しお待ちください。
+저장된 결과¦Saved result¦保存した結果
+수정된 모델에는 선택한 모션이 없습니다. 목록에서 다른 모션을 선택하세요.¦The changed model does not have the selected motion. Choose another from the list.¦修正したモデルには選んだモーションがありません。一覧から別のモーションを選んでください。
+모델에서 재생할 수 있는 원본 모션을 찾지 못했습니다.¦The model has no original motions to play.¦モデルに再生できる元のモーションが見つかりませんでした。
+파츠 편집으로 돌아가기¦Back to Part Editing¦パーツ編集に戻る
+파츠가 바뀌었어요. 다시 리깅하세요.¦The parts changed. Please rig again.¦パーツが変わりました。再リギングしてください。
+자동 배경 제거 후 제작¦Remove Background and Create¦背景を自動除去して制作
+배경을 유지하려면 그림 위의 배경 제거 / 모자에서 설정하세요.¦To keep the background, set it in Background / Hat above the picture.¦背景を残すには、絵の上の「背景除去 / 帽子」で設定してください。
+기본 모션 재생¦Play Default Motion¦標準モーションを再生
+변경 사항으로 다시 리깅¦Rig Again with Changes¦変更を反映して再リギング
+모델 만들기¦Create Model¦モデルを作成
+고개와 표정은 모델 만들기로, 고른 파츠만 움직이려면 파츠 모션으로 만드세요.¦Use Create Model for head movement and expressions, or Part Motion to move only chosen parts.¦頭の動きと表情は「モデルを作成」、選んだパーツだけを動かすには「パーツモーション」を使います。
+모션 작업실¦Motion Studio¦モーション作業室
+그림 준비¦Prepare Picture¦絵の準備
+모델 제작¦Create Model¦モデル制作
+모션 선택¦Choose Motion¦モーション選択
+내 모션¦My motion¦自作モーション
+먼저 파츠를 분리하세요. 오른쪽의 자동 제작이나 파츠 분리를 사용할 수 있어요.¦Separate the parts first, with automatic creation or part separation on the right.¦先にパーツを分離してください。右の自動制作かパーツ分離を使えます。
+모델 필요¦Model needed¦モデルが必要
+현재 파츠로 만든 모델이 없어요. 지금 모델을 만들까요?¦There is no model for the current parts. Create one now?¦現在のパーツで作ったモデルがありません。今作成しますか？
+모션 파일이 없어요. 파츠 모션에서 다시 만들어 주세요.¦The motion files are missing. Create it again in Part Motion.¦モーションファイルがありません。パーツモーションで作り直してください。
+파츠 모션 완성 · GIF를 저장할 수 있어요. Live2D 모델은 만들지 못했어요. {}¦Part motion finished · You can save a GIF. The Live2D model was not created. {}¦パーツモーション完成 · GIFを保存できます。Live2Dモデルは作成できませんでした。{}
+파츠 모션 완성 · GIF 저장이나 내보내기의 파츠 모션 모델로 저장하세요.¦Part motion finished · Use Save GIF, or Part Motion Model under Export.¦パーツモーション完成 · 「GIFを保存」か、書き出しの「パーツモーションモデル」で保存してください。
+▶   미리보기¦▶   Preview¦▶   プレビュー
+PSD2Live가 필요합니다. 환경 설정 → AI 설치에서 설치하세요.¦PSD2Live is needed. Install it in Settings → AI Setup.¦PSD2Liveが必要です。環境設定 → AIインストールで入れてください。
+모션 미리보기¦Motion preview¦モーションプレビュー
+{} 프레임 생성 중¦{} · rendering frames¦{}のフレームを生成中
+PSD2Live에서 {} 모션을 렌더링하고 있어요. 모델 파일은 이미 저장됐습니다.¦PSD2Live is rendering {}. The model files are already saved.¦PSD2Liveで{}をレンダリングしています。モデルファイルは保存済みです。
+{#}장¦{} frames¦{}枚
+미리보기 생성 실패 · ¦Could not create the preview¦プレビューの作成に失敗
+외부 도구¦External Tools¦外部ツール
+모션 검색¦Motion Search¦モーション検索
+라이선스¦License¦ライセンス
+환경 설정¦Settings¦環境設定
+설정¦Settings¦設定
+테마에 맞춤¦Match theme¦テーマに合わせる
+라이트¦Light¦ライト
+다크¦Dark¦ダーク
+화면 테마¦Theme¦画面テーマ
+색상을 고르고 저장을 누르면 적용됩니다.¦Choose colors and press Save to apply.¦色を選んで「保存」を押すと適用されます。
+미리보기 배경¦Backdrop¦プレビュー背景
+GIF와 원본 이미지에는 적용되지 않습니다.¦Not applied to GIFs or the original picture.¦GIFと元の画像には適用されません。
+제작 결과¦Results¦制作結果
+자동 저장된 모델과 파츠를 확인합니다.¦Look through automatically saved models and parts.¦自動保存されたモデルとパーツを確認します。
+폴더 열기  ↗¦Open Folder  ↗¦フォルダーを開く  ↗
+AI 엔진¦AI engine¦AIエンジン
+설치 상태와 필요한 파일을 확인합니다.¦Check the install and required files.¦インストール状態と必要なファイルを確認します。
+설치 관리  ›¦Manage  ›¦インストール管理  ›
+AI 엔진 · 모델 · PSD2Live · FFmpeg · 결과를 둘 폴더¦Folder for the AI engine · models · PSD2Live · FFmpeg · results¦AIエンジン · モデル · PSD2Live · FFmpeg · 結果を置くフォルダー
+설치 위치¦Install location¦インストール先
+남은 공간 {#} GB · 처음 설치 시 25 GB 이상 권장¦Free space {} GB · 25 GB or more recommended for the first install¦空き容量 {} GB · 初回は25 GB以上を推奨
+기존 설치와 결과는 원래 폴더에 남습니다. 새 위치에 없는 도구는 다시 설치해야 합니다.¦The current install and results stay in the old folder. Tools missing from the new location must be installed again.¦既存のインストールと結果は元のフォルダーに残ります。新しい場所にないツールは再度インストールが必要です。
+다음 폴더에 도구와 제작 결과를 저장합니다.¦Tools and results will be saved in this folder.¦次のフォルダーにツールと制作結果を保存します。
+적용하려면 앱을 다시 시작해야 해요. 지금 다시 시작할까요?¦The app must restart to apply this. Restart now?¦適用するにはアプリの再起動が必要です。今すぐ再起動しますか？
+폴더 변경¦Change Folder¦フォルダーを変更
+AI 전용 Python 3.12 · PyTorch CUDA¦Python 3.12 for AI · PyTorch CUDA¦AI専用Python 3.12 · PyTorch CUDA
+See-through 파츠 분리¦See-through part separation¦See-throughパーツ分離
+LayerDiff 3D + Marigold NF4 · 약 5.7 GB¦LayerDiff 3D + Marigold NF4 · about 5.7 GB¦LayerDiff 3D + Marigold NF4 · 約5.7 GB
+추론 스케줄러¦Inference scheduler¦推論スケジューラー
+PSD2Live 3.15.0 · 리깅¦PSD2Live 3.15.0 · rigging¦PSD2Live 3.15.0 · リギング
+설치됨¦Installed¦インストール済み
+설치 필요¦Not installed¦未インストール
+확인 중¦Checking¦確認中
+FFmpeg · 영상 내보내기¦FFmpeg · video export¦FFmpeg · 動画書き出し
+NVIDIA GPU와 드라이버 확인 중…¦Checking the NVIDIA GPU and driver…¦NVIDIA GPUとドライバーを確認中…
+남은 공간 {#} GB   ·   처음 설치 시 25 GB 이상 권장¦Free space {} GB   ·   25 GB or more recommended for the first install¦空き容量 {} GB   ·   初回は25 GB以上を推奨
+기본 도구는 PSD2Live와 FFmpeg입니다. AI 설치 전 모델별 조건을 확인하세요.¦The basic tools are PSD2Live and FFmpeg. Read each model's terms before installing AI.¦基本ツールはPSD2LiveとFFmpegです。AIを入れる前にモデルごとの条件を確認してください。
+{} 이용 조건 ↗¦{} terms ↗¦{}の利用条件 ↗
+NVIDIA 드라이버 ↗¦NVIDIA Driver ↗¦NVIDIAドライバー ↗
+전용 AI 패키지와 리깅 도구를 다시 설치하고 모델 파일을 검사합니다. 사용자 작업은 유지됩니다. 계속할까요?¦The AI packages and rigging tool are installed again and the model files are checked. Your work is kept. Continue?¦専用AIパッケージとリギングツールを入れ直し、モデルファイルを検査します。ユーザーの作業は残ります。続けますか？
+AI + 기본 도구 한 번에 설치¦Install AI + Basic Tools¦AI + 基本ツールを一括インストール
+파츠 분리 AI만 설치¦Install Separation AI Only¦パーツ分離AIのみインストール
+기본 도구만 설치¦Install Basic Tools Only¦基本ツールのみインストール
+PSD2Live 열기¦Open PSD2Live¦PSD2Liveを開く
+PSD2Live만 설치¦Install PSD2Live Only¦PSD2Liveのみインストール
+설치 환경 확인 실패   ·   ¦Could not check this PC¦インストール環境の確認に失敗
+기본 도구 설치됨¦Basic Tools Installed¦基本ツールはインストール済み
+AI 설치에는 호환 NVIDIA GPU가 필요합니다¦AI needs a compatible NVIDIA GPU¦AIには対応するNVIDIA GPUが必要です
+분리 AI 설치됨¦Separation AI Installed¦分離AIはインストール済み
+설치 확인 및 누락 항목 설치¦Check and Install Missing Items¦確認して不足項目をインストール
+기본 엔진을 사용하려면 경로를 비워 두세요. 신뢰하는 파일만 선택하세요.¦Leave the paths empty to use the default engine. Choose only files you trust.¦標準エンジンを使う場合はパスを空にしてください。信頼できるファイルだけを選んでください。
+PSD2Live 편집기¦PSD2Live editor¦PSD2Liveエディター
+See-through 저장소 폴더¦See-through repository folder¦See-throughリポジトリーのフォルダー
+폴더 선택¦Choose folder¦フォルダーを選択
+실행 파일 선택¦Choose executable¦実行ファイルを選択
+실행 파일¦Executable¦実行ファイル
+선택¦Browse¦選択
+사용자 설치 모델¦Your own models¦自分で入れたモデル
+BF16은 그룹 오프로딩을 사용합니다.¦BF16 uses group offloading.¦BF16はグループオフロードを使います。
+로컬 AI 서버 포트  ·  선택 사항¦Local AI server port  ·  optional¦ローカルAIサーバーのポート  ·  任意
+예: 1234¦e.g. 1234¦例: 1234
+비워 두면 키워드로만 찾습니다. 입력한 요청은 키워드가 일치하지 않을 때만 127.0.0.1의 서버에 전달됩니다. 기존 모션 중에서만 선택합니다.¦If empty, only keywords are used. Your request goes to the server at 127.0.0.1 only when no keyword matches, and it only picks an existing motion.¦空の場合はキーワードだけで探します。入力した依頼は、キーワードが一致しないときだけ127.0.0.1のサーバーに送られます。既存のモーションからのみ選びます。
+자체 코드는 GPL-3.0-only에 따라 수정·재배포할 수 있으며 보증 없이 제공됩니다. 외부 도구와 모델에는 별도의 조건이 적용됩니다.¦This app's own code may be modified and redistributed under GPL-3.0-only and comes without warranty. External tools and models have their own terms.¦独自コードはGPL-3.0-onlyに従って改変·再配布でき、無保証で提供されます。外部ツールとモデルには別の条件が適用されます。
+고지문 열기¦Open notice¦告知文を開く
+GPL 전문¦Full GPL Text¦GPL全文
+외부 구성 요소 고지¦Third-Party Notices¦外部コンポーネントの告知
+소스 저장소 ↗¦Source Repository ↗¦ソースリポジトリー ↗
+{} 조건¦{} terms¦{}の条件
+{} 조건 ↗¦{} terms ↗¦{}の条件 ↗
+포트 확인¦Check the port¦ポートを確認
+1~65535 사이의 포트 번호를 입력하세요.¦Enter a port number from 1 to 65535.¦1〜65535のポート番号を入力してください。
+설정을 저장했어요.¦Settings saved.¦設定を保存しました。
+저장¦Save¦保存
+설정에서 PSD2Live를 설치해 주세요.¦Install PSD2Live in the settings.¦設定でPSD2Liveをインストールしてください。
+잘못된 모델 파일 경로입니다.¦The model file path is not valid.¦モデルファイルのパスが正しくありません。
+모델에서 반복 동작 또는 텍스처를 찾을 수 없어요.¦The model has no looping motion or texture.¦モデルに繰り返し動作またはテクスチャが見つかりません。
+겹치는 부분 보정¦Correcting overlaps¦重なる部分の補正
+Big-LaMa로 숨은 경계를 채우는 중¦Filling hidden borders with Big-LaMa¦Big-LaMaで隠れた境界を塗りつぶし中
+편집 내용이 변경되어 보정 결과를 적용하지 않았어요.¦You edited the parts, so the correction was not applied.¦編集内容が変わったため、補正結果を適用しませんでした。
+AI 경계 보정 실패¦AI border correction failed¦AI境界補正に失敗
+기본 경계 확장만 적용하고 리깅할까요?¦Rig with only the basic border extension?¦基本の境界拡張だけを適用してリギングしますか？
+작업이 끝난 뒤 파츠 설정을 변경하세요.¦Change the part settings when the work finishes.¦作業が終わってからパーツの設定を変更してください。
+파츠와 움직임¦Parts and movement¦パーツと動き
+경계 확장 {}px  ·  1024px 캔버스 기준¦Border extension {}px  ·  on a 1024px canvas¦境界の拡張 {}px  ·  1024pxキャンバス基準
+Simple   ·   옷과 장식, 얼굴 주변을 최대한 묶기¦Simple   ·   Join clothes, accessories and face parts as much as possible¦Simple   ·   服と飾り、顔まわりをできるだけまとめる
+Balanced   ·   인접한 옷과 귀 장식을 묶기¦Balanced   ·   Join neighboring clothes and ear accessories¦Balanced   ·   隣り合う服と耳飾りをまとめる
+Advanced   ·   파츠를 합치지 않고 그대로 유지¦Advanced   ·   Keep the parts as they are¦Advanced   ·   パーツを結合せずそのまま維持
+머리와 몸의 움직임¦Head and body movement¦頭と体の動き
+눈 깜빡임과 입 모양은 유지합니다. WAV 립싱크에는 적용되지 않습니다.¦Blinking and mouth shapes stay the same. Not applied to WAV lip sync.¦まばたきと口の形は維持します。WAVリップシンクには適用されません。
+현재 파츠를 정리한 뒤 새 폴더에 리깅합니다. Ctrl+Z로 파츠를 되돌릴 수 있어요.¦Cleans up the current parts and rigs into a new folder. Ctrl+Z brings the parts back.¦現在のパーツを整理して新しいフォルダーにリギングします。Ctrl+Zでパーツを戻せます。
+다음 AI 파츠 분리부터 적용됩니다.¦Applied from the next AI separation.¦次のAIパーツ分離から適用されます。
+경계 보정¦Border correction¦境界補正
+내부 블렌딩¦Inner blending¦内側のブレンド
+원본 선 보호¦Protect original lines¦原画の線を保護
+목 · 어깨 연결 고정¦Fix neck and shoulder joint¦首 · 肩のつなぎ目を固定
+모션 틈새 보정¦Correct motion gaps¦モーションのすき間補正
+분리 전 같은 구도의 원본¦Original with the same composition, before separation¦分離前の同じ構図の原画
+원본을 열 수 없어요. 다른 파일을 선택하세요.¦Could not open the original. Choose another file.¦原画を開けません。別のファイルを選んでください。
+원본 색 복원 · ¦Restore original colors¦元の色を復元
+원본 색 복원 · 자동 연결¦Restore original colors · linked automatically¦元の色を復元 · 自動でリンク
+원본 없음 · 약한 색 차이만 보정¦No original · only slight color differences are corrected¦原画なし · 弱い色の差だけを補正
+원본 선택¦Choose Original¦原画を選択
+숨은 경계 AI 채우기 · Big-LaMa¦Fill hidden borders with AI · Big-LaMa¦隠れた境界をAIで埋める · Big-LaMa
+AI 채우기는 배경 복원에서 Big-LaMa 설치 후 사용 가능¦AI fill needs Big-LaMa, installed from background restoration¦AI塗りは、背景復元でBig-LaMaを入れると使えます
+합치면 한 장만 남아요. Advanced를 선택하세요.¦Merging would leave a single part. Choose Advanced.¦結合すると1枚だけになります。Advancedを選んでください。
+다음 분리 설정 · {} · 움직임 {}%¦Next separation · {} · movement {}%¦次の分離設定 · {} · 動き{}%
+정리하고 다시 리깅¦Clean Up and Rig Again¦整理して再リギング
+설정 적용¦Apply Settings¦設定を適用
+제작 또는 저장이 끝난 뒤 배경을 변경하세요.¦Change the background after the work or save finishes.¦制作や保存が終わってから背景を変更してください。
+모션 배경¦Motion background¦モーションの背景
+현재 모션과 길이를 유지합니다. GIF에도 함께 저장됩니다.¦Keeps the current motion and length. Also saved in the GIF.¦現在のモーションと長さを維持します。GIFにも保存されます。
+배경을 바꿨어요. Ctrl+S로 LMS 프로젝트에 저장하세요.¦Background changed. Press Ctrl+S to save it in the LMS project.¦背景を変えました。Ctrl+SでLMSプロジェクトに保存してください。
+배경을 제거했어요.¦Background removed.¦背景を除去しました。
+모션에 사용할 배경¦Background for the motion¦モーションに使う背景
+배경 이미지¦Background image¦背景画像
+배경 이미지를 읽을 수 없어요. 다른 파일을 선택하세요.¦Could not read the background image. Choose another file.¦背景画像を読み込めません。別のファイルを選んでください。
+배경 이미지 추가 · 교체¦Add or Replace Background Image¦背景画像の追加 · 交換
+원래 배경에서 빈자리 채우기¦Fill Gaps in the Original Background¦元の背景の空白を埋める
+배경 제거¦Remove Background¦背景を除去
+CUDA 초기화 실패 · NVIDIA 드라이버를 확인하세요.¦CUDA did not start · Check the NVIDIA driver.¦CUDAの初期化に失敗 · NVIDIAドライバーを確認してください。
+사용 가능한 NVIDIA GPU가 없습니다.¦No usable NVIDIA GPU was found.¦使用できるNVIDIA GPUがありません。
+NF4 추론에 필요한 GPU 연산 기능을 확인할 수 없습니다.¦Could not check the GPU features needed for NF4.¦NF4の推論に必要なGPU機能を確認できません。
+CUDA 12 지원 필요 · NVIDIA 드라이버를 업데이트하세요.¦CUDA 12 is needed · Update the NVIDIA driver.¦CUDA 12への対応が必要 · NVIDIAドライバーを更新してください。
+{}  ·  드라이버 CUDA {}.{}¦{}  ·  driver CUDA {}.{}¦{}  ·  ドライバー CUDA {}.{}
+  ·  업데이트 권장¦  ·  update recommended¦  ·  更新を推奨
+업데이트 권장¦update recommended¦更新を推奨
+드라이버 CUDA {}¦driver CUDA {}¦ドライバー CUDA {}
+NVIDIA 드라이버를 찾지 못했습니다. 기본 도구만 설치할 수 있어요.¦No NVIDIA driver was found. You can install only the basic tools.¦NVIDIAドライバーが見つかりません。基本ツールのみインストールできます。
+FFmpeg 확인 중¦Checking FFmpeg¦FFmpegを確認中
+FFmpeg 다운로드 및 무결성 확인¦Downloading and checking FFmpeg¦FFmpegをダウンロードして検証
+FFmpeg 실행 또는 파일 검증 실패¦FFmpeg failed to run or did not pass the check¦FFmpegの実行またはファイル検証に失敗
+설치 상태 확인¦Checking the install¦インストール状態を確認
+NVIDIA GPU와 드라이버 확인¦Checking the NVIDIA GPU and driver¦NVIDIA GPUとドライバーを確認
+PSD2Live 설치 및 파일 확인¦Installing PSD2Live and checking its files¦PSD2Liveのインストールとファイル確認
+설치 완료¦Installed¦インストール完了
+설치 준비¦Preparing to install¦インストールの準備
+네트워크, 디스크 공간 및 설치 로그를 확인하세요.¦Check your network, disk space and the install log.¦ネットワーク、ディスク容量、インストールログを確認してください。
+오류 기록: {}¦Error log: {}¦エラー記録: {}
+오류 기록을 저장할 수 없습니다.¦The error log could not be saved.¦エラー記録を保存できません。
+Layer Motion Studio 실행 오류¦Layer Motion Studio error¦Layer Motion Studio 実行エラー
+쿠마   /   기본 일러스트¦Kuma   /   built-in illustration¦クマ   /   標準イラスト
+기본 일러스트¦built-in illustration¦標準イラスト
+파일을 열고 자동 제작 또는 직접 배경 제거를 선택하세요. PSD는 현재 파츠로 리깅할 수 있어요.¦Open a file and create automatically or remove the background yourself. A PSD can be rigged with its current parts.¦ファイルを開いて、自動制作か背景の手動除去を選んでください。PSDは現在のパーツでリギングできます。
+현재 작업 저장¦Save current work¦現在の作業を保存
+GIF   ·   배경과 반복 포함¦GIF   ·   with background and repeats¦GIF   ·   背景と繰り返しを含む
+PNG   ·   기본 자세¦PNG   ·   default pose¦PNG   ·   標準ポーズ
+PSD   ·   파츠 레이어¦PSD   ·   part layers¦PSD   ·   パーツレイヤー
+모델 만들기   ·   CMO3 + MOC3¦Create Model   ·   CMO3 + MOC3¦モデルを作成   ·   CMO3 + MOC3
+모델 / 동영상 / 이미지 변환…¦Convert Model / Video / Image…¦モデル / 動画 / 画像変換…
+파츠 모션 모델   ·   Live2D ZIP¦Part Motion Model   ·   Live2D ZIP¦パーツモーションモデル   ·   Live2D ZIP
+리깅을 마치면 형식을 선택할 수 있어요.¦You can choose formats after rigging.¦リギングが終わると形式を選べます。
+불투명도   {}%¦Opacity   {}%¦不透明度   {}%
+{#}개¦{}¦{}個
+미리보기 배경은 저장되지 않아요. 결과물에 배경을 넣으려면 상단의 배경 합성을 누르세요.¦The backdrop is not saved. To add a background to your results, use Background at the top.¦プレビュー背景は保存されません。結果に背景を入れるには、上の「背景合成」を押してください。
+재생할 모션이 없어요. 그림 한 장은 자동 배경 제거 후 제작, 여러 파츠는 모델 만들기나 파츠 모션을 먼저 누르세요.¦There is no motion to play. For a single picture press Remove Background and Create. For several parts use Create Model or Part Motion first.¦再生するモーションがありません。1枚の絵は「背景を自動除去して制作」、複数のパーツは「モデルを作成」か「パーツモーション」を先に押してください。
+Ⅱ   일시 정지¦Ⅱ   Pause¦Ⅱ   一時停止
+▶   다시 재생¦▶   Play Again¦▶   もう一度再生
+파츠 편집으로 바꿨어요. 파츠를 끌어 옮기거나 미리보기를 눌러 모션을 다시 재생하세요.¦Switched to part editing. Drag parts to move them, or press Preview to play the motion again.¦パーツ編集に切り替えました。パーツをドラッグして動かすか、プレビューを押してモーションを再生してください。
+오류 기록  {}¦Error log  {}¦エラー記録  {}
+작업 중 오류¦Something went wrong¦作業中のエラー
+마지막 파츠는 삭제할 수 없어요.¦The last part cannot be deleted.¦最後のパーツは削除できません。
+파츠 삭제¦Delete part¦パーツを削除
+{=} 파츠를 삭제할까요? Ctrl+Z로 되돌릴 수 있어요.¦Delete the part {}? Ctrl+Z brings it back.¦パーツ「{}」を削除しますか？Ctrl+Zで戻せます。
+파츠 이름¦Part name¦パーツ名
+저장하지 않은 변경 사항¦Unsaved changes¦未保存の変更
+변경 사항을 저장하지 않고 계속할까요?¦Continue without saving your changes?¦変更を保存せずに続けますか？
+GIF 저장이 끝나면 창을 닫을 수 있어요.¦You can close the window when the GIF is saved.¦GIFの保存が終わるとウィンドウを閉じられます。
+작업 진행 중¦Work in progress¦作業の進行中
+진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?¦The running process continues, but the automatic steps after it will stop. Close anyway?¦実行中のプロセスは続きますが、その後の自動作業は中断されます。閉じますか？
+작업이 끝난 뒤 앱을 다시 시작하면 새 설치 위치가 적용돼요.¦Restart the app after the work finishes to use the new install location.¦作業が終わってからアプリを再起動すると、新しいインストール先が適用されます。
+추가할 파츠 선택¦Choose parts to add¦追加するパーツを選択
+파일 열기¦Open File¦ファイルを開く
+작업 파일¦Work files¦作業ファイル
+후드와 목의 겹침을 보정했습니다. 원본을 유지하고 새 모션을 만듭니다.¦Corrected the overlap of hood and neck. The original is kept and a new motion is made.¦フードと首の重なりを補正しました。原本を残して新しいモーションを作ります。
+배경 직접 보정 또는 상단 배경 제거 / 모자에서 수동으로 지울 수 있어요.¦You can erase by hand with Fix Background or Background / Hat above the picture.¦「背景を手動補正」または上の「背景除去 / 帽子」で手動で消せます。
+PSD는 픽셀 레이어 중심으로 읽습니다. 그룹 · 효과 · 마스크는 원본과 다를 수 있어요. 별도 파일로 저장하세요.¦Only pixel layers of a PSD are read. Groups · effects · masks may differ from the original. Save to a separate file.¦PSDはピクセルレイヤーを中心に読み込みます。グループ · 効果 · マスクは原本と異なることがあります。別のファイルに保存してください。
+GIF 저장이 진행 중입니다.¦A GIF is being saved.¦GIFを保存しています。
+먼저 모션을 만들어 재생하세요.¦Create and play a motion first.¦先にモーションを作って再生してください。
+이전 리깅 결과 저장¦Save the earlier rig¦以前のリギング結果を保存
+최근 파츠 수정은 이 GIF에 반영되지 않아요. 이전 모션을 저장할까요?¦Your recent part edits are not in this GIF. Save the earlier motion?¦最近のパーツの修正はこのGIFに反映されません。以前のモーションを保存しますか？
+프로젝트 저장¦Save project¦プロジェクトを保存
+{} 저장¦Save {}¦{}を保存
+저장 위치 확인¦Check the save location¦保存先を確認
+.{} 확장자를 쓰고 원본과 다른 파일명을 선택하세요.¦Use the .{} extension and a file name different from the original.¦拡張子.{}を使い、原本と異なるファイル名を選んでください。
+GIF 저장¦Save GIF¦GIFを保存
+프레임 저장 중¦Saving frames¦フレームを保存中
+GIF 만드는 중…¦Creating the GIF…¦GIFを作成中…
+저장 완료   ·   ¦Saved¦保存完了
+GIF 저장 완료   ·   ¦GIF saved¦GIFの保存完了
+GIF 저장 완료¦GIF saved¦GIFの保存完了
+파츠 모션 Live2D 모델 저장¦Save part motion Live2D model¦パーツモーションのLive2Dモデルを保存
+Live2D 모델¦Live2D model¦Live2Dモデル
+파츠 불투명도¦Part opacity¦パーツの不透明度
+모노크롬 누아르¦Monochrome Noir¦モノクロームノワール
+모노크롬 페이퍼¦Monochrome Paper¦モノクロームペーパー
+딥 에메랄드¦Deep Emerald¦ディープエメラルド
+미드나잇 오션¦Midnight Ocean¦ミッドナイトオーシャン
+옵시디언 앰버¦Obsidian Amber¦オブシディアンアンバー
+네뷸라 오로라¦Nebula Aurora¦ネビュラオーロラ
+다크 · 순수한 흑백 미니멀¦Dark · pure black and white¦ダーク · シンプルな白黒
+라이트 · 미니멀 흑백 종이 질감¦Light · black on white paper¦ライト · 白黒の紙の質感
+어두운 테마 · 클래식 에메랄드 그린¦Dark theme · classic green¦ダーク · 落ち着いた緑
+어두운 테마 · 인디고와 하늘색¦Dark theme · indigo and sky blue¦ダーク · 藍色と空色
+어두운 테마 · 따뜻한 차콜과 앰버 골드¦Dark theme · charcoal and gold¦ダーク · 炭色と琥珀色
+어두운 테마 · 짙은 보라와 오로라 퍼플¦Dark theme · violet and purple¦ダーク · 濃い紫
+테마를 적용했지만 설정을 저장하지 못했어요.¦The theme was applied but the setting could not be saved.¦テーマは適用しましたが、設定を保存できませんでした。
+이름을 입력하세요.¦Enter a name.¦名前を入力してください。
+숨김¦Hidden¦非表示
+실행 취소   Ctrl+Z¦Undo   Ctrl+Z¦元に戻す   Ctrl+Z
+다시 실행   Ctrl+Y¦Redo   Ctrl+Y¦やり直し   Ctrl+Y
+LMS 프로젝트 저장   Ctrl+S¦Save LMS project   Ctrl+S¦LMSプロジェクトを保存   Ctrl+S
+리깅 설정¦Rigging¦リギング設定
+배경 합성¦Background¦背景合成
+＋ 파츠 추가¦+ Add Part¦＋ パーツ追加
+파츠 영역 편집¦Edit Part Area¦パーツ領域編集
+불투명도¦Opacity¦不透明度
+한 칸 위로¦Move up¦1つ上へ
+한 칸 아래로¦Move down¦1つ下へ
+이름¦Name¦名前
+배경 제거 / 모자¦Background / Hat¦背景除去 / 帽子
+다른 그림 열기¦Open Another¦別の絵を開く
+배경 직접 보정¦Fix Background¦背景を手動補正
+파츠 분리만¦Separate Only¦パーツ分離のみ
+01   그림 준비¦01   Prepare the picture¦01   絵の準備
+이미지 한 장 또는 레이어 PSD를 열어요.¦Open one image or a layered PSD.¦画像1枚かレイヤーPSDを開きます。
+02   모델 만들기¦02   Create a model¦02   モデルを作成
+파츠 위치를 확인하고 리깅하세요.¦Check the part positions and rig.¦パーツの位置を確認してリギングします。
+03   모션 만들기¦03   Create a motion¦03   モーションを作成
+파츠 모션, 기본 모션, 키프레임, 음성을 사용할 수 있어요.¦Use part motions, default motions, keyframes or voice.¦パーツモーション、標準モーション、キーフレーム、音声を使えます。
+04   내보내기¦04   Export¦04   書き出し
+GIF, 영상, Live2D 모델로 저장하세요.¦Save a GIF, video or Live2D model.¦GIF、動画、Live2Dモデルで保存します。
+모션 만들기¦Create Motion¦モーションを作成
+다른 작업¦More¦その他の作業
+파츠 다시 분리¦Separate Again¦パーツ再分離
+PSD2Live 열기 ↗¦Open PSD2Live ↗¦PSD2Liveを開く ↗
+결과 폴더¦Result Folder¦結果フォルダー
+중심¦Center¦中心
+언어¦Language¦言語
+저장을 누르면 바로 바뀝니다.¦Changes as soon as you press Save.¦「保存」を押すとすぐに切り替わります。
+원본 윤곽 보완¦original outline¦原画の輪郭
+언어 · Language¦Language¦言語 · Language
+{#}초¦{}s¦{}秒
+프레임 생성 중¦rendering frames¦フレームを生成中

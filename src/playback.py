@@ -14,6 +14,7 @@ import rigging
 from motion import CLIPS,catalog,recent,trash
 from workspace import box, button, check, clear, label, mark, row, scrolled
 import panels as mb
+from language import Raw,tr
 
 FPS=20
 
@@ -186,7 +187,7 @@ class Playback:
                 used=in_use(folder)
                 tick=check("",False,update)
                 tick.setEnabled(not used)
-                tick.setToolTip("현재 열려 있는 작업은 삭제할 수 없어요." if used else "삭제할 작업으로 선택")
+                tick.setToolTip(tr("현재 열려 있는 작업은 삭제할 수 없어요." if used else "삭제할 작업으로 선택"))
                 if not used:
                     chosen[folder]=tick
                 state="   ·   사용 중" if used else "   ·   바로 재생" if cached else ""
@@ -306,7 +307,7 @@ class Playback:
         self.redo_btn.setEnabled(page or bool(self.future))
         self.canvas.setCursor(Qt.CursorShape.ArrowCursor if self.frames or self.job else Qt.CursorShape.SizeAllCursor)
         self.gallery.update(done)
-        title="모션 선택" if not self.clip else getattr(self,"custom_name","내 모션") if self.clip in ("custom","parts") else CLIPS[self.clip][0]
+        title="모션 선택" if not self.clip else Raw(getattr(self,"custom_name",tr("내 모션"))) if self.clip=="custom" else "파츠 모션" if self.clip=="parts" else CLIPS[self.clip][0]
         if done and not valid and self.clip!="parts":
             title="모션 선택"
         self.preview_title.setText(title)

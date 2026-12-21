@@ -16,6 +16,7 @@ import panels
 from activity import Activity
 import segment
 import themes as T
+from language import Raw,tr
 from workspace import Dial, View, box, button, check, clear, entry, label, line_pen, pixmap, row, scrolled
 
 
@@ -106,7 +107,7 @@ class Editor:
         foot=box("panel",(15,0,15,0),6)
         outer.column.addWidget(foot)
         side=panel.column
-        side.addWidget(label("01    "+self.part.name,big=True,elide=True))
+        side.addWidget(label(Raw("01    "+self.part.name),big=True,elide=True))
         side.addWidget(label("선택한 파츠만 확대해서 표시합니다.","dim"))
         self.modes=[button(text,lambda i=k:self.mode(i),small=True)
                     for k,text in enumerate(["SAM 클릭","올가미 L","추가 B","빼기 E"])]
@@ -132,7 +133,7 @@ class Editor:
             self.dest=Q.QComboBox()
             self.dest.setMinimumHeight(30)
             self.dest.setSizeAdjustPolicy(Q.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            self.dest.addItems(["＋ 새 파츠"]+[f"{i+1}   {app.parts[i].name}" for i in self.targets[1:]])
+            self.dest.addItems([tr("＋ 새 파츠")]+[f"{i+1}   {app.parts[i].name}" for i in self.targets[1:]])
             self.dest.setCurrentIndex(next((n for n,i in enumerate(self.targets)
                                             if i is not None and app.parts[i].name.lower()=="headwear"),0))
             self.dest.currentIndexChanged.connect(self.destination)
@@ -511,7 +512,7 @@ def open_merge(app):
         return
     base=app.idx
     win=panels.Panel(app,"파츠 합치기")
-    win.content.addWidget(label("파츠 합치기   /   "+app.part.name,big=True,elide=True))
+    win.content.addWidget(label(Raw(tr("파츠 합치기")+"   /   "+app.part.name),big=True,elide=True))
     win.content.addWidget(label("기준 파츠의 이름과 순서를 유지합니다. 합친 파츠는 함께 움직입니다.","dim"))
     choices=Q.QListWidget()
     choices.setFixedWidth(250)
@@ -520,7 +521,7 @@ def open_merge(app):
     for i in reversed(range(len(app.parts))):
         p=app.parts[i]
         usable=bool(p.visible and p.opacity)
-        item=Q.QListWidgetItem(p.name+("   ·   기준" if i==base else "" if usable else "   ·   숨김"))
+        item=Q.QListWidgetItem(p.name+tr("   ·   기준" if i==base else "" if usable else "   ·   숨김"))
         item.setData(Qt.ItemDataRole.UserRole,i)
         item.setSizeHint(QtCore.QSize(0,34))
         item.setCheckState(Qt.CheckState.Checked if i==base else Qt.CheckState.Unchecked)

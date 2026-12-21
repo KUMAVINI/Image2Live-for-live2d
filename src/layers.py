@@ -9,6 +9,8 @@ from pathlib import Path
 from PIL import Image
 from psd_tools import PSDImage
 
+from language import tr
+
 
 @dataclass
 class Part:
@@ -22,7 +24,7 @@ class Part:
 
 def demo():
     size,parts=read(Path(__file__).with_name("kuma.png"))
-    parts[0].name="쿠마"
+    parts[0].name=tr("쿠마")
     return size,parts
 
 

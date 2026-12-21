@@ -13,6 +13,7 @@ import panels as mb
 import director
 import rigging
 import themes as T
+from language import tr
 from workspace import (Dial, Radios, box, button, check, clear, entry, label, line_pen, row, spin, stack)
 
 
@@ -137,7 +138,7 @@ def compose(app,source,data):
             win.dismiss()
     win=mb.Panel(app,"모션 만들기   ·   PSD2Live",back=leave,surface="panel")
     top=win.content
-    name=entry("새 모션")
+    name=entry(tr("새 모션"))
     name.setMaxLength(64)
     name.setMaximumWidth(240)
     fps=spin(20,1,60)
@@ -180,7 +181,7 @@ def compose(app,source,data):
         graph.update()
         timeline.clear()
         for t in sorted(keys):
-            timeline.addItem(f"{t:6.2f} 초      ·    {len(keys[t])}개 변경")
+            timeline.addItem(tr(f"{t:6.2f} 초      ·    {len(keys[t])}개 변경"))
         if selected in keys:
             timeline.setCurrentRow(sorted(keys).index(selected))
         status.setText(f"키 {len(keys)}개    ·    길이 {max(keys,default=0):g}초    ·    현재 자세에서 변경한 값 {len(pose)}개")
@@ -231,8 +232,8 @@ def compose(app,source,data):
         tracks.clear()
         for k,p in params.items():
             title=NAMES.get(p["name"],"")
-            if query in (title+p["name"]+k).lower():
-                item=Q.QListWidgetItem((title+"   ·   " if title else "")+p["name"])
+            if query in (title+tr(title)+p["name"]+k).lower():
+                item=Q.QListWidgetItem((tr(title)+"   ·   " if title else "")+p["name"])
                 item.setData(Qt.ItemDataRole.UserRole,k)
                 tracks.addItem(item)
                 if k==wanted:
@@ -435,7 +436,7 @@ def library(app,source,data):
         try:
             spec=json.loads(meta.read_text("utf8"))
             selection=folder/"selected.json"
-            title=json.loads(selection.read_text("utf8"))["name"] if selection.exists() else "WAV 립싱크"
+            title=json.loads(selection.read_text("utf8"))["name"] if selection.exists() else tr("WAV 립싱크")
             if not selection.exists() and "wav" not in spec:
                 continue
             items.append((folder,title,spec["fps"]))
@@ -454,7 +455,7 @@ def library(app,source,data):
     if items:
         saved.setCurrentRow(0)
     else:
-        saved.addItem("아직 저장된 모션이 없습니다.")
+        saved.addItem(tr("아직 저장된 모션이 없습니다."))
         saved.setEnabled(False)
     saved.itemDoubleClicked.connect(replay)
     again=button("저장한 모션 재생",replay)

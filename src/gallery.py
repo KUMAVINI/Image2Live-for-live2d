@@ -5,6 +5,7 @@ from PySide6 import QtWidgets as Q
 from PySide6.QtCore import Qt
 
 import themes as T
+from language import tr
 from motion import CLIPS,choose,local_choice
 from workspace import Button,box,button,entry,label,mark,row,spin
 
@@ -57,7 +58,7 @@ class Gallery:
         self.pending=False
         self.seconds=spin(1.2,.2,60,.1,2)
         self.repeat=spin(1,0,20)
-        self.repeat.setSpecialValueText("무한")
+        self.repeat.setSpecialValueText(tr("무한"))
         for item in (self.seconds,self.repeat):
             item.lineEdit().returnPressed.connect(self.timing)
         self.apply=button("적용",self.timing,small=True)
@@ -119,6 +120,8 @@ class Gallery:
             self.pending=True
             self.tell("로컬 AI가 원본 모션을 찾고 있어요…","accent")
             def check():
+                if a.gallery is not self:
+                    return  # The window was rebuilt in another language.
                 if not task.done():
                     a.after(120,check)
                     return

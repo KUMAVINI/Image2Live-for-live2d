@@ -9,6 +9,8 @@ from PIL import Image
 SRC = Path(__file__).resolve().parents[1] / 'src'
 sys.path.insert(0, str(SRC))
 
+import language
+language.use("ko")  # The checks below read the Korean labels.
 import layers
 import external
 

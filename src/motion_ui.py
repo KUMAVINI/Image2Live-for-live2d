@@ -19,6 +19,7 @@ import engine
 import panels as mb
 import part_motion as pm
 import themes as T
+from language import tr
 from workspace import Dial, Rows, Slider, View, box, button, label, line_pen, pixmap, row, scrolled, spin
 
 COLORS=("#8b88a3","#58d8ee","#f5ac67","#c3a4ff","#93eabe")
@@ -110,12 +111,12 @@ class PartRows(Rows):
             room=w-49-36
             p.setFont(small)
             p.setPen(color)
-            p.drawText(QtCore.QRect(49,y+23,room,18),Qt.AlignmentFlag.AlignVCenter,f"움직임 {group}" if group else "고정")
+            p.drawText(QtCore.QRect(49,y+23,room,18),Qt.AlignmentFlag.AlignVCenter,tr(f"움직임 {group}" if group else "고정"))
             p.setPen(QtGui.QColor(T.DIM))
-            p.drawText(QtCore.QRect(w-36,y,32,44),Qt.AlignmentFlag.AlignCenter,"편집")
+            p.drawText(QtCore.QRect(w-36,y,32,44),Qt.AlignmentFlag.AlignCenter,tr("편집"))
             p.setFont(name)
             p.setPen(QtGui.QColor(T.FG if part.visible else T.DIM))
-            text=QtGui.QFontMetrics(name).elidedText(part.name+("" if part.visible else " (숨김)"),Qt.TextElideMode.ElideRight,room)
+            text=QtGui.QFontMetrics(name).elidedText(part.name+("" if part.visible else tr(" (숨김)")),Qt.TextElideMode.ElideRight,room)
             p.drawText(QtCore.QRect(49,y+3,room,21),Qt.AlignmentFlag.AlignVCenter,text)
         p.end()
 
@@ -231,7 +232,7 @@ class Page:
     def combo(self,items,action):
         item=Q.QComboBox()
         for key,title in items:
-            item.addItem(title,key)
+            item.addItem(tr(title),key)
         item.setMinimumHeight(28)
         item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         item.wheelEvent=lambda event:event.ignore()
@@ -328,11 +329,11 @@ class Page:
         g=self.group
         self.kind.setCurrentIndex(self.kind.findData(g["kind"]))
         self.follow.clear()
-        self.follow.addItem("없음",0)
+        self.follow.addItem(tr("없음"),0)
         for i in range(1,pm.GROUPS+1):
             # Two groups must not ride on each other.
             if self.current not in pm.chain(self.cfg,i):
-                self.follow.addItem(f"움직임 {i}",i)
+                self.follow.addItem(tr(f"움직임 {i}"),i)
         self.follow.setCurrentIndex(max(0,self.follow.findData(g["follow"])))
         for key,dial in self.dials.items():
             dial.set(g[key])
@@ -362,7 +363,7 @@ class Page:
         for title,action in (("영역 나누기 · 다듬기 (SAM, 올가미, 브러시)",lambda:open_editor(app)),
                              ("다른 파츠와 합치기",lambda:open_merge(app)),("이름 변경",app.rename),
                              ("숨기기" if shown else "다시 표시",app.toggle),("삭제",app.remove)):
-            menu.addAction(title,lambda *_,f=action:self.edit(index,f))
+            menu.addAction(tr(title),lambda *_,f=action:self.edit(index,f))
         menu.popup(at)
 
     def edit(self,index,action):

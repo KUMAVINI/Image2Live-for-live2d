@@ -7,6 +7,8 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 import shiboken6
 
+from language import Raw,tr
+
 
 def active(root):
     pages=getattr(root,"tool_pages",())
@@ -253,7 +255,7 @@ class Dialog(Q.QDialog):
     def __init__(self,parent,title):
         root=parent.window() if parent is not None else Q.QApplication.activeWindow()
         super().__init__(root)
-        self.setWindowTitle(title)
+        self.setWindowTitle(tr(title))
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint,False)
         self.body=Q.QVBoxLayout(self)
         self.body.setContentsMargins(22,18,22,16)
@@ -264,7 +266,7 @@ class Dialog(Q.QDialog):
     def text(self,value,role=""):
         from workspace import label
         # Zero-width spaces let long file paths wrap.
-        item=label(str(value).replace("\\","\\\u200b").replace("/","/\u200b"),role,wrap=True)
+        item=label(Raw(tr(value).replace("\\","\\\u200b").replace("/","/\u200b")),role,wrap=True)
         item.setFixedWidth(400)
         item.ensurePolished()
         item.setFixedHeight(item.heightForWidth(400))
@@ -316,16 +318,16 @@ IMAGES="*.png *.jpg *.jpeg *.webp"
 
 
 def open_file(parent,title,folder="",kinds=(("이미지",IMAGES),)):
-    filters=";;".join(f"{name} ({pattern})" for name,pattern in kinds)
-    return Q.QFileDialog.getOpenFileName(parent.window(),title,str(folder or ""),filters)[0]
+    filters=";;".join(f"{tr(name)} ({pattern})" for name,pattern in kinds)
+    return Q.QFileDialog.getOpenFileName(parent.window(),tr(title),str(folder or ""),filters)[0]
 
 
 def save_file(parent,title,path,name,extension):
-    result=Q.QFileDialog.getSaveFileName(parent.window(),title,str(path),f"{name} (*{extension})")[0]
+    result=Q.QFileDialog.getSaveFileName(parent.window(),tr(title),str(path),f"{tr(name)} (*{extension})")[0]
     if result and not Path(result).suffix:
         result+=extension
     return result
 
 
 def open_folder(parent,title,folder=""):
-    return Q.QFileDialog.getExistingDirectory(parent.window(),title,str(folder or ""))
+    return Q.QFileDialog.getExistingDirectory(parent.window(),tr(title),str(folder or ""))

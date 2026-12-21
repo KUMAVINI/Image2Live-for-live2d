@@ -8,6 +8,7 @@
 !/.gitignore
 !/LICENSE
 !/NOTICE.md
+!/NOTICE.ko.md
 !/README.md
 !/README.ja.md
 !/README.ko.md
@@ -31,6 +32,8 @@
 !/src/setup_tools.py
 !/src/external.py
 !/src/layers.py
+!/src/language.py
+!/src/texts.txt
 !/src/activity.py
 !/src/director.py
 !/src/part_motion.py
@@ -72,6 +75,7 @@
 !/src/workspace.py
 !/src/panels.py
 !/tests/test_studio.py
+!/tests/test_language.py
 !/tests/test_part_motion.py
 !/tools/package.py
 !/tools/shortcut.ps1

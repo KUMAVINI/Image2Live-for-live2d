@@ -8,9 +8,10 @@ import webbrowser
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
-import engine, external, rigging
+import engine, external, language, rigging
 import panels as messagebox
 import themes as T
+from language import tr
 from workspace import Button, box, button, entry, label, line_pen, mark, row, scrolled, stack
 
 PAGES=("일반","AI 설치","외부 도구","모션 검색","라이선스")
@@ -25,7 +26,7 @@ class ThemeCard(Button):
         self.chosen=False
         self.setFixedHeight(86)
         self.setMinimumWidth(200)
-        self.setAccessibleName(name+" · "+T.ABOUT[name])
+        self.setAccessibleName(tr(name)+" · "+tr(T.ABOUT[name]))
         self.setToolTip(T.ABOUT[name])
 
     def choose(self,on):
@@ -57,8 +58,8 @@ class ThemeCard(Button):
         p.drawPath(frame)
         room=self.width()-109-12
         font=QtGui.QFont(self.font())
-        for text,size,bold,color,y,space in ((self.name,14,True,T.FG,12,room-(18 if self.chosen else 0)),
-                                             (T.ABOUT[self.name],12,False,T.DIM,35,room)):
+        for text,size,bold,color,y,space in ((tr(self.name),14,True,T.FG,12,room-(18 if self.chosen else 0)),
+                                             (tr(T.ABOUT[self.name]),12,False,T.DIM,35,room)):
             font.setPixelSize(size)
             font.setBold(bold)
             p.setFont(font)
@@ -120,8 +121,8 @@ def open_settings(app, initial="일반"):
         row(column,(words,1),control,spacing=14)
     def choice(options,value):
         item=Q.QComboBox()
-        item.addItems(list(options))
-        item.setCurrentText(value)
+        item.addItems([tr(text) for text in options])
+        item.setCurrentText(tr(value))
         item.setMinimumSize(170,30)
         item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         item.wheelEvent=lambda event:event.ignore()
@@ -148,6 +149,8 @@ def open_settings(app, initial="일반"):
     general.addLayout(grid)
     pick_theme(picked)
     general=card("일반")
+    speech=choice(map(language.Raw,language.NAMES.values()),language.Raw(language.NAMES[language.current]))
+    setting(general,"언어 · Language","저장을 누르면 바로 바뀝니다.",speech)
     setting(general,"미리보기 배경","GIF와 원본 이미지에는 적용되지 않습니다.",bg)
     general=card("일반")
     def open_folder():
@@ -193,7 +196,7 @@ def open_settings(app, initial="일반"):
             messagebox.showerror("설치 위치",str(exc),parent=win)
     pick_root=button("폴더 변경",relocate)
     pick_root.setEnabled(not app.job)
-    row(status,label("설치 위치"),(label(str(paths.ROOT),"dim",elide=True),1),pick_root,spacing=10)
+    row(status,label("설치 위치"),(label(language.Raw(paths.ROOT),"dim",elide=True),1),pick_root,spacing=10)
     for ok,text in [(engine.runtime_ready(),"AI 전용 Python 3.12 · PyTorch CUDA"),
                     ((engine.SOURCE/engine.SCRIPT).is_file(),"See-through 파츠 분리"),
                     (engine.weights_ready(),"LayerDiff 3D + Marigold NF4 · 약 5.7 GB"),
@@ -310,7 +313,7 @@ def open_settings(app, initial="일반"):
             messagebox.showerror("고지문 열기",str(exc),parent=win)
     root=Path(__file__).resolve().parents[1]
     row(legal,button("GPL 전문",lambda:read_terms(root/"LICENSE")),
-        button("외부 구성 요소 고지",lambda:read_terms(root/"NOTICE.md")),
+        button("외부 구성 요소 고지",lambda:read_terms(root/("NOTICE.ko.md" if language.current=="ko" else "NOTICE.md"))),
         button("소스 저장소 ↗",browse("https://github.com/KUMAVINI/Image2Live-for-live2d")),None)
     links=[]
     for key,(repo,rev) in engine.MODELS.items():
@@ -332,13 +335,15 @@ def open_settings(app, initial="일반"):
             messagebox.showerror("포트 확인","1~65535 사이의 포트 번호를 입력하세요.",parent=win)
             return
         config=dict(app.configs,**{k:v.text().strip() for k,v in fields.items()})
-        config.update(nf4=precision.currentText()=="NF4",backdrop=bg.currentIndex())
+        config.update(language=list(language.NAMES)[speech.currentIndex()],nf4=precision.currentText()=="NF4",backdrop=bg.currentIndex())
         external.configure(config)
         app.configs=config
         app.backdrop=config["backdrop"]
         win.dismiss()
         T.apply_theme(app,picked)
         app.update_tools()
+        if config["language"]!=language.current:
+            app.translate(config["language"])
         app.note("설정을 저장했어요.")
     row(body.column,None,button("닫기",lambda:win.back()),button("저장",save,True))
     go(initial)

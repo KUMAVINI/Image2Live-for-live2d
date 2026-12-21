@@ -4,9 +4,11 @@
 
 [English](README.md) · [日本語](README.ja.md) · **한국어**
 
-Copyright © 2026 [KUMAVINI](https://github.com/KUMAVINI) · [GPL-3.0-only](LICENSE) · [외부 구성 요소 및 모델 고지](NOTICE.md)
+Copyright © 2026 [KUMAVINI](https://github.com/KUMAVINI) · [GPL-3.0-only](LICENSE) · [외부 구성 요소 및 모델 고지](NOTICE.ko.md)
 
 한 장의 일러스트를 움직이는 캐릭터로 만드는 Windows용 편집기입니다. See-through가 로컬에서 파츠를 분리하고 PSD2Live가 자동 리깅과 모션 생성을 담당합니다.
+
+앱 화면은 한국어, 영어, 일본어로 볼 수 있습니다. 처음에는 Windows 표시 언어로 열리며 **환경 설정** → **일반** → **언어**에서 바꿀 수 있습니다.
 
 > 아직 다듬어야 할 부분이 많습니다. 누구나 한 장의 그림으로 더 쉽게 캐릭터를 움직일 수 있도록 사용 편의성과 자동 리깅 품질을 꾸준히 개선해 나가겠습니다.
 
@@ -89,7 +91,7 @@ See-through가 몸과 얼굴을 나눠 분석하고 파츠의 깊이와 순서�
 ## 라이선스와 저작권
 
 - **환경 설정 → 라이선스**에서 GPL 전문과 외부 구성 요소 고지, 설치한 기본 NF4 모델의 이용 조건을 확인할 수 있습니다.
-- **Image2Live 자체 코드**는 [GPL-3.0-only](LICENSE)로 배포합니다. [외부 구성 요소별 고지](NOTICE.md)와 [원본 출처 및 사용 방식](#credits)을 함께 확인하세요.
+- **Image2Live 자체 코드**는 [GPL-3.0-only](LICENSE)로 배포합니다. [외부 구성 요소별 고지](NOTICE.ko.md)와 [원본 출처 및 사용 방식](#credits)을 함께 확인하세요.
 - **쿠마 예제**는 OpenAI 이미지 생성 도구로 만든 일러스트입니다. 이 그림을 앱 아이콘과 실행 화면, GIF에 사용했습니다. 다른 그림으로 제작한 결과를 배포할 때는 원본 그림과 사용한 모델의 이용 조건을 확인하세요.
 - **SAM 2.1 Tiny**는 [Meta의 Apache-2.0 체크포인트](https://github.com/facebookresearch/sam2#license)를 사용합니다. [모델 파일](https://huggingface.co/facebook/sam2.1-hiera-tiny)은 선택 설치하며 소스 ZIP에 포함하지 않습니다. See-through 가중치에는 별도의 [기반 모델 이용 조건](#see-through-코드와-모델)이 적용됩니다.
 - **Live2D®**는 Live2D Inc.의 등록상표입니다. Image2Live는 독립 프로젝트이며 Live2D Inc.와 제휴 관계가 없습니다. [상표 사용 지침](https://www.live2d.jp/en/brand/)
@@ -127,7 +129,7 @@ See-through가 몸과 얼굴을 나눠 분석하고 파츠의 깊이와 순서�
 
 | 메뉴 | 할 수 있는 일 |
 |---|---|
-| 일반 | 모노크롬 누아르, 모노크롬 페이퍼, 딥 에메랄드, 미드나잇 오션, 옵시디언 앰버, 네뷸라 오로라 테마를 카드로 선택, 미리보기 배경 선택, 결과 폴더 열기 |
+| 일반 | 모노크롬 누아르, 모노크롬 페이퍼, 딥 에메랄드, 미드나잇 오션, 옵시디언 앰버, 네뷸라 오로라 테마를 카드로 선택, 표시 언어와 미리보기 배경 선택, 결과 폴더 열기 |
 | AI 설치 | GPU·드라이버와 여유 공간 확인, 일괄 설치, 기본 도구만 설치, 설치 복구 |
 | 외부 도구 | 기존 설치 경로와 사용자 설치 모델의 NF4 또는 BF16 선택 |
 | 모션 검색 | 선택 사항인 로컬 AI 서버 포트 설정 |
@@ -408,7 +410,7 @@ PSD2Live 전체 프로그램은 [GPL-3.0](https://github.com/tsunehimatoi/psd2li
 .venv\Scripts\python.exe -X utf8 tools\package.py
 ~~~
 
-[배포 스크립트](tools/package.py)는 지정한 파일만 모아 `dist/LayerMotionStudio-source.zip`을 만듭니다. 배포 시 LICENSE와 NOTICE.md를 포함하세요.
+[배포 스크립트](tools/package.py)는 지정한 파일만 모아 `dist/LayerMotionStudio-source.zip`을 만듭니다. 배포 시 LICENSE와 NOTICE 문서를 포함하세요.
 
 
 소스 ZIP에는 설치 및 연동 코드와 문서를 담습니다. 공개용 쿠마 예제를 제외한 개인 그림과 생성 결과, 외부 프로그램, AI 모델, 개인 설정은 포함하지 않습니다. 설치한 엔진이나 모델을 별도로 배포할 경우에는 각 원본의 라이선스와 고지를 확인하세요.

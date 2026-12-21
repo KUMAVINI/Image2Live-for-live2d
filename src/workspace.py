@@ -7,7 +7,9 @@ import sys
 
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
+import language
 import themes as T
+from language import tr
 
 Point = namedtuple("Point","x y")
 
@@ -101,14 +103,24 @@ def application():
     if not app.property("image2live"):
         app.setProperty("image2live",True)
         app.setStyle(Look("Fusion"))
-        font=QtGui.QFont("맑은 고딕")
-        font.setPixelSize(13)
-        app.setFont(font)
-        korean=QtCore.QTranslator(app)
-        if korean.load("qtbase_ko",QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.LibraryPath.TranslationsPath)):
-            app.installTranslator(korean)
+        speak(app)
         style()
     return app
+
+
+def speak(app,code=None):
+    """Use one language for new widgets, their font and Qt's own texts."""
+    code=language.use(code)
+    font=QtGui.QFont()
+    font.setFamilies({"ja":["Yu Gothic UI","Meiryo"],"en":["Segoe UI"]}.get(code,[])+["맑은 고딕","Malgun Gothic"])
+    font.setPixelSize(13)
+    app.setFont(font)
+    old=getattr(app,"translation",None)
+    if old:
+        app.removeTranslator(old)
+    app.translation=QtCore.QTranslator(app)
+    if app.translation.load("qtbase_"+code,QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(app.translation)
 
 
 def after(owner,ms,fn,*args):
@@ -148,7 +160,7 @@ class ElideLabel(Q.QLabel):
         self.setText(text)
 
     def setText(self,text):
-        self.full=str(text)
+        self.full=tr(text)
         self.fit()
 
     def fit(self):
@@ -161,8 +173,16 @@ class ElideLabel(Q.QLabel):
         self.fit()
 
 
+class Label(Q.QLabel):
+    def __init__(self,text=""):
+        super().__init__(tr(text))
+
+    def setText(self,text):
+        super().setText(tr(text))
+
+
 def label(text="",role="",big=False,wrap=False,elide=False):
-    item=ElideLabel(text) if elide else Q.QLabel(str(text))
+    item=ElideLabel(text) if elide else Label(text)
     item.setTextFormat(Qt.TextFormat.PlainText)
     item.setProperty("role",role)
     item.setProperty("big",big)
@@ -175,7 +195,7 @@ def label(text="",role="",big=False,wrap=False,elide=False):
 class Button(Q.QPushButton):
     """Takes focus from Tab only, so Space keeps controlling playback after a click."""
     def __init__(self,text,action,primary=False,small=False):
-        super().__init__(text)
+        super().__init__(tr(text))
         self.action=action
         self.setProperty("primary",primary)
         self.setProperty("small",small)
@@ -183,6 +203,12 @@ class Button(Q.QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clicked.connect(lambda *_:self.action() if self.action else None)
+
+    def setText(self,text):
+        super().setText(tr(text))
+
+    def setToolTip(self,text):
+        super().setToolTip(tr(text))
 
     def keyPressEvent(self,event):
         if event.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):
@@ -272,7 +298,7 @@ def clear(layout):
 
 
 def check(text,value=False,action=None):
-    item=Q.QCheckBox(text)
+    item=Q.QCheckBox(tr(text))
     item.setChecked(bool(value))
     item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     if action:
@@ -293,7 +319,7 @@ def spin(value,low,high,step=1,decimals=0):
 
 def entry(text="",hint=""):
     item=Q.QLineEdit(str(text))
-    item.setPlaceholderText(hint)
+    item.setPlaceholderText(tr(hint))
     item.setMinimumHeight(30)
     return item
 
@@ -304,7 +330,7 @@ class Radios:
         self.group=Q.QButtonGroup()
         self.items={}
         for key,text in options:
-            item=self.items[key]=Q.QRadioButton(text)
+            item=self.items[key]=Q.QRadioButton(tr(text))
             item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             self.group.addButton(item)
         self.set(value)
@@ -335,7 +361,7 @@ class Dial(Q.QWidget):
     def __init__(self,caption,low,high,value,step=1,suffix=""):
         super().__init__()
         self.caption=caption
-        self.suffix=suffix
+        self.suffix=tr(suffix)
         column=Q.QVBoxLayout(self)
         column.setContentsMargins(0,0,0,0)
         column.setSpacing(2)
@@ -663,7 +689,7 @@ class Rows(Q.QWidget):
             p.setFont(small)
             p.setPen(QtGui.QColor(T.DIM))
             p.drawText(QtCore.QRect(49,y+23,room,18),Qt.AlignmentFlag.AlignVCenter,
-                       f"{part.image.width} × {part.image.height}" if part.visible else "숨김")
+                       f"{part.image.width} × {part.image.height}" if part.visible else tr("숨김"))
             eye=QtCore.QPointF(w-21,y+22)
             p.setPen(line_pen(T.DIM,1.2))
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -706,7 +732,8 @@ def layout(a):
     from part_editor import open_editor, open_merge
     screen=a.screen().availableGeometry()
     a.setMinimumSize(985,650)
-    a.resize(min(1280,screen.width()-30),min(810,screen.height()-60))
+    if a.centralWidget() is None:  # A language change keeps the window size.
+        a.resize(min(1280,screen.width()-30),min(810,screen.height()-60))
     page=box("bg",spacing=0)
     a.setCentralWidget(page)
 
