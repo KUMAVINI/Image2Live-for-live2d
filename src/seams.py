@@ -364,7 +364,8 @@ def options(app):
     detail=None
     if combined:
         import background_ai as ai
-        available=ai.LAMA.is_file() and ai.LAMA.stat().st_size==ai.LAMA_SIZE
+        import engine
+        available=engine.has("torch","cv2") and ai.LAMA.is_file() and ai.LAMA.stat().st_size==ai.LAMA_SIZE
         detail=check("숨은 경계 AI 채우기 · Big-LaMa" if available else "AI 채우기는 배경 복원에서 Big-LaMa 설치 후 사용 가능")
         detail.setEnabled(available)
         c.addWidget(detail)

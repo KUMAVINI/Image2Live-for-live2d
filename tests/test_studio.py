@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from PIL import Image
 SRC = Path(__file__).resolve().parents[1] / 'src'
 sys.path.insert(0, str(SRC))
@@ -99,6 +99,185 @@ class InstallerTests(unittest.TestCase):
             verify.assert_called_once()
             run.assert_not_called()
             download.assert_not_called()
+
+    def test_low_disk_stops_before_downloads(self):
+        import setup_tools as s
+        with tempfile.TemporaryDirectory() as d, patch.object(s.engine,"BASE",Path(d)), \
+                patch.object(s,"ERROR",Path(d)/"error"),patch.object(s,"gpu_check",return_value=(True,"GPU")), \
+                patch.object(s.engine,"runtime_ready",return_value=False),patch.object(s.engine,"weights_ready",return_value=False), \
+                patch.object(s.rigging,"ready",return_value=False),patch.object(s.rigging,"install") as rig, \
+                patch.object(s.engine,"install") as ai,patch.object(s.paths,"free_space",return_value=5) as free:
+            with self.assertRaisesRegex(RuntimeError,"저장 공간"):
+                s.setup("full")
+            self.assertIn("저장 공간",s.ERROR.read_text("utf8"))
+            rig.assert_not_called()
+            ai.assert_not_called()
+            self.assertEqual(s.shortage("basic"),"")
+            free.return_value=30
+            self.assertEqual(s.shortage("full"),"")
+            free.return_value=0  # Unknown, not full.
+            self.assertEqual(s.shortage("full"),"")
+
+    def test_runtime_dlls_are_lent_only_where_windows_has_none(self):
+        import engine
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for folder in ("env","home","win/System32","app/Lib/site-packages/PySide6"):
+                (root/folder).mkdir(parents=True)
+            (root/"env/pyvenv.cfg").write_text(f"home = {root/'home'}\nuv = 1\n","utf8")
+            for name in ("msvcp140.dll","vcruntime140.dll"):
+                (root/"app/Lib/site-packages/PySide6"/name).write_bytes(b"qt")
+            (root/"win/System32/vcruntime140.dll").write_bytes(b"windows")
+            with patch.object(engine,"BASE",root),patch.dict(engine.os.environ,SystemRoot=str(root/"win")), \
+                    patch.object(engine.sys,"prefix",str(root/"app")):
+                engine.runtime_dlls()
+            self.assertEqual([p.name for p in (root/"home").iterdir()],["msvcp140.dll"])
+
+    def test_failed_import_names_the_runtime_and_not_the_driver(self):
+        import engine
+        from subprocess import CalledProcessError
+        with patch.object(engine,"progress"),patch.object(engine,"runtime_dlls"), \
+                patch.object(engine,"run",side_effect=CalledProcessError(1,"python")):
+            with self.assertRaisesRegex(RuntimeError,"Visual C"):
+                engine.verify_gpu()
+        with patch.object(engine,"progress"),patch.object(engine,"runtime_dlls"), \
+                patch.object(engine,"run",side_effect=[None,CalledProcessError(1,"python")]):
+            with self.assertRaisesRegex(RuntimeError,"드라이버"):
+                engine.verify_gpu()
+
+    def test_every_ai_package_version_is_fixed(self):
+        import engine
+        fixed=dict(line.split("==") for line in (SRC/"cuda-constraints.txt").read_text("utf8").splitlines() if line and line[0]!="#")
+        for name in engine.DEPS.split():
+            name,version=name.split("==")
+            self.assertEqual(fixed[name.split("[")[0]],version)
+        for name in ("torch","httpx","python-dateutil","setuptools"):
+            self.assertIn(name,fixed)
+
+
+class DriveTests(unittest.TestCase):
+    def test_missing_drive_is_explained(self):
+        app=open_studio()
+        try:
+            with patch("creation.engine.BASE",Mock(anchor=str(Path(tempfile.gettempdir())/"no-such-drive"))), \
+                 patch("creation.rigging.ready",return_value=False),patch("creation.mb.showerror") as error, \
+                 patch("creation.mb.ask") as ask,patch("creation.subprocess.Popen") as popen:
+                app.start_install("full")
+                self.assertFalse(app.rigger(lambda:None))
+                self.assertEqual(error.call_count,2)
+                ask.assert_not_called()
+                popen.assert_not_called()
+        finally:
+            app.shutdown()
+
+    def test_size_ignores_vanishing_files(self):
+        import setup_tools
+        gone=Mock()
+        gone.is_file.return_value=True
+        gone.stat.side_effect=FileNotFoundError
+        self.assertEqual(setup_tools.used(Mock(rglob=lambda _:[gone])),0)
+
+
+class MissingToolTests(unittest.TestCase):
+    """Nothing starts while the part it needs is not installed."""
+    def setUp(self):
+        import engine
+        import rigging
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        for target,name,value in ((engine,"PY",self.root/"env/Scripts/python.exe"),(engine,"BASE",self.root),
+                                  (rigging,"ready",lambda:False)):
+            patcher=patch.object(target,name,value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.app=open_studio()
+        self.addCleanup(self.app.shutdown)
+
+    def half_installed(self,*packages):
+        import engine
+        engine.PY.parent.mkdir(parents=True,exist_ok=True)
+        engine.PY.write_bytes(b"")
+        for name in packages:
+            folder=self.root/"env/Lib/site-packages"/name
+            folder.mkdir(parents=True)
+            (folder/"__init__.py").touch()
+
+    def two_parts(self):
+        self.app.reset((40,40),[layers.Part("a",Image.new("RGBA",(40,40),"red")),
+                                layers.Part("b",Image.new("RGBA",(20,20),"blue"))],"two")
+
+    def test_background_needs_finished_packages(self):
+        import cutout
+        page=cutout.Review(self.app)
+        said=[]
+        page.say=said.append
+        with patch.object(cutout.subprocess,"Popen") as start,patch.object(cutout.messagebox,"askyesno") as ask:
+            page.run("mask")
+            self.assertIn("필요합니다",said[-1])
+            self.half_installed("torch")
+            page.run("mask")
+            self.assertIn("끝나지 않았습니다",said[-1])
+            page.mask.paste(0,(0,0,5,5))
+            page.fast.setChecked(False)
+            page.fill_background()
+            page.pick_model("anime")
+            ask.assert_not_called()
+            start.assert_not_called()
+        self.assertFalse(page.busy)
+        self.half_installed("cv2","PIL","numpy")
+        import engine
+        self.assertEqual(page.python("mask"),engine.PY)
+        page.close()
+
+    def test_sam_is_not_downloaded_without_the_engine(self):
+        import part_editor
+        self.two_parts()
+        page=part_editor.Editor(self.app)
+        with patch.object(part_editor.segment,"ready",return_value=False),patch.object(part_editor.segment,"install") as get:
+            page.refine()
+            self.half_installed("torch")
+            page.refine()
+            get.assert_not_called()
+            self.assertFalse(page.pending)
+
+    def test_tools_offer_psd2live_and_then_continue(self):
+        import motion_lab
+        app=self.app
+        self.two_parts()
+        app.completed,app.rig_version=self.root,app.version
+        for action in (app.rig,app.launch,app.direct,lambda:motion_lab.native_export(app),
+                       lambda:motion_lab.open_tool(app,motion_lab.library)):
+            with patch("panels.ask",return_value=False) as ask,patch.object(app,"install_rig") as get:
+                action()
+                self.assertEqual(ask.call_args[0][0],"PSD2Live 설치")
+                get.assert_not_called()
+        for accept in (True,False):
+            with patch("panels.ask",return_value=True) as ask,patch.object(app,"install_rig") as get:
+                app.rig(approved=accept)
+                self.assertEqual(ask.called,not accept)
+                resume=get.call_args[0][0]
+            with patch.object(app,"rig") as again:
+                resume()
+                again.assert_called_once()
+        with patch.object(app,"rig") as again:
+            app.version+=1  # Another picture was opened during the download.
+            resume()
+            again.assert_not_called()
+
+    def test_finished_install_runs_the_waiting_step(self):
+        from unittest.mock import Mock
+        app=self.app
+        for code in (0,1):
+            done=Mock()
+            (self.root/"rigging.log").write_text("Error: x","utf8")
+            app.rig_folder=self.root
+            app.job=Mock(stop_requested=False,**{"poll.return_value":code})
+            with patch("panels.askyesno",return_value=False) as ask:
+                app.poll_rig(True,done)
+            self.assertEqual(done.called,not code)
+            self.assertEqual(ask.called,bool(code))
+        self.assertIn("인터넷",ask.call_args[0][1])
 
 
 class MotionLabTests(unittest.TestCase):
@@ -770,7 +949,7 @@ class TestStudio(unittest.TestCase):
                 app.result=path
                 with patch.object(app,"rig") as rig:
                     app.poll()
-                    rig.assert_called_once_with(path)
+                    rig.assert_called_once_with(path,approved=True)
                 self.assertFalse(app.play)
                 self.assertFalse(hasattr(app.parts[-1],"motion"))
                 self.assertTrue((path/"character.lms").exists())

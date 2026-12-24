@@ -180,7 +180,7 @@ class Review:
         if self.busy:
             return
         if not ai.ready(key):
-            if not engine.PY.is_file() or not engine.UV.is_file():
+            if not engine.has("torch","torchvision","safetensors") or not engine.UV.is_file():
                 self.say("환경 설정 → AI 설치에서 기본 환경을 먼저 설치하세요.")
                 return
             name="Anime Segmentation (204 MB)" if key=="anime" else "BiRefNet HR-Matting (444 MB) 및 timm"
@@ -355,6 +355,9 @@ class Review:
         self.draw()
 
     def fill_background(self):
+        task="plate" if self.fast.isChecked() else "lama"
+        if not self.python(task):
+            return
         if self.transparent and self.scene_source is None:
             path=messagebox.open_file(self.win,"분리 전 원본 그림 선택 · 같은 구도와 크기",self.app.folder)
             if not path:
@@ -377,7 +380,6 @@ class Review:
         if self.foreground().getchannel("A").getextrema()[0]>8:
             self.say("배경 영역이 없어요. 지우기로 캐릭터 주변 배경을 먼저 분리하세요.")
             return
-        task="plate" if self.fast.isChecked() else "lama"
         if task=="lama" and not (ai.LAMA.is_file() and ai.LAMA.stat().st_size==ai.LAMA_SIZE):
             if not messagebox.askyesno("AI 배경 채우기","Big-LaMa 모델(206 MB)을 설치할까요? 설치 후 오프라인에서 실행합니다. 간편 채우기는 별도 모델이 필요 없습니다.",parent=self.win):
                 return
@@ -608,15 +610,26 @@ class Review:
         self.auto=False
         self.direct.set(text="자동 제거 후 바로 제작",action=self.immediate)
 
+    def python(self,task):
+        """The Python that can run this step, or None after telling what is missing."""
+        if engine.has(*(("torch",) if task in ("anime","biref","lama") else ()),"cv2","PIL","numpy"):
+            return engine.PY
+        custom=Path(self.app.configs.get("python",""))
+        if custom.is_file():
+            return custom
+        self.say("AI 설치가 끝나지 않았습니다. 환경 설정 → AI 설치에서 설치를 마치세요." if engine.PY.is_file() else
+                 "자동 분리에는 환경 설정 → AI 설치가 필요합니다. 브러시로 직접 지울 수도 있어요.")
+        return None
+
     def run(self,task,auto=False,fill=False):
         if self.busy or self.win.closed:
             return
-        exe=engine.PY if engine.PY.is_file() else Path(self.app.configs.get("python",""))
-        if not exe.is_file():
-            self.say("자동 분리에는 환경 설정 → AI 설치가 필요합니다. 브러시로 직접 지울 수도 있어요.")
-            return
         if task=="mask":
             task=self.backend
+        exe=self.python(task)
+        if not exe:
+            self.cancel_auto()
+            return
         if not (self.path/"source.png").exists():
             self.original.save(self.path/"source.png")
         self.marks.save(self.path/"marks.png")

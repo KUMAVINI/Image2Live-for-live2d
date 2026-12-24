@@ -220,6 +220,10 @@ def open_settings(app, initial="일반"):
             return
         if mode=="repair" and not messagebox.askyesno("설치 복구","전용 AI 패키지와 리깅 도구를 다시 설치하고 모델 파일을 검사합니다. 사용자 작업은 유지됩니다. 계속할까요?",parent=win):
             return
+        reason=setup_tools.shortage(mode)
+        if reason:
+            messagebox.showerror("저장 공간 확인",reason,parent=win)
+            return
         win.dismiss()
         app.start_install(mode)
     def editor_action():

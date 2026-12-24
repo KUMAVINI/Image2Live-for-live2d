@@ -622,6 +622,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
             os.startfile(self.custom_folder if self.clip=="custom" else self.completed)
 
     def launch(self):
+        if not self.configs.get("editor") and not self.rigger(self.launch):
+            return
         exe=self.configs.get("editor") or rigging.EDITOR
         if self.completed:
             if self.clip=="custom":
@@ -659,6 +661,9 @@ def main():
         welcome=engine.BASE.parent/"setup-shown-v1"
         if not welcome.exists():
             def first_setup():
+                if not app.reachable():
+                    app.setup("AI 설치")
+                    return
                 app.setup("AI 설치")
                 welcome.parent.mkdir(parents=True,exist_ok=True)
                 welcome.touch()

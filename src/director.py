@@ -135,6 +135,8 @@ def create(app,spec,source=None,callback=None,destination=None):
 def direct(self):
     if self.job or not self.completed or self.rig_version!=self.version:
         return
+    if not self.rigger(self.direct):
+        return
     import panels as mb
     path=mb.open_file(self,"PSD2Live 립싱크 · WAV 선택",self.folder,[("WAV","*.wav")])
     if not path:

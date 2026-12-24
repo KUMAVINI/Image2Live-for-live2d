@@ -134,7 +134,9 @@ def fill_scene(source,mask):
     pad=(0,(-w)%8,0,(-h)%8)
     image=torch.from_numpy(np.array(tile)).permute(2,0,1)[None].float()/255
     region=torch.from_numpy(holes)[None,None].float()
-    model=torch.jit.load(str(LAMA),map_location=device).eval()
+    # PyTorch cannot open this kind of file by name in a non-English folder.
+    with LAMA.open("rb") as f:
+        model=torch.jit.load(f,map_location=device).eval()
     with torch.inference_mode():
         inputs=[torch.nn.functional.pad(t,pad,mode="replicate").to(device) for t in (image,region)]
         result=model(*inputs)[0,:,:h,:w].clamp(0,1)

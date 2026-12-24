@@ -46,6 +46,8 @@ def problem(folder):
         return "전체 경로를 선택하세요."
     if not str(folder).isascii():
         return "AI 도구가 한글 등 영문 외 문자가 있는 경로를 읽지 못할 수 있어요. 영문 경로를 선택하세요."
+    if len(str(folder)) > 100:
+        return "경로가 너무 길어요. 100자 이내의 폴더를 선택하세요."
     windows = os.environ.get("SystemRoot")
     if windows and folder.resolve().is_relative_to(Path(windows).resolve()):
         return "Windows 폴더에는 설치할 수 없어요."

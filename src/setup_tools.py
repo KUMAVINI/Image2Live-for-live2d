@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 
 import engine
+import paths
 import rigging
 
 ROOT=engine.BASE.parent
@@ -35,12 +36,17 @@ def gpu_check():
             return False,"사용 가능한 NVIDIA GPU가 없습니다."
         name=ctypes.create_string_buffer(128)
         cuda.cuDeviceGetName(name,len(name),device)
-        major=ctypes.c_int()
-        if cuda.cuDeviceGetAttribute(ctypes.byref(major),75,device) or major.value<6:
+        major,minor=ctypes.c_int(),ctypes.c_int()
+        if (cuda.cuDeviceGetAttribute(ctypes.byref(major),75,device) or cuda.cuDeviceGetAttribute(ctypes.byref(minor),76,device)
+                or (major.value,minor.value)<(6,1)):  # The oldest GPU this PyTorch build supports.
             return False,"NF4 추론에 필요한 GPU 연산 기능을 확인할 수 없습니다."
         if version.value<12000:
             return False,"CUDA 12 지원 필요 · NVIDIA 드라이버를 업데이트하세요."
-        desc=f"{name.value.decode(errors='replace')}  ·  드라이버 CUDA {version.value//1000}.{version.value%1000//10}"
+        memory=ctypes.c_size_t()
+        cuda.cuDeviceTotalMem_v2(ctypes.byref(memory),device)
+        desc=f"{name.value.decode(errors='replace')} {memory.value/2**30:.0f} GB  ·  드라이버 CUDA {version.value//1000}.{version.value%1000//10}"
+        if memory.value<7.5*2**30:  # Separating the demo picture used about 8 GB.
+            desc+="  ·  제작 중 메모리 부족 가능"
         if version.value<12080:
             desc+="  ·  업데이트 권장"
         return True,desc
@@ -91,6 +97,34 @@ def ensure_ffmpeg():
         candidate.replace(FFMPEG)
 
 
+def used(folder):
+    """GB already stored under folder."""
+    total=0
+    for path in folder.rglob("*"):
+        try:
+            if path.is_file():
+                total+=path.stat().st_size
+        except OSError:
+            pass  # A stopped install may still be removing its temporary files.
+    return total/2**30
+
+
+def shortage(mode):
+    """Why the drive cannot hold what is still missing, or "" if it can."""
+    need=0
+    if mode in ("full","repair","ai"):
+        if not engine.runtime_ready():
+            need+=max(1,10-used(engine.BASE/"env"))
+        if not engine.weights_ready():
+            need+=max(1,6-sum(used(engine.BASE/key) for key in engine.MODELS))
+    if mode in ("full","repair","basic") and not rigging.ready():
+        need+=1
+    free=paths.free_space(engine.BASE)
+    if not 0<free<need:  # 0 means that the drive did not answer.
+        return ""
+    return f"저장 공간이 부족합니다. 약 {need:.0f} GB가 필요하지만 {free:.1f} GB만 남았습니다. 공간을 비우거나 설치 위치를 바꾸세요."
+
+
 def setup(mode):
     engine.BASE.mkdir(exist_ok=True,parents=True)
     ERROR.unlink(missing_ok=True)
@@ -103,6 +137,9 @@ def setup(mode):
             ok,info=gpu_check()
             if not ok:
                 raise RuntimeError(info)
+        reason=shortage(mode)
+        if reason:
+            raise RuntimeError(reason)
         if mode not in ("ffmpeg","ai") and (not rigging.ready() or mode=="repair"):
             engine.progress("PSD2Live 설치 및 파일 확인")
             rigging.install()

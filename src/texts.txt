@@ -833,3 +833,14 @@ PSD2Live 열기 ↗¦Open PSD2Live ↗¦PSD2Liveを開く ↗
 언어 · Language¦Language¦言語 · Language
 {#}초¦{}s¦{}秒
 프레임 생성 중¦rendering frames¦フレームを生成中
+PyTorch를 불러올 수 없습니다. Microsoft Visual C++ 재배포 가능 패키지(x64)를 설치한 뒤 설치 복구를 실행하세요.¦PyTorch could not be loaded. Install the Microsoft Visual C++ Redistributable (x64), then run Repair Install.¦PyTorchを読み込めません。Microsoft Visual C++ 再頒布可能パッケージ(x64)を入れてから、インストールを修復してください。
+저장 공간이 부족합니다. 약 {#} GB가 필요하지만 {#} GB만 남았습니다. 공간을 비우거나 설치 위치를 바꾸세요.¦Not enough disk space. About {} GB is needed, but only {} GB is free. Free up space or change the install location.¦空き容量が足りません。約{} GB必要ですが、残りは{} GBです。空きを増やすか、インストール先を変えてください。
+저장 공간 확인¦Check disk space¦空き容量の確認
+경로가 너무 길어요. 100자 이내의 폴더를 선택하세요.¦The path is too long. Choose a folder within 100 characters.¦パスが長すぎます。100文字以内のフォルダーを選んでください。
+AI 설치가 끝나지 않았습니다. 환경 설정 → AI 설치에서 설치를 마치세요.¦The AI install is not finished. Complete it in Settings → AI Setup.¦AIのインストールが完了していません。環境設定 → AIインストールで完了してください。
+이 작업에는 PSD2Live가 필요합니다. 지금 내려받아 설치할까요?¦This needs PSD2Live. Download and install it now?¦この作業にはPSD2Liveが必要です。今ダウンロードしてインストールしますか？
+설치¦Install¦インストール
+인터넷 연결과 저장 공간을 확인한 뒤 다시 시도하세요.¦Check your internet connection and disk space, then try again.¦インターネット接続と空き容量を確認して、もう一度お試しください。
+GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 다시 시도하세요.\n로그가 있는 폴더를 열까요?¦Not enough GPU memory. Close other programs that use the GPU and try again.\nOpen the folder with the log?¦GPUメモリーが足りません。GPUを使う他のプログラムを閉じて、もう一度お試しください。\nログのあるフォルダーを開きますか？
+제작 중 메모리 부족 가능¦may run out of memory¦制作中にメモリー不足の可能性
+설치 폴더가 있는 드라이브를 찾을 수 없습니다. 드라이브를 연결하거나 환경 설정 → AI 설치에서 폴더를 변경하세요.¦The drive with the install folder was not found. Connect it, or change the folder in Settings → AI Setup.¦インストール先のドライブが見つかりません。ドライブを接続するか、環境設定 → AIインストールでフォルダーを変更してください。

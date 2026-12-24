@@ -3,6 +3,10 @@ rem SPDX-FileCopyrightText: 2026 KUMAVINI
 rem SPDX-License-Identifier: GPL-3.0-only
 setlocal
 cd /d "%~dp0" || goto fail
+if not exist "requirements.txt" (
+  echo Some files are missing. Extract the whole ZIP to a folder first.
+  goto fail
+)
 set "PYTHONHOME="
 set "PYTHONPATH="
 set "PY=.venv\Scripts\python.exe"

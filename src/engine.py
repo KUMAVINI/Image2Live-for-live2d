@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -109,6 +110,12 @@ def scheduler_ready():
         return False
 
 
+def has(*names):
+    """Whether these packages are in the AI environment. An interrupted install leaves only Python."""
+    packages=PY.parents[1]/"Lib/site-packages"
+    return PY.is_file() and all((packages/name/"__init__.py").is_file() for name in names)
+
+
 def runtime_ready():
     packages=BASE/"env/Lib/site-packages"
     return (MARK.is_file() and PY.is_file() and MARK.read_bytes()==REV.encode()
@@ -135,8 +142,27 @@ def environment(root):
     return env
 
 
+def runtime_dlls():
+    """PyTorch needs the Visual C++ runtime. Where Windows has none, lend its private Python Qt's copy."""
+    system=Path(os.environ["SystemRoot"])/"System32"
+    source=Path(sys.prefix)/"Lib/site-packages/PySide6"
+    try:
+        lines=(BASE/"env/pyvenv.cfg").read_text("utf8").splitlines()
+        home=Path(next(s.split("=",1)[1].strip() for s in lines if s.split("=")[0].strip()=="home"))
+        for name in ("msvcp140.dll","msvcp140_1.dll","concrt140.dll","vcruntime140.dll","vcruntime140_1.dll"):
+            if not (system/name).is_file() and not (home/name).exists() and (source/name).is_file():
+                shutil.copyfile(source/name,home/name)
+    except (OSError,StopIteration):
+        pass  # The check below reports what is still missing.
+
+
 def verify_gpu():
     progress("PyTorch CUDA 연산 확인")
+    runtime_dlls()
+    try:
+        run(PY,"-c","import torch,bitsandbytes")
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError("PyTorch를 불러올 수 없습니다. Microsoft Visual C++ 재배포 가능 패키지(x64)를 설치한 뒤 설치 복구를 실행하세요.") from exc
     try:
         run(PY,"-c","import torch,bitsandbytes; assert torch.cuda.is_available(); "
             "assert torch.ones(1,device='cuda').item()==1; print(torch.cuda.get_device_name())")

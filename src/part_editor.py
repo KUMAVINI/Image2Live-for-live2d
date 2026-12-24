@@ -147,7 +147,7 @@ class Editor:
         self.apply_btn=button(accept,self.apply,True)
         foot.column.addWidget(button(cancel,self.leave))
         foot.column.addWidget(self.apply_btn)
-        self.mode(0 if segment.ready() and engine.PY.is_file() else 1)
+        self.mode(0 if segment.ready() and engine.has("torch","transformers") else 1)
         self.update_action()
 
     def destination(self,*_):
@@ -302,9 +302,14 @@ class Editor:
             self.points.append((x,y,kind))
             self.request(None)
 
-    def ensure(self):
-        if not engine.PY.is_file():
+    def runtime(self):
+        if not engine.has("torch","transformers"):
             self.say("환경 설정 → AI 설치에서 전용 Python을 준비하세요. 올가미와 브러시는 바로 사용 가능합니다.")
+            return False
+        return True
+
+    def ensure(self):
+        if not self.runtime():
             return False
         if not segment.ready():
             self.say("SAM 설치 버튼을 누르세요. 최초 다운로드에만 인터넷이 필요합니다.")
@@ -312,7 +317,7 @@ class Editor:
         return True
 
     def refine(self):
-        if self.pending:
+        if self.pending or not self.runtime():
             return
         if not segment.ready():
             self.pending=True

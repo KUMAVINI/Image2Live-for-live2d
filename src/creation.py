@@ -687,8 +687,15 @@ class Creation:
         self.update_tools()
         open_settings(self,page)
 
+    def reachable(self):
+        """False after a message when the drive with the install folder is not connected."""
+        if Path(engine.BASE.anchor).exists():
+            return True
+        mb.showerror("설치 위치","설치 폴더가 있는 드라이브를 찾을 수 없습니다. 드라이브를 연결하거나 환경 설정 → AI 설치에서 폴더를 변경하세요.\n"+str(engine.BASE.parent),parent=self)
+        return False
+
     def start_install(self,mode="full",done=None):
-        if self.job:
+        if self.job or not self.reachable():
             return
         engine.BASE.mkdir(parents=True,exist_ok=True)
         exe=Path(sys.executable).with_name("python.exe")
@@ -703,23 +710,40 @@ class Creation:
         self.note(self.install_title+"   ·   설치 상태를 확인합니다.")
         self.after(800,self.poll)
 
-    def install_rig(self):
-        if self.job:
+    def rigger(self,then,approved=False):
+        """True when PSD2Live is ready. Otherwise offer to install it and continue with then."""
+        if rigging.ready():
+            return True
+        if self.job or not self.reachable():
+            return False
+        if not approved and not mb.ask("PSD2Live 설치","이 작업에는 PSD2Live가 필요합니다. 지금 내려받아 설치할까요?",
+                                                  [("설치",True),("취소",False)],self,False):
+            return False
+        version=self.version
+        # Another picture may be opened during the download.
+        self.install_rig(lambda:then() if self.version==version else None)
+        return False
+
+    def install_rig(self,done=None):
+        if self.job or not self.reachable():
             return
         self.rig_folder=rigging.BASE
         self.activity.show("PSD2Live 설치","포터블판 다운로드 및 검증")
         self.job=rigging.start(self.rig_folder)
         self.update_tools()
         self.note("PSD2Live 3.15.0 다운로드 및 설치 중…")
-        self.after(500,self.poll_rig,True)
+        self.after(500,self.poll_rig,True,done)
 
-    def rig(self,folder=None,*,clip=None):
+    def rig(self,folder=None,*,clip=None,approved=False):
         if self.job:
             return
         if folder is None:
             if len(self.parts)<2:
                 self.note("파츠가 한 개입니다. 먼저 자동 제작 또는 직접 배경 제거를 선택하세요.")
                 return
+        if not self.rigger(lambda:self.rig(folder,clip=clip),approved):
+            return
+        if folder is None:
             parent=engine.BASE.parent/"results"
             parent.mkdir(parents=True,exist_ok=True)
             folder=Path(tempfile.mkdtemp(prefix="rig-",dir=parent))
@@ -749,10 +773,10 @@ class Creation:
         self.note("PSD2Live   ·   메시, 움직임, 물리 효과와 Cubism 모델 생성 중…")
         self.after(500,self.poll_rig,False)
 
-    def poll_rig(self,install_only):
+    def poll_rig(self,install_only,done=None):
         code=self.job.poll()
         if code is None:
-            self.after(500,self.poll_rig,install_only)
+            self.after(500,self.poll_rig,install_only,done)
             return
         from activity import cancelled
         if cancelled(self):
@@ -765,6 +789,8 @@ class Creation:
             report=(folder/"rigging.log").read_text("utf8",errors="replace")
             reason=next((s.strip()[:160] for s in report.splitlines()
                          if "Exception in thread" in s or "Error:" in s),"rigging.log 확인")
+            if install_only:
+                reason="인터넷 연결과 저장 공간을 확인한 뒤 다시 시도하세요."
             if "FittedEyeMotion" in report:
                 reason="눈꺼풀 움직임 계산 오류 · 눈 파츠의 위치와 분리 상태를 확인하세요."
             message="설치에 실패했습니다." if install_only else "리깅에 실패했습니다. PSD와 LMS는 보존했습니다.\n파츠 조정 후 다시 리깅할 수 있어요."
@@ -772,6 +798,8 @@ class Creation:
                 os.startfile(folder)
         elif install_only:
             self.note("PSD2Live 설치 완료   ·   자동 리깅을 사용할 수 있어요.")
+            if done:
+                done()
         else:
             log=(folder/"rigging.log").read_text("utf8",errors="replace")
             warnings=[s for s in log.splitlines() if "Warning:" in s]
@@ -894,7 +922,12 @@ class Creation:
             return
         if code:
             self.note("작업 실패   ·   "+str(self.result/"run.log"))
-            if mb.askyesno("AI 작업 실패","GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?",parent=self):
+            try:
+                memory="out of memory" in (self.result/"run.log").read_text("utf8",errors="replace").lower()
+            except OSError:
+                memory=False
+            if mb.askyesno("AI 작업 실패","GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 다시 시도하세요.\n로그가 있는 폴더를 열까요?" if memory else
+                           "GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?",parent=self):
                 os.startfile(self.result)
             return
         if self.submitted!=self.version:
@@ -943,4 +976,4 @@ class Creation:
         if getattr(self,"review_parts",False):
             self.note("파츠 분리 완료 · 내보내기에서 PSD로 저장하거나 모델 만들기로 리깅하세요.")
             return
-        self.rig(self.result)
+        self.rig(self.result,approved=True)  # The install was agreed to before the separation.

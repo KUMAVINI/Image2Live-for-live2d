@@ -353,8 +353,10 @@ def open_tool(app,page,source=None):
     if app.job:
         app.note("진행 중인 작업이 끝나면 모션을 편집할 수 있어요.")
         return
-    if not app.completed or app.rig_version!=app.version or not rigging.ready():
+    if not app.completed or app.rig_version!=app.version:
         mb.showinfo("리깅 필요","먼저 현재 파츠로 모델을 만들어 주세요.",parent=app)
+        return
+    if not app.rigger(lambda:open_tool(app,page,source)):
         return
     if source is None:
         source=rigging.source_for(app.completed) if page==compose else project(app)[0]
@@ -478,6 +480,8 @@ TITLES={"psd-pose":"포즈 PSD","png-sequence":"PNG 연속","sprite-sheet":"시�
 def native_export(app):
     if not app.completed or app.rig_version!=app.version or app.job:
         mb.showinfo("리깅 필요","현재 파츠로 모델을 만든 뒤 이용하세요.",parent=app)
+        return
+    if not app.rigger(lambda:native_export(app)):
         return
     source,clip=project(app)
     if not source.is_file():
