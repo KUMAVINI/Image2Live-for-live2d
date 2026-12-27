@@ -161,6 +161,7 @@ def open_settings(app, initial="일반"):
     setting(general,"AI 엔진","설치 상태와 필요한 파일을 확인합니다.",button("설치 관리  ›",lambda:go("AI 설치")))
     columns["일반"].addStretch(1)
 
+    import background_ai
     import setup_tools
     import paths
     from concurrent.futures import ThreadPoolExecutor
@@ -200,7 +201,9 @@ def open_settings(app, initial="일반"):
     for ok,text in [(engine.runtime_ready(),"AI 전용 Python 3.12 · PyTorch CUDA"),
                     ((engine.SOURCE/engine.SCRIPT).is_file(),"See-through 파츠 분리"),
                     (engine.weights_ready(),"LayerDiff 3D + Marigold NF4 · 약 5.7 GB"),
-                    (engine.scheduler_ready(),"추론 스케줄러"),(rigging.ready(),"PSD2Live 3.15.0 · 리깅")]:
+                    (engine.scheduler_ready(),"추론 스케줄러"),
+                    (any(background_ai.ready(key) for key in background_ai.FILES),"배경 제거 모델 · 약 0.2 GB"),
+                    (rigging.ready(),"PSD2Live 3.15.0 · 리깅")]:
         row(status,label(text),None,label("설치됨" if ok else "설치 필요","mint" if ok else "accent"))
     media=label("확인 중","dim")
     row(status,label("FFmpeg · 영상 내보내기"),None,media)

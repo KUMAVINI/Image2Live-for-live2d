@@ -101,8 +101,7 @@ AI 캐릭터¦AI character¦AIキャラクター
 투명하게 제거¦Make transparent¦透明にする
 원래 배경 유지 · AI로 빈자리 채우기¦Keep background · fill gaps with AI¦元の背景を維持 · AIで空白を埋める
 다른 배경 이미지 선택¦Choose another background¦別の背景画像を選択
-자동 제거 후 바로 제작¦Remove and Create Now¦自動除去してすぐ制作
-자동 분리 미리보기¦Preview Separation¦自動分離プレビュー
+배경 자동으로 지우기¦Remove Background¦背景を自動で消す
 02    경계와 소품¦02    Border and props¦02    境界と小物
 복원 B¦Restore B¦復元 B
 지우기 E¦Erase E¦消去 E
@@ -116,12 +115,13 @@ AI 캐릭터¦AI character¦AIキャラクター
 기존 파츠에 배경만 적용¦Apply Background to Current Parts¦既存のパーツに背景のみ適用
 이대로 AI 제작¦Create with AI¦この状態でAI制作
 기존 투명 영역을 유지합니다. 필요하면 경계를 다듬으세요.¦The transparent area is kept. Refine the border if needed.¦元の透明領域を維持します。必要なら境界を整えてください。
-원본에서 직접 지우거나 올가미로 둘러 그리세요. 자동 제거는 버튼을 눌렀을 때만 실행합니다.¦Erase directly or draw around an area with the lasso. Automatic removal runs only when you press its button.¦原画を直接消すか、投げ縄で囲んでください。自動除去はボタンを押したときだけ実行します。
+배경 자동으로 지우기를 누르거나, 지우기와 올가미로 직접 지우세요.¦Press Remove Background, or erase it yourself with the eraser and lasso.¦「背景を自動で消す」を押すか、消去と投げ縄で直接消してください。
 기본¦Basic¦基本
 처음 선택할 때 모델을 내려받습니다.¦The model is downloaded when you first choose it.¦初めて選ぶときにモデルをダウンロードします。
 환경 설정 → AI 설치에서 기본 환경을 먼저 설치하세요.¦Install the default environment in Settings → AI Setup first.¦先に環境設定 → AIインストールで基本環境を入れてください。
 BiRefNet HR-Matting (444 MB) 및 timm¦BiRefNet HR-Matting (444 MB) and timm¦BiRefNet HR-Matting (444 MB)とtimm
 배경 제거 모델 설치¦Install background removal model¦背景除去モデルのインストール
+배경 제거 모델 준비¦Preparing the background removal model¦背景除去モデルを準備中
 {}을 설치할까요? 모델과 실행 코드를 내려받고 이후에는 오프라인으로 처리합니다.¦Install {}? The model and its code are downloaded once, then it runs offline.¦{}をインストールしますか？モデルと実行コードをダウンロードし、その後はオフラインで処理します。
 {} 설치 중…¦Installing {}…¦{}をインストール中…
 AI 환경의 Python 실행 경로를 확인하세요.¦Check the path of the AI environment's Python.¦AI環境のPythonの実行パスを確認してください。
@@ -129,7 +129,9 @@ AI 환경의 Python 실행 경로를 확인하세요.¦Check the path of the AI 
 Anime · 애니 캐릭터 전용¦Anime · for anime characters¦Anime · アニメキャラクター専用
 BiRefNet · 고정밀 경계¦BiRefNet · precise borders¦BiRefNet · 高精度の境界
 기본 · OpenCV¦Basic · OpenCV¦基本 · OpenCV
-  |  자동 분리 미리보기를 눌러 결과를 확인하세요.¦Press Preview Separation to check the result.¦「自動分離プレビュー」を押して結果を確認してください。
+기본 방식은 배경이 남기 쉬워요. 애니 캐릭터용 모델(204 MB)을 한 번 받으면 훨씬 깨끗하게 지웁니다.¦The basic way often leaves some of the background. A model for anime characters (204 MB, downloaded once) removes it far more cleanly.¦基本方式は背景が残りやすいです。アニメキャラクター用モデル (204 MB) を一度ダウンロードすると、ずっときれいに消せます。
+받고 계속¦Download and Continue¦ダウンロードして続ける
+기본 방식으로 계속¦Continue with Basic¦基本方式で続ける
 이번 창에서만 선택한 모델을 사용합니다.¦The chosen model is used in this window only.¦選んだモデルはこの画面でのみ使います。
 환경 설정 → AI 설치에서 엔진을 설치한 후 이용하세요.¦Install the engine in Settings → AI Setup first.¦環境設定 → AIインストールでエンジンを入れてからご利用ください。
 작업이 끝나면 닫을 수 있어요. 자동 분리 중에는 작업 중단을 누르세요.¦You can close this when the work finishes. Press Stop to cancel automatic separation.¦作業が終わると閉じられます。自動分離中は「作業を中断」を押してください。
@@ -141,10 +143,6 @@ BiRefNet · 고정밀 경계¦BiRefNet · precise borders¦BiRefNet · 高精度
 고정 배경을 변경했어요. Ctrl+S로 프로젝트에 저장하세요.¦Fixed background changed. Press Ctrl+S to save it in the project.¦固定背景を変更しました。Ctrl+Sでプロジェクトに保存してください。
 배경 채우기 미리보기¦Preview Background Fill¦背景の塗りをプレビュー
 파츠 분리만 실행¦Run Separation Only¦パーツ分離のみ実行
-배경 포함 제작¦Create with Background¦背景を含めて制作
-배경 포함 파츠 분리¦Separate with Background¦背景を含めてパーツ分離
-자동 제거 후 파츠 분리¦Remove and Separate Parts¦自動除去してパーツ分離
-원래 배경 채우기¦Fill Original Background¦元の背景を埋める
 배경 저장¦Save Background¦背景を保存
 원본을 보존하려면 다른 이름을 선택하세요.¦Choose another name to keep the original.¦原本を残すため、別の名前を選んでください。
 캐릭터가 없는 배경을 PNG로 저장했어요.¦Saved the background without the character as a PNG.¦キャラクターのいない背景をPNGで保存しました。
@@ -171,13 +169,13 @@ Big-LaMa 모델(206 MB)을 설치할까요? 설치 후 오프라인에서 실행
 {}   ·   되돌리기 {}회   ·   다시 실행 {}회¦{}   ·   Undo {}   ·   Redo {}¦{}   ·   元に戻す {}回   ·   やり直し {}回
 올가미 영역을 지웠어요. Ctrl+Z로 되돌릴 수 있어요.¦Erased the lasso area. Ctrl+Z undoes it.¦投げ縄の領域を消しました。Ctrl+Zで戻せます。
 자동 분리에는 환경 설정 → AI 설치가 필요합니다. 브러시로 직접 지울 수도 있어요.¦Automatic separation needs Settings → AI Setup. You can also erase with the brush.¦自動分離には環境設定 → AIインストールが必要です。ブラシで直接消すこともできます。
-자동 분리 중 · 끝나면 바로 제작합니다.¦Separating · Creation starts when this finishes.¦自動分離中 · 終わるとすぐに制作します。
+배경을 지우고 있어요. 끝나면 바로 제작합니다.¦Removing the background. Creation starts right after.¦背景を消しています。終わるとすぐに制作します。
+배경을 지우고 있어요…¦Removing the background…¦背景を消しています…
 캐릭터 영역을 분리한 뒤 배경을 채웁니다.¦The character is separated first, then the background is filled.¦キャラクター領域を分離してから背景を埋めます。
 Big-LaMa · 배경을 복원하고 있어요…¦Big-LaMa · Restoring the background…¦Big-LaMa · 背景を復元しています…
 배경을 계산하고 있어요…¦Calculating the background…¦背景を計算しています…
 AI 환경의 Python 실행 경로를 확인해 주세요.¦Check the path of the AI environment's Python.¦AI環境のPythonの実行パスを確認してください。
 배경 채우기¦Fill background¦背景を埋める
-배경 분리¦Separate background¦背景分離
 Big-LaMa로 빈자리를 그리는 중¦Drawing the gaps with Big-LaMa¦Big-LaMaで空白を描画中
 주변 색으로 빈자리를 채우는 중¦Filling the gaps with nearby colors¦周囲の色で空白を塗りつぶし中
 Anime · 캐릭터 경계를 찾는 중¦Anime · Finding the character's border¦Anime · キャラクターの境界を検出中
@@ -191,7 +189,12 @@ AI 배경 제거 실패 · 다른 모델이나 기본 모드로 다시 시도하
 배경만 보기로 확인한 뒤 ‘이대로 AI 제작’을 누르세요. 배경은 모션과 GIF에서 고정됩니다.¦Check it with Background Only, then press Create with AI. The background stays fixed in motions and GIFs.¦「背景のみ表示」で確認してから「この状態でAI制作」を押してください。背景はモーションとGIFで固定されます。
 배경만 보기로 확인한 뒤 ‘기존 파츠에 배경만 적용’을 누르세요.¦Check it with Background Only, then press Apply Background to Current Parts.¦「背景のみ表示」で確認してから「既存のパーツに背景のみ適用」を押してください。
 배경을 찾지 못했어요. 지우기 브러시로 배경을 표시하세요.¦No background found. Mark it with the erase brush.¦背景が見つかりませんでした。消去ブラシで背景に印を付けてください。
-자동 분리 범위가 불확실해 제작을 멈췄어요. 원본으로 돌아가 직접 선택하세요.¦Stopped because the separated area is uncertain. Reset and select it yourself.¦自動分離の範囲が不確かなため制作を止めました。原画に戻して自分で選んでください。
+배경과 캐릭터를 구분하지 못했어요. 다른 모델을 누르거나, 지우기와 올가미로 직접 지우세요.¦Could not tell the character from the background. Press another model, or erase it yourself with the eraser and lasso.¦背景とキャラクターを区別できませんでした。別のモデルを押すか、消去と投げ縄で直接消してください。
+기본 방식은 배경이 남기 쉬워 제작 전에 멈췄어요. 남은 배경을 지운 뒤 아래 제작 버튼을 누르세요.¦The basic way often leaves some of the background, so this stopped before creation. Erase what is left, then press the create button below.¦基本方式は背景が残りやすいため、制作の前に止めました。残った背景を消してから、下の制作ボタンを押してください。
+배경이 남아 있어요¦The background is still there¦背景が残っています
+배경째 만들면 배경까지 파츠에 섞입니다. 지우고 만들까요?¦Created like this, the background gets mixed into the parts. Remove it first?¦このまま作ると背景もパーツに混ざります。消してから作りますか？
+배경 지우고 제작¦Remove and Create¦背景を消して制作
+배경째 제작¦Create with Background¦背景ごと制作
   |  빠진 부분은 복원으로, 남은 배경은 지우기로 다듬으세요. 휠로 확대 · 휠 버튼으로 이동¦Restore missing parts and erase leftover background. Wheel zooms · wheel button moves¦欠けた部分は復元、残った背景は消去で整えてください。ホイールで拡大 · ホイールボタンで移動
 체크무늬는 투명 영역입니다. 복원과 지우기로 고치세요. 휠로 확대 · 휠 버튼으로 이동¦The checkerboard is transparent. Fix it with restore and erase. Wheel zooms · wheel button moves¦市松模様は透明領域です。復元と消去で直してください。ホイールで拡大 · ホイールボタンで移動
 캐릭터 저장¦Save Character¦キャラクターを保存
@@ -411,7 +414,6 @@ FFmpeg 선택¦Choose FFmpeg¦FFmpegを選択
 고정할 곳과 움직일 곳을 고르려면 그림을 먼저 파츠로 나눠야 해요.¦Split the picture into parts first, so you can choose what stays fixed and what moves.¦固定する場所と動かす場所を選ぶには、先に絵をパーツに分ける必要があります。
 AI로 자동 분리¦Separate with AI¦AIで自動分離
 직접 영역 나누기¦Divide Manually¦領域を手動で分割
-움직임 {}¦Motion {}¦動き{}
 고정¦Fixed¦固定
 편집¦Edit¦編集
  (숨김)¦ (hidden)¦ (非表示)
@@ -422,8 +424,12 @@ AI로 자동 분리¦Separate with AI¦AIで自動分離
 모두 고정¦Fix All¦すべて固定
 Ⅱ 정지¦Ⅱ Stop¦Ⅱ 停止
 모션 완성하기¦Finish Motion¦モーションを完成
-움직임 선택¦Choose a motion¦動きを選択
-움직임 {} 설정 · 이 상태에서 파츠를 누르면 움직임 {}에 들어갑니다.¦Motion {} settings · Click parts now to add them to motion {}.¦動き{}の設定 · この状態でパーツを押すと動き{}に入ります。
+움직이는 곳¦What moves¦動く場所
+새 움직임¦New motion¦新しい動き
+＋ 새 움직임¦＋ New Motion¦＋ 新しい動き
+{=} 외 {#}개¦{} + {} more¦{}ほか{}個
+함께 움직일 파츠를 왼쪽 목록이나 그림에서 누르세요.¦Click the parts that should move together, in the list on the left or in the picture.¦一緒に動かすパーツを、左の一覧か絵で押してください。
+{=} · 이 상태에서 파츠를 누르면 함께 움직입니다.¦{} · Click parts now to make them move along.¦{} · この状態でパーツを押すと一緒に動きます。
 동작¦Movement¦動作
 함께 따라가기¦Follow¦一緒に動く
 세기¦Strength¦強さ
@@ -446,7 +452,7 @@ AI로 자동 분리¦Separate with AI¦AIで自動分離
 파츠 이름을 보고 머리, 머리카락, 몸을 나눴어요. 파츠를 눌러 바꿀 수 있습니다.¦Sorted into head, hair and body by part name. Click parts to change it.¦パーツ名を見て頭、髪、体に分けました。パーツを押して変えられます。
 모든 파츠를 고정했습니다.¦All parts are fixed.¦すべてのパーツを固定しました。
 {} / {} 움직임¦{} / {} moving¦{} / {} 動く
-고정 {}개   ·   움직임 {}개¦Fixed {}   ·   Moving {}¦固定{}個   ·   動く{}個
+움직이는 파츠 {}개   ·   고정 {}개¦Moving parts {}   ·   Fixed {}¦動くパーツ{}個   ·   固定{}個
 파츠 {}개가 함께 움직입니다.¦Parts moving together: {}¦パーツ{}個が一緒に動きます。
 아직 파츠가 없어요. 왼쪽 목록이나 그림에서 파츠를 누르세요.¦No parts yet. Click parts in the list or picture.¦まだパーツがありません。左の一覧か絵でパーツを押してください。
 없음¦None¦なし
@@ -459,7 +465,7 @@ AI로 자동 분리¦Separate with AI¦AIで自動分離
 {} / {}초¦{} / {}s¦{} / {}秒
 ▶ 재생¦▶ Play¦▶ 再生
 붙어 있어야 할 자리를 미리보기에서 누르세요. Esc로 취소합니다.¦Click the point in the preview that should stay attached. Esc cancels.¦つながったままにする位置をプレビューで押してください。Escで取り消します。
-움직임 {}의 중심을 정했습니다.¦Center of motion {} set.¦動き{}の中心を決めました。
+중심을 정했습니다.¦Center set.¦中心を決めました。
 파츠 모션 설정 저장¦Save part motion settings¦パーツモーションの設定を保存
 저장하지 못했어요¦Could not save¦保存できませんでした
 설정을 저장했습니다. · ¦Settings saved.¦設定を保存しました。
@@ -653,6 +659,7 @@ AI 전용 Python 3.12 · PyTorch CUDA¦Python 3.12 for AI · PyTorch CUDA¦AI専
 See-through 파츠 분리¦See-through part separation¦See-throughパーツ分離
 LayerDiff 3D + Marigold NF4 · 약 5.7 GB¦LayerDiff 3D + Marigold NF4 · about 5.7 GB¦LayerDiff 3D + Marigold NF4 · 約5.7 GB
 추론 스케줄러¦Inference scheduler¦推論スケジューラー
+배경 제거 모델 · 약 0.2 GB¦Background removal model · about 0.2 GB¦背景除去モデル · 約0.2 GB
 PSD2Live 3.15.0 · 리깅¦PSD2Live 3.15.0 · rigging¦PSD2Live 3.15.0 · リギング
 설치됨¦Installed¦インストール済み
 설치 필요¦Not installed¦未インストール
@@ -882,9 +889,9 @@ GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 �
 신나게 들썩¦Happy bounce¦うきうき
 꾸벅꾸벅 졸기¦Dozing off¦うとうと
 오들오들 떨기¦Shivering¦ぶるぶる
-1  분위기 고르기¦1  Pick a mood¦1  雰囲気を選ぶ
-2  원하는 곳 바꾸기¦2  Change one place¦2  好きな場所を変える
-3  전체 다듬기¦3  Adjust everything¦3  全体を整える
+분위기 고르기¦Pick a mood¦雰囲気を選ぶ
+원하는 곳 바꾸기¦Change one place¦好きな場所を変える
+전체 다듬기¦Adjust everything¦全体を整える
 더 작게¦Smaller¦小さく
 더 크게¦Bigger¦大きく
 더 느리게¦Slower¦遅く

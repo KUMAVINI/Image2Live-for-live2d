@@ -49,7 +49,7 @@ from playback import Playback, write_clip
 from workspace import after, application, button, label, layout, pixmap, prompt, speak, stack
 from language import Raw, tr
 
-VERSION="2.2"
+VERSION="2.3"
 
 
 class Studio(Playback,Creation,Q.QMainWindow):
@@ -72,7 +72,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.motion_percent=75
         self.version=self.latest=0
         self.rigs={}
-        self.job = self.origin = self.project = self.phase = self.saving = None
+        self.job = self.origin = self.project = self.phase = self.saving = self.sending = None
         self.photo = self.drag_at = self.timer = None
         self.sprite = (0,0,0,0)
         self.scale = 1.
@@ -170,6 +170,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
     def still(self,scale):
         """The whole character at once. Parts scaled one by one let the background through."""
         target=tuple(max(1,round(v*scale)) for v in self.size)
+        if self.sending and self.sending[0]==self.version:
+            return self.sending[1].resize(target,Image.Resampling.BILINEAR)
         if self.drag_at and self.drag_at[4] or self.size[0]*self.size[1]>9000000 and not (self.sealed_copy and self.same(self.sealed_copy[0])):
             image=layers.render(self.size,self.parts,scale,self.scaled)
         else:
@@ -241,7 +243,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
     def reset(self,size,parts,title,plate=None):
         self.stop_previews()
         self.seam_base=None
-        self.sealed_copy=self.rigged_copy=self.composite=None
+        self.sealed_copy=self.rigged_copy=self.composite=self.sending=None
         self.joint_reference=None
         self.plate=plate
         self.plate_cache=None

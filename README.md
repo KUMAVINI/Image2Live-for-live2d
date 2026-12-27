@@ -110,11 +110,11 @@ This is a **separate editing example** using the same Kuma picture. It is not ne
 
    - If your system drive is short on space, choose another drive before installing with **Install location** → **Change Folder** at the top. The AI engine, models, PSD2Live, FFmpeg, SAM, Big-LaMa and your results are stored in that folder. The app restarts, and then you can start the install. The path may contain only English (ASCII) characters.
    - You can also switch locations later with **Change Folder**. The existing install and work files stay in the old folder. Install again any tools missing from the new location. Choosing the old folder again brings back the earlier install. Theme, path settings and the GUI's Python stay in `%LOCALAPPDATA%\LayerMotionStudio`.
-   - **Install Separation AI Only** skips PSD2Live and FFmpeg. Open one picture, press **Separate Only**, check the background and press **Run Separation Only**. It stops at part editing without automatic rigging. Save the layers with **Export** → **PSD**, or continue later with **Create Model**.
+   - **Install Separation AI Only** skips PSD2Live and FFmpeg. Open one picture and press **Separate Only**. The background is removed, the picture is split into parts, and it stops at part editing without automatic rigging. Save the layers with **Export** → **PSD**, or continue later with **Create Model**.
    - During background processing, AI separation, rigging or motion generation, **Stop** stops the work before the next step. Finished files are kept, and temporary files from the interrupted step may remain.
    - With an NVIDIA GPU, the installer first checks the CUDA driver and then tests a PyTorch calculation. It never changes the driver. Update it through the NVIDIA link in the settings if needed. At least 25 GB of free space is recommended on the install drive for the first setup. The install stops before downloading if the drive clearly cannot hold it. If Windows lacks the Visual C++ runtime, the copy that came with the app is used. A GPU with 8 GB of memory or more is recommended. Tested on an RTX 5070 12 GB.
    - **Install Basic Tools Only** prepares PSD2Live and FFmpeg. Even without an NVIDIA GPU, you can open a layered PSD, rig it and export it.
-   - Anime, BiRefNet, Big-LaMa and SAM are installed separately the first time you use those optional features.
+   - The Anime model that removes backgrounds (204 MB) is installed together with the AI. BiRefNet, Big-LaMa and SAM are installed separately the first time you use those features.
 4. If the install is interrupted, choose **Try Again**. Valid files are reused. If the problem continues, **Repair Install** reinstalls the AI packages and rigging tool and checks the model files. If the GUI does not open, run **install.cmd** and read the error message.
 
 ## Settings
@@ -170,7 +170,7 @@ In **Part Motion** at the top, choose which parts stay fixed and which ones move
 
 ![Easy view of the part motion page with Kuma's whole head chosen](docs/part-motion.png)
 
-For finer control, press **Detailed**. Choose one of motions 1–6, then click parts to add them to it or fix them. **Suggest** sorts head, hair and body by part name.
+For finer control, press **Detailed**. **What moves** lists the places that move now by name, such as Whole head, Hair and Body. Choose one, then click a part to make it move along, or click it again to fix it. To move parts on their own, press **＋ New Motion** and click them. **Suggest** sorts head, hair and body by part name.
 
 | Setting | Description |
 |---|---|
@@ -219,22 +219,23 @@ After rigging, press **Create Motion** on the right. The first time, PSD2Live ne
 If the hood and collar were separated together in earlier work, use **Recent Work** → **Correct Again** to process the original separated PSD again, then press **Create Model**. This is shown only when the AI original and its metadata remain. Manual edits are not carried over to the new version, and the old folder is kept.
 
 
-Use **Background / Hat** → **Anime / BiRefNet /** **Basic** → **Preview Separation** in that order. Change the model and preview again to compare results from the same original. Press **Reset** to clear brush marks.
+Whichever button you start with, a background that is still there is removed first. Open **Background / Hat** to check the result. Press **Anime**, **BiRefNet** or **Basic** to redo it that way from the same original and compare. Press **Reset** to clear brush marks and return to the original.
 
 - **Anime** · for anime characters, 1024 input, about 204 MB
 - **BiRefNet** · high-resolution borders and translucent areas, 2048 input, about 444 MB
-- **Basic** · uses OpenCV GrabCut without a model download
+- **Basic** · uses OpenCV GrabCut without a model download. It often leaves some of the background, so it always stops before creation and shows the result
 
-Models marked with ↓ can be installed from their button after the default AI environment is ready. They then run offline and use the GPU when CUDA is available. Your last choice also applies to the next automatic removal. Images that are already transparent skip removal when you start directly.
+Models marked with ↓ can be installed from their button after the default AI environment is ready. They then run offline and use the GPU when CUDA is available. Your last choice also applies to the next automatic removal. A picture whose background is already gone is used as it is.
 
 **Fix Background** lets you check the separated area first. You can open the current picture with **Background / Hat** above the canvas. Choosing **Save Character PNG** here saves a transparent PNG without rigging.
 
-- **Remove Background and Create** · Separates the current picture with the method you last chose, then starts AI creation immediately. Transparent PNGs keep their transparency. It stops for you to check if less than 2% or more than 99% of the picture remains.
+- **Remove Background and Create** · Separates the current picture with the method you last chose, then starts AI creation immediately. Transparent PNGs keep their transparency. It stops for you to check if almost none of the character or all of the background is left.
+- **Create with the background** · Press **Reset**, then the start button. The app asks whether to remove the background. **Create with Background** splits the whole picture into parts.
 - **Fix Background** · Stops before creation once the background is separated. Removed areas appear as a transparent checkerboard. Paint missing parts with **Restore** and leftover background with **Erase**. Turn on **Show Removed Area** to see the removed parts of the original in pink. Pixels that were transparent in the original cannot be restored.
 - **Border threshold** · The default 50% cuts the AI's translucent border sharply. Move right to remove more background, or left to keep more fine hair. **Original** or 0% uses the soft AI result. The original picture's own transparency is kept.
 - **Precise correction** · Zoom up to 16× with the wheel and drag with the wheel button to move. **Fit** shows the whole picture, Ctrl+Z undoes and Ctrl+Y redoes. Apply the correction with the start button at the bottom or **Save Character PNG**.
-- **Background / Hat** · Opens the original without automatic separation. Choose **Lasso**, draw around the part to remove and release to erase the inside. **Erase** removes only what you paint. When you finish, press the start button at the bottom.
-- **Preview Separation** · Finds the border automatically so you can check and edit it. Transparent PNGs keep their alpha channel. Mark missing parts with **Restore** and leftover background with **Erase**, then press **Preview Separation** again. The basic mode recalculates from your marks, while Anime and BiRefNet apply them to the new result. Refine the final border with the brush. Ctrl+Z undoes.
+- **Background / Hat** · Removes the background if it is still there, then waits. Press **Reset** to erase by hand from the original. Choose **Lasso**, draw around the part to remove and release to erase the inside. **Erase** removes only what you paint. When you finish, press the start button at the bottom.
+- **Remove Background** · Finds the border automatically so you can check and edit it. Transparent PNGs keep their alpha channel. Mark missing parts with **Restore** and leftover background with **Erase**, then press **Remove Background** again. The basic mode recalculates from your marks, while Anime and BiRefNet apply them to the new result. Refine the final border with the brush. Ctrl+Z undoes.
 - **Keep background · fill gaps with AI** · For an original picture with a background, press **Preview Background Fill**. If the character is not separated yet, this is done automatically. If you already corrected it, the current border is used. Check the result with **Background Only** and save it separately with **Save Background PNG**.
 - Starting AI creation from here separates only the character into parts and keeps the background fixed. The background is included in the app preview and GIF. To use it with a standalone Cubism model, save it as a PNG.
 - **If you already removed the background** · Choose the original file again, with the same composition and its background. The current outline of the separated parts decides what to clear from the original, so traces may remain if the character has moved or changed size.

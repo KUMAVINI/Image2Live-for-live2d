@@ -244,7 +244,8 @@ class PageTests(unittest.TestCase):
         self.assertAlmostEqual(page.group["pivot"][0],200,places=3)
         page.group["follow"]=2
         page.choose(2)
-        self.assertEqual([page.follow.itemData(i) for i in range(page.follow.count())],[0,3,4,5,6])
+        # Movements without parts and the one that already follows are not offered.
+        self.assertEqual([page.follow.itemData(i) for i in range(page.follow.count())],[0])
         self.assertFalse(page.view.grab().isNull() or page.rows.grab().isNull())
         kept=page.cfg
         page.close()
@@ -302,6 +303,44 @@ class PageTests(unittest.TestCase):
         self.assertEqual(page.cfg,kept)
         self.assertTrue(page.detail.isVisible() and not page.easy_area.isVisible())
         page.close()
+
+    def test_movements_are_called_by_what_they_move(self,settings):
+        import language
+        names=["back hair","handwear","neck","topwear","회전","face","nose","mouth","front hair"]
+        self.app.reset((300,300),[block(n,(20+i*20,60,60+i*20,200),"red") for i,n in enumerate(names)],"known")
+        page=self.open()
+        def chips():
+            return [b.text() for b in page.shown if b.isVisible()]
+        page.recommend()
+        self.assertEqual(chips(),["머리 전체","머리카락","몸","＋ 새 움직임"])
+        self.assertFalse(any(c.isdigit() for text in chips() for c in text))
+        page.add()
+        self.assertEqual(chips(),["머리 전체","머리카락","몸","새 움직임"])
+        # The place keeps its name when one part moves by itself.
+        page.assign(7)
+        self.assertEqual(chips(),["머리 전체","머리카락","몸","mouth","＋ 새 움직임"])
+        self.assertEqual([page.follow.itemText(i) for i in range(page.follow.count())],["없음","머리 전체","머리카락","몸"])
+        page.assign(1)
+        self.assertEqual(page.titles[page.current],"mouth 외 1개")
+        self.assertFalse(page.rows.grab().isNull())
+        # Undo also leaves a movement that has no parts any more.
+        for _ in range(3):
+            page.undo()
+        self.assertEqual(chips(),["머리 전체","머리카락","몸","＋ 새 움직임"])
+        for i in (4,5,6):
+            page.add()
+            page.assign(i)
+        self.assertEqual(len(chips()),6)
+        self.assertNotIn("＋ 새 움직임",chips())
+        page.close()
+        try:
+            language.use("en")
+            page=self.open()
+            self.assertIn("Hair",chips())
+            self.assertIn("회전",chips())  # A name from the user is not a word of the app.
+            page.close()
+        finally:
+            language.use("ko")
 
     def test_easy_view_with_unknown_names(self,settings):
         page=self.open(easy=True)
@@ -381,7 +420,7 @@ class PageTests(unittest.TestCase):
         self.app.reset((50,50),[block("picture",(0,0,50,50),"red")],"one")
         with patch.object(panels,"ask",return_value="ai"),patch.object(self.app,"review_input") as review:
             self.app.parts_btn.click()
-            review.assert_called_once_with(parts_only=True)
+            review.assert_called_once_with(auto=True,parts_only=True)
         self.assertIsNone(panels.active(self.app))
 
     def test_finished_motion_continues_in_the_editor(self,settings):

@@ -28,14 +28,16 @@ def ready(key):
     return (base/"installed-v1").exists() and all((base/n).is_file() and (base/n).stat().st_size==size
                                                  for n,size,_,_ in FILES[key])
 
-def selected():
+def saved():
+    """The way chosen by hand, or "" before the first choice."""
     try:
-        key=PREF.read_text("ascii").strip()
-        if key in (*FILES,"mask") and ready(key):
-            return key
+        return PREF.read_text("ascii").strip()
     except OSError:
-        pass
-    return next((k for k in FILES if ready(k)),"mask")
+        return ""
+
+def selected():
+    key=saved()
+    return key if key in (*FILES,"mask") and ready(key) else next((k for k in FILES if ready(k)),"mask")
 
 def install(key):
     if key=="lama":

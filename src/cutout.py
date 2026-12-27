@@ -4,6 +4,7 @@
 import subprocess
 import tempfile
 from pathlib import Path
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 from PySide6 import QtCore
 from PySide6.QtCore import Qt
@@ -26,6 +27,30 @@ def align(image,size):
     square=Image.new(image.mode,(side,side))
     square.paste(image,((side-w)//2,(side-h)//2))
     return square.resize(size,Image.Resampling.LANCZOS)
+
+
+def framed(alpha):
+    """Whether a picture still has its background. A figure leaves gaps in its outline.
+
+    A photo fills it, also with round corners or an empty margin around it."""
+    small=alpha.copy()
+    small.thumbnail((256,256),Image.Resampling.BOX)
+    solid=np.asarray(small)>=128
+    rows=np.flatnonzero(solid.any(1))
+    if not len(rows):
+        return False
+    edges=solid.argmax(1)[rows],solid.shape[1]-solid[:,::-1].argmax(1)[rows]
+    points=sorted({(int(x),int(y)+k) for edge in edges for x,y in zip(edge,rows) for k in (0,1)})
+    def half(points):
+        line=[]
+        for x,y in points:
+            while len(line)>1 and (line[-1][0]-line[-2][0])*(y-line[-2][1])<=(line[-1][1]-line[-2][1])*(x-line[-2][0]):
+                line.pop()
+            line.append((x,y))
+        return line[:-1]
+    hull=half(points)+half(points[::-1])
+    area=abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(hull,hull[1:]+hull[:1])))/2
+    return bool(solid.sum()>.97*area)
 
 
 def protect(folder,size,parts):
@@ -75,6 +100,7 @@ class Review:
         self.tool=2
         self.busy=False
         self.auto=False
+        self.tried=False  # Removing the background was started on this page.
         self.last=self.anchor=self.photo=self.mouse=None
         self.path_points=[]
         self.strokes=[]
@@ -133,9 +159,7 @@ class Review:
         self.models={k:button("",lambda k=k:self.pick_model(k),small=True) for k in ("anime","biref","mask")}
         row(c,*[(b,1) for b in self.models.values()],spacing=4)
         self.show_models()
-        self.direct=button("자동 제거 후 바로 제작",self.immediate,True)
-        c.addWidget(self.direct)
-        c.addWidget(button("자동 분리 미리보기",lambda:self.run("mask")))
+        c.addWidget(button("배경 자동으로 지우기",lambda:self.run("mask")))
         c.addWidget(self.plate_bar)
         c.addSpacing(6)
         c.addWidget(label("02    경계와 소품",big=True))
@@ -159,16 +183,16 @@ class Review:
             foot.column.addWidget(button("기존 파츠에 배경만 적용",self.apply_only))
         self.accept_btn=button("이대로 AI 제작",self.accept,True)
         foot.column.addWidget(self.accept_btn)
-        self.locked_controls=[self.edge,self.soft,self.fast,self.alone,*self.mode.items.values()]
-        self.transparent=self.alpha.histogram()[0]>.01*app.size[0]*app.size[1]
+        self.locked_controls=[self.edge,self.soft,self.fast,self.alone,self.accept_btn,*self.mode.items.values()]
+        self.transparent=not framed(self.alpha)
         self.choose(2)
         self.say("기존 투명 영역을 유지합니다. 필요하면 경계를 다듬으세요." if self.transparent else
-                 "원본에서 직접 지우거나 올가미로 둘러 그리세요. 자동 제거는 버튼을 눌렀을 때만 실행합니다.")
+                 "배경 자동으로 지우기를 누르거나, 지우기와 올가미로 직접 지우세요.")
         self.refresh_scene()
-        if refine:
+        if auto:
+            win.after(0,self.accept)
+        elif refine or not self.transparent and len(app.parts)==1:
             win.after(0,self.run,"mask")
-        elif auto:
-            win.after(0,self.immediate)
 
     def show_models(self):
         for key,name in (("anime","Anime"),("biref","BiRefNet"),("mask","기본")):
@@ -184,58 +208,58 @@ class Review:
                 self.say("환경 설정 → AI 설치에서 기본 환경을 먼저 설치하세요.")
                 return
             name="Anime Segmentation (204 MB)" if key=="anime" else "BiRefNet HR-Matting (444 MB) 및 timm"
-            if not messagebox.askyesno("배경 제거 모델 설치",name+"을 설치할까요? 모델과 실행 코드를 내려받고 이후에는 오프라인으로 처리합니다.",parent=self.win):
-                return
-            self.say(name+" 설치 중…")
-            self.busy=True
-            try:
-                proc=subprocess.Popen([engine.PY,ai.__file__,key],creationflags=subprocess.CREATE_NO_WINDOW)
-            except OSError:
-                self.busy=False
-                self.say("AI 환경의 Python 실행 경로를 확인하세요.")
-                return
-            self.activity.show("배경 제거 모델 설치",name)
-            def wait():
-                if proc.poll() is None:
-                    self.win.after(250,wait)
-                    return
-                self.busy=False
-                self.activity.hide()
-                if proc.returncode or not ai.ready(key):
-                    self.say("모델 설치 실패 · 인터넷 연결과 저장 공간을 확인하고 다시 선택하세요.")
-                    return
-                self.pick_model(key)
-            wait()
+            if messagebox.askyesno("배경 제거 모델 설치",name+"을 설치할까요? 모델과 실행 코드를 내려받고 이후에는 오프라인으로 처리합니다.",parent=self.win):
+                self.fetch(key,name,lambda:self.run("mask"))
             return
+        self.say({"anime":"Anime · 애니 캐릭터 전용","biref":"BiRefNet · 고정밀 경계","mask":"기본 · OpenCV"}[key])
+        self.use(key)
+        if self.tried or not self.transparent:
+            self.run("mask")
+
+    def fetch(self,key,name,then):
+        """Download a model, then go on with what needed it."""
+        self.say(name+" 설치 중…")
+        try:
+            proc=subprocess.Popen([engine.PY,ai.__file__,key],creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            self.say("AI 환경의 Python 실행 경로를 확인하세요.")
+            return
+        self.lock(True)
+        self.activity.show("배경 제거 모델 설치",name)
+        def wait():
+            if proc.poll() is None:
+                self.win.after(250,wait)
+                return
+            self.lock(False)
+            self.refresh_scene()
+            self.activity.hide()
+            if proc.returncode or not ai.ready(key):
+                self.say("모델 설치 실패 · 인터넷 연결과 저장 공간을 확인하고 다시 선택하세요.")
+                return
+            self.use(key)
+            then()
+        wait()
+
+    def better_model(self,then):
+        """The basic way often leaves the background. Offer a model once. True unless the basic way goes on."""
+        if ai.saved()=="mask" or not engine.has("torch","torchvision","safetensors") or not engine.UV.is_file():
+            return False
+        answer=messagebox.ask("배경 제거 모델 설치","기본 방식은 배경이 남기 쉬워요. 애니 캐릭터용 모델(204 MB)을 한 번 받으면 훨씬 깨끗하게 지웁니다.",
+                              [("받고 계속","get"),("기본 방식으로 계속","basic")],self.win)
+        if answer=="get":
+            self.fetch("anime","Anime Segmentation (204 MB)",then)
+        elif answer:
+            self.use("mask")
+        return answer!="basic"
+
+    def use(self,key):
         self.backend=key
         self.show_models()
-        self.say({"anime":"Anime · 애니 캐릭터 전용","biref":"BiRefNet · 고정밀 경계","mask":"기본 · OpenCV"}[key]+"  |  자동 분리 미리보기를 눌러 결과를 확인하세요.")
         try:
             ai.ROOT.mkdir(exist_ok=True,parents=True)
             ai.PREF.write_text(key,"ascii")
         except OSError:
             self.say("이번 창에서만 선택한 모델을 사용합니다.")
-
-    def immediate(self):
-        if self.busy or self.win.closed:
-            return
-        if not self.app.managed and not self.app.custom:
-            self.say("환경 설정 → AI 설치에서 엔진을 설치한 후 이용하세요.")
-            return
-        if self.mode.get()=="keep" or self.current_plate() is not None:
-            if len(self.app.parts)>1:
-                self.apply_only()
-            elif self.mode.get()=="file" and not self.transparent and self.mask.getextrema()==(255,255):
-                self.run("mask",auto=True)
-            else:
-                self.accept()
-            return
-        self.mode.set("remove")
-        self.refresh_scene()
-        if self.transparent:
-            self.accept()
-            return
-        self.run("mask",auto=True)
 
     def say(self,text):
         self.note.setText(text)
@@ -298,13 +322,6 @@ class Review:
         pending=keep and not self.generated
         only=self.check.isChecked()
         self.accept_btn.setText("배경 채우기 미리보기" if pending else "파츠 분리만 실행" if only else "이대로 AI 제작")
-        title="배경 포함 제작" if plate else "자동 제거 후 바로 제작"
-        if plate and len(self.app.parts)>1:
-            title="기존 파츠에 배경만 적용"
-        if only and len(self.app.parts)==1:
-            title="배경 포함 파츠 분리" if plate else "자동 제거 후 파츠 분리"
-        if not self.busy:
-            self.direct.setText("원래 배경 채우기" if pending else title)
 
     def save_scene(self):
         plate=self.current_plate()
@@ -369,7 +386,7 @@ class Review:
             except OSError:
                 self.say("원본을 열지 못했어요. PNG, JPG 또는 WEBP 파일을 확인하세요.")
                 return
-            if scene.getchannel("A").histogram()[0]>.01*scene.width*scene.height:
+            if not framed(scene.getchannel("A")):
                 self.say("투명 배경입니다. 분리 전 배경이 포함된 원본을 선택하세요.")
                 return
             self.scene_source=align(scene,self.original.size)
@@ -606,10 +623,6 @@ class Review:
         for control in self.locked_controls:
             control.setEnabled(not busy)
 
-    def cancel_auto(self):
-        self.auto=False
-        self.direct.set(text="자동 제거 후 바로 제작",action=self.immediate)
-
     def python(self,task):
         """The Python that can run this step, or None after telling what is missing."""
         if engine.has(*(("torch",) if task in ("anime","biref","lama") else ()),"cv2","PIL","numpy"):
@@ -624,11 +637,14 @@ class Review:
     def run(self,task,auto=False,fill=False):
         if self.busy or self.win.closed:
             return
-        if task=="mask":
+        removing=task=="mask"
+        if removing:
+            if self.backend=="mask" and self.better_model(lambda:self.run("mask",auto,fill)):
+                return
             task=self.backend
+            self.tried=True
         exe=self.python(task)
         if not exe:
-            self.cancel_auto()
             return
         if not (self.path/"source.png").exists():
             self.original.save(self.path/"source.png")
@@ -636,21 +652,20 @@ class Review:
         self.foreground().getchannel("A").save(self.path/"mask.png")
         self.lock(True)
         self.auto=auto
-        self.direct.set(text="작업 중단",action=lambda:stop_job(self.win,proc,self.say))
-        self.say("자동 분리 중 · 끝나면 바로 제작합니다." if auto else "캐릭터 영역을 분리한 뒤 배경을 채웁니다." if fill else
-                 "Big-LaMa · 배경을 복원하고 있어요…" if task=="lama" else "배경을 계산하고 있어요…")
+        self.say("배경을 지우고 있어요. 끝나면 바로 제작합니다." if auto else "캐릭터 영역을 분리한 뒤 배경을 채웁니다." if fill else
+                 "Big-LaMa · 배경을 복원하고 있어요…" if task=="lama" else "배경을 지우고 있어요…" if removing else "배경을 계산하고 있어요…")
         try:
             with (self.path/"matte.log").open("wb") as log:
                 proc=subprocess.Popen([exe,Path(__file__).with_name("matte.py"),self.path,task],
                     stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
         except OSError:
-            self.cancel_auto()
+            self.auto=False
             self.lock(False)
             self.refresh_scene()
             self.say("AI 환경의 Python 실행 경로를 확인해 주세요.")
             return
         self.proc=proc
-        self.activity.show("배경 채우기" if task in ("lama","plate") else "배경 분리",
+        self.activity.show("배경 제거" if removing else "배경 채우기",
                            {"lama":"Big-LaMa로 빈자리를 그리는 중","plate":"주변 색으로 빈자리를 채우는 중",
                             "anime":"Anime · 캐릭터 경계를 찾는 중","biref":"BiRefNet · 머리카락 경계를 찾는 중"}.get(task,"캐릭터 경계를 찾는 중"))
         def wait():
@@ -660,7 +675,7 @@ class Review:
             self.proc=None
             self.activity.hide()
             proceed=self.auto
-            self.cancel_auto()
+            self.auto=False
             self.lock(False)
             self.refresh_scene()
             if getattr(proc,"stop_requested",False):
@@ -688,7 +703,9 @@ class Review:
                 self.draw()
                 self.say("배경만 보기로 확인한 뒤 ‘이대로 AI 제작’을 누르세요. 배경은 모션과 GIF에서 고정됩니다." if len(self.app.parts)==1 else "배경만 보기로 확인한 뒤 ‘기존 파츠에 배경만 적용’을 누르세요.")
                 return
+            edited=self.edited
             self.remember()
+            self.edited=edited  # Only work by hand is worth a question before leaving.
             with Image.open(self.path/"auto.png") as im:
                 self.mask=im.convert("L")
             self.mask.paste(255,mask=self.marks.point(lambda x:255 if x in (1,3) else 0))
@@ -701,15 +718,18 @@ class Review:
                     return
                 self.accept()
                 return
-            if proceed:
-                hist=self.foreground().getchannel("A").histogram()
-                ratio=sum(hist[64:])/sum(hist)
-                if .02<=ratio<=.99:
-                    self.accept()
-                else:
-                    self.say("자동 분리 범위가 불확실해 제작을 멈췄어요. 원본으로 돌아가 직접 선택하세요.")
+            left=self.foreground().getchannel("A")
+            hist=left.histogram()
+            if sum(hist[64:])<.02*sum(hist) or framed(left):
+                self.say("배경과 캐릭터를 구분하지 못했어요. 다른 모델을 누르거나, 지우기와 올가미로 직접 지우세요.")
                 return
-            self.choose(1)
+            if proceed and task in ai.FILES:
+                self.accept()
+                return
+            self.choose(2 if proceed else 1)
+            if proceed:
+                self.say("기본 방식은 배경이 남기 쉬워 제작 전에 멈췄어요. 남은 배경을 지운 뒤 아래 제작 버튼을 누르세요.")
+                return
             if task in ai.FILES:
                 device="GPU" if " cuda" in (self.path/"matte.log").read_text("utf8",errors="replace") else "CPU"
                 self.say(("Anime" if task=="anime" else "BiRefNet")+" · "+device+"  |  빠진 부분은 복원으로, 남은 배경은 지우기로 다듬으세요. 휠로 확대 · 휠 버튼으로 이동")
@@ -730,7 +750,7 @@ class Review:
             self.say("투명 PNG를 저장했어요.")
 
     def accept(self):
-        if self.busy:
+        if self.busy or self.win.closed:
             return
         fg=self.foreground()
         if not fg.getbbox():
@@ -742,6 +762,14 @@ class Review:
         if not self.app.managed and not self.app.custom:
             self.say("환경 설정 → AI 설치에서 먼저 엔진을 설치하세요. 현재 결과는 PNG로 저장할 수 있습니다.")
             return
+        if framed(fg.getchannel("A")):
+            # No way leads to the AI with a background that nobody asked to keep.
+            choice="remove" if not self.tried else messagebox.ask("배경이 남아 있어요","배경째 만들면 배경까지 파츠에 섞입니다. 지우고 만들까요?",
+                [("배경 지우고 제작","remove"),("배경째 제작","keep"),("취소",None)],self.win)
+            if choice=="remove":
+                self.run("mask",auto=True)
+            if choice!="keep":
+                return
         import rigging
         painted=bool(self.marks.histogram()[3])
         if not rigging.ready() and not (self.headwear.isChecked() or self.guard.isChecked() or self.check.isChecked() or painted):

@@ -957,6 +957,9 @@ class Creation:
         config=self.configs if self.custom else engine.config()
         self.job=external.separate(config,source,self.result,headwear=headwear)
         self.submitted=self.version
+        # Show what the AI works on, so it is plain that the background is gone.
+        self.sending=(self.version,fg) if plate is None else None
+        self.draw()
         self.activity.show("AI 파츠 분리","모델을 불러오는 중")
         self.update_tools()
         self.note("AI 제작 시작   ·   로컬에서 파츠를 분리합니다.")
@@ -1008,6 +1011,8 @@ class Creation:
                 self.note("설치 완료   ·   그림을 열고 자동 배경 제거 후 제작을 누르세요.")
             return
         if code:
+            self.sending=None
+            self.draw()
             self.note("작업 실패   ·   "+str(self.result/"run.log"))
             try:
                 memory="out of memory" in (self.result/"run.log").read_text("utf8",errors="replace").lower()
@@ -1048,6 +1053,8 @@ class Creation:
         try:
             found=self.aside("AI 파츠 분리","파츠를 정리하는 중",read)
         except Exception as exc:
+            self.sending=None
+            self.draw()
             self.note("결과 읽기 실패   ·   "+str(folder))
             mb.showerror("AI 결과 확인",str(exc)+"\n"+str(folder),parent=self)
             return

@@ -58,11 +58,16 @@ class InstallerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(s.engine,"BASE",Path(d)), \
                 patch.object(s,"ERROR",Path(d)/"error"),patch.object(s,"gpu_check",return_value=(True,"GPU")), \
                 patch.object(s,"ensure_ffmpeg") as ff,patch.object(s.rigging,"install") as rig, \
-                patch.object(s.engine,"install") as ai:
+                patch.object(s.engine,"install") as ai,patch.object(s.background_ai,"install") as cut, \
+                patch.object(s.background_ai,"ready",return_value=False) as have:
             s.setup("ai")
             ai.assert_called_once_with(repair=False)
+            cut.assert_called_once_with("anime")
             rig.assert_not_called()
             ff.assert_not_called()
+            have.side_effect=lambda key:key=="biref"  # One model is enough.
+            s.setup("ai")
+            cut.assert_called_once()
 
     def test_cancel_before_next_stage(self):
         from unittest.mock import Mock
@@ -164,6 +169,188 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(fixed[name.split("[")[0]],version)
         for name in ("torch","httpx","python-dateutil","setuptools"):
             self.assertIn(name,fixed)
+
+
+class BackgroundTests(unittest.TestCase):
+    """No way leads to the AI with a background that nobody asked to keep."""
+    SIZE=(120,160)
+
+    def setUp(self):
+        import cutout
+        import engine
+        import rigging
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        self.runs=[]
+        self.code=0
+        self.cut=Image.new("L",self.SIZE)
+        self.cut.paste(255,(45,10,75,60))
+        self.cut.paste(255,(20,60,100,150))
+        uv=self.root/"uv.exe"
+        uv.touch()
+        for target,name,value in ((engine,"ready",lambda:True),(engine,"has",lambda *_:True),(engine,"UV",uv),(rigging,"ready",lambda:True),
+                                  (cutout.ai,"ROOT",self.root),(cutout.ai,"PREF",self.root/"selected.txt"),
+                                  (cutout.ai,"ready",lambda key:key in ("anime","mask")),(cutout.subprocess,"Popen",self.model)):
+            patcher=patch.object(target,name,value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.app=open_studio()
+        self.addCleanup(self.app.shutdown)
+        patcher=patch.object(self.app,"start_separation")
+        self.sent=patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def model(self,args,**_):
+        self.runs.append(args[-1])
+        if len(args)>3:  # Otherwise it is the download of a model.
+            self.cut.save(Path(args[2])/"auto.png")
+        return Mock(stop_requested=False,returncode=self.code,**{"poll.return_value":self.code})
+
+    def picture(self,cut=False):
+        image=Image.new("RGBA",self.SIZE,"teal")
+        if cut:
+            image.putalpha(self.cut)
+        self.app.dirty=False
+        self.app.reset(self.SIZE,[layers.Part("picture",image)],"picture")
+        self.runs.clear()
+        self.sent.reset_mock()
+        return image
+
+    def page(self):
+        import cutout
+        page=cutout.Review(self.app)
+        settle()
+        return page
+
+    def test_a_picture_with_its_background_is_told_from_a_figure(self):
+        from PIL import ImageDraw
+        from cutout import framed
+        def shape(draw):
+            image=Image.new("L",(1000,1000))
+            draw(ImageDraw.Draw(image))
+            return image
+        self.assertTrue(framed(Image.new("L",(900,40),255)))
+        self.assertTrue(framed(shape(lambda d:d.rounded_rectangle((0,0,999,999),200,fill=255))))
+        self.assertTrue(framed(shape(lambda d:d.rectangle((0,200,999,800),fill=255))))
+        self.assertTrue(framed(shape(lambda d:d.polygon([(200,60),(900,200),(780,940),(90,800)],fill=255))))
+        self.assertFalse(framed(self.cut))
+        self.assertFalse(framed(Image.new("L",(50,50))))
+
+    def test_every_way_removes_the_background_first(self):
+        import panels
+        from cutout import framed
+        app=self.app
+        path=self.root/"picture.png"
+        def page():
+            self.page().accept()
+        ways=dict(main=app.quick.click,other=app.split.click,parts=app.parts_only.click,page=page,motion=app.parts_btn.click)
+        with patch.object(panels,"open_file",return_value=str(path)),patch.object(panels,"ask",return_value="ai") as ask:
+            for cut in (False,True):
+                for name,go in ways.items():
+                    with self.subTest(way=name,cut=cut):
+                        self.picture(cut).save(path)
+                        go()
+                        settle()
+                        if name=="other":
+                            self.assertFalse(self.sent.called)  # It waits for a look at the result.
+                            app.review.findChildren(type(app.quick))[-1].click()
+                        self.sent.assert_called_once()
+                        self.assertFalse(framed(self.sent.call_args.args[0].getchannel("A")))
+                        # A picture without its background is left as it is.
+                        self.assertEqual(self.runs,[] if cut else ["anime"])
+                        self.assertTrue(app.review.closed)
+            self.assertEqual(ask.call_count,2)  # Only the part motion page asked how to divide the picture.
+
+    def test_keeping_the_background_is_a_choice(self):
+        import panels
+        from cutout import framed
+        self.picture()
+        page=self.page()
+        self.assertEqual(self.runs,["anime"])
+        page.reset()
+        for answer,started,runs in ((None,False,1),("remove",True,2),("keep",True,2)):
+            with self.subTest(answer=answer),patch.object(panels,"ask",return_value=answer) as ask:
+                page.accept()
+                ask.assert_called_once()
+                self.assertEqual((self.sent.called,len(self.runs)),(started,runs))
+            if started:
+                self.assertEqual(framed(self.sent.call_args.args[0].getchannel("A")),answer=="keep")
+                self.sent.reset_mock()
+                self.app.reset(self.app.size,self.app.parts,"again")
+                page=self.page()
+                self.runs[:]=["anime"]*2
+                page.reset()
+        page.close()
+
+    def test_uncertain_results_are_shown_and_not_used(self):
+        self.picture()
+        for area in ((0,0,*self.SIZE),(0,0,3,3)):
+            self.cut.paste(0,(0,0,*self.SIZE))
+            self.cut.paste(255,area)
+            self.app.quick.click()
+            settle()
+            self.assertFalse(self.sent.called or self.app.review.closed)
+            self.assertIn("구분하지 못했어요",self.app.review.status.text())
+            self.app.review.dismiss()
+
+    def test_basic_way_offers_a_model_once_and_waits(self):
+        import cutout
+        import panels
+        with patch.object(cutout.ai,"ready",lambda key:key=="mask"),patch.object(cutout.Review,"fetch") as fetch:
+            for answer in (None,"get"):
+                self.picture()
+                with patch.object(panels,"ask",return_value=answer) as ask:
+                    page=self.page()
+                    ask.assert_called_once()
+                self.assertEqual((fetch.called,self.runs),(answer=="get",[]))
+                page.close()
+            self.picture()
+            with patch.object(panels,"ask",return_value="basic") as ask:
+                self.app.quick.click()
+                settle()
+                self.assertEqual((self.runs,self.sent.called),(["mask"],False))
+                self.assertIn("기본 방식",self.app.review.status.text())
+                self.app.review.findChildren(type(self.app.quick))[-1].click()
+                self.sent.assert_called_once()
+                self.picture()
+                self.page().close()
+                ask.assert_called_once()
+
+    def test_a_downloaded_model_goes_on_with_the_picture(self):
+        import cutout
+        import panels
+        with patch.object(cutout.ai,"ready",lambda key:key=="mask" or not self.code and bool(self.runs)), \
+                patch.object(panels,"ask",return_value="get"):
+            for self.code in (1,0):
+                self.picture()
+                self.app.quick.click()
+                settle()
+                # First the download, then the removal.
+                self.assertEqual(self.runs,["anime"] if self.code else ["anime","anime"])
+                self.assertEqual((self.sent.called,self.app.review.closed),(not self.code,not self.code))
+                if self.code:
+                    self.assertIn("모델 설치 실패",self.app.review.status.text())
+                    self.app.review.dismiss()
+            self.assertEqual(cutout.ai.saved(),"anime")
+
+    def test_the_ai_step_shows_the_picture_without_its_background(self):
+        import creation
+        self.picture()
+        app=self.app
+        cut=app.parts[0].image.copy()
+        cut.putalpha(self.cut)
+        with patch.object(creation.engine,"BASE",self.root/"engine"),patch.object(creation.external,"separate") as separate:
+            for stop in (True,False):
+                job=separate.return_value=Mock(stop_requested=False,**{"poll.return_value":None})
+                creation.Creation.start_separation(app,cut,None,None,False)
+                self.assertEqual(app.still(1).getpixel((2,2))[3],0)
+                self.assertEqual(app.parts[0].image.getpixel((2,2))[3],255)
+                job.stop_requested=stop
+                job.poll.return_value=1
+                with patch("creation.mb.askyesno",return_value=False):
+                    app.poll()
+                self.assertEqual(app.still(1).getpixel((2,2))[3],255)
 
 
 class DriveTests(unittest.TestCase):

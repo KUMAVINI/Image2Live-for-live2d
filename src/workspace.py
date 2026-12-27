@@ -800,7 +800,7 @@ def layout(a):
     a.split=button("다른 그림 열기",a.ai)
     a.prepare_row=box()
     a.manual=button("배경 직접 보정",lambda:a.review_input(refine=True))
-    a.parts_only=button("파츠 분리만",lambda:a.review_input(parts_only=True))
+    a.parts_only=button("파츠 분리만",lambda:a.review_input(auto=True,parts_only=True))
     row(a.prepare_row.column,(a.manual,1),(a.parts_only,1))
     a.help=label("","dim",wrap=True)
     stack(c,a.step,a.state_ai,a.quick,a.prepare_row,a.split,a.help)

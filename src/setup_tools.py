@@ -11,6 +11,7 @@ import sys
 import tempfile
 import zipfile
 
+import background_ai
 import engine
 import paths
 import rigging
@@ -147,6 +148,11 @@ def setup(mode):
             ensure_ffmpeg()
         if mode in ("full","repair","ai"):
             engine.install(repair=mode=="repair")
+            have=[key for key in background_ai.FILES if background_ai.ready(key)]
+            if not have or mode=="repair":
+                engine.progress("배경 제거 모델 준비")
+                for key in have or ["anime"]:
+                    background_ai.install(key)
         engine.progress("설치 완료")
     except Exception as exc:
         stage=(engine.BASE/"status.txt").read_text("utf8") if (engine.BASE/"status.txt").exists() else "설치 준비"

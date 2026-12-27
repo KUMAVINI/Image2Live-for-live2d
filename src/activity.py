@@ -73,8 +73,9 @@ def stop_job(widget,proc,report):
 def cancelled(app):
     if not getattr(app.job,"stop_requested",False):
         return False
-    app.job=None
+    app.job=app.sending=None
     app.update_tools()
+    app.draw()
     app.note("제작을 중단했습니다. 완료되지 않은 결과는 적용하지 않았어요.")
     return True
 
