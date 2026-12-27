@@ -18,12 +18,15 @@ import rigging
 NAME="adjusted.psd2live"
 
 
-def changes(folder,source):
-    """The settings that differ from PSD2Live's defaults. They match rigging.convert."""
+def changes(folder,source,percent=None):
+    """The settings that differ from PSD2Live's defaults. They match rigging.convert.
+
+    percent takes the place of the movement range saved with the model."""
     from psd_tools import PSDImage
     import seams
     result={}
-    percent=seams.strength(folder)
+    if percent is None:
+        percent=seams.strength(folder)
     if percent!=100:
         result.update(headStrength=percent/100,bodyStrength=percent/100)
     if any(layer.name.strip().lower() in ("headwear hood","hood back") for layer in PSDImage.open(source).descendants()):
@@ -148,7 +151,7 @@ def export(source,wanted,target,output,name,settings):
         print("Exported",report.getFiles().size(),"files",flush=True)
 
 
-def adjusted(folder,source):
+def adjusted(folder,source,percent=None):
     """The project to animate: the PSD itself when nothing differs from the defaults."""
     folder,source=Path(folder),Path(source)
     if source.suffix.lower()!=".psd":
@@ -156,7 +159,7 @@ def adjusted(folder,source):
     target=folder/NAME
     if target.is_file() and target.stat().st_mtime>=source.stat().st_mtime:
         return target
-    wanted=changes(folder,source)
+    wanted=changes(folder,source,percent)
     if not wanted:
         return source
     # The server may still hold its store for a moment after it ends.

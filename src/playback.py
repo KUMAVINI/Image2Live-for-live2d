@@ -18,7 +18,6 @@ import panels as mb
 from language import Raw,tr
 
 FPS=20
-MODEL="model-1024"
 GIF=512
 
 
@@ -34,12 +33,10 @@ def mouth_preview(folder):
 
 def preview_source(app,key):
     root=app.completed
-    made=root/limbs.NAME
-    if made.is_file() and not mouth_preview(root):
-        # The finished project moves exactly like the exported model.
-        return made,root/"previews"/MODEL/key
     source=rigging.source_for(root)
-    normal=root/"previews"/key
+    # Older frames had the strength in the rig, so hair and hats slid on the head.
+    name=key+"-even" if key in limbs.OWN else key
+    normal=root/"previews"/name
     sealed=app.rigged()
     clean=[layers.trim_feature(p) for p in sealed]
     changed=any(x is not y for x,y in zip(clean,sealed))
@@ -69,7 +66,7 @@ def preview_source(app,key):
     merged=base/"character.psd"
     if not merged.exists():
         app.write_file(merged,app.size,parts)
-    return merged,base/key
+    return merged,base/name
 
 
 def render_clip(source,clip,dest,percent=100,rig_folder=None):
@@ -193,7 +190,6 @@ class Playback:
                 amount=strength(folder)
                 idle="idle" if amount==100 else f"idle-strength-{amount}"
                 cached=any((folder/"previews"/v/(idle+end)/"complete").is_file() for end in ("","-gaps") for v in ("resting-face-v1-stable-eyes","resting-face-v2-stable-eyes","trimmed-features-v2-stable-eyes","resting-face-v2","trimmed-features-v2","resting-face-v1","resting-face-v1-paired","resting-face-v2-paired","trimmed-features-v2-paired",""))
-                cached=cached or any((folder/"previews"/MODEL/name/"complete").is_file() for name in ("idle","idle-gaps"))
                 used=in_use(folder)
                 tick=check("",False,update)
                 tick.setEnabled(not used)
@@ -403,8 +399,7 @@ class Playback:
         self.edit_view()
         source,folder=preview_source(self,key)
         from seams import repair_settings,strength
-        # The project has its strength built in.
-        percent=100 if source.name==limbs.NAME else strength(self.completed)
+        percent=strength(self.completed)
         if percent!=100:
             folder=folder.parent/(folder.name+"-strength-"+str(percent))
         import joints

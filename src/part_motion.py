@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Looping motion from fixed and moving parts. The window previews it, a worker saves it."""
+from copy import deepcopy
 from itertools import groupby
 import json
 import math
@@ -13,32 +14,178 @@ from PIL import Image, ImageFilter
 import layers
 
 FPS=20
-GROUPS=4
+GROUPS=6
+DEPTH=4  # Each level doubles the model poses twice.
 KINDS={"sway":"살랑살랑","turn":"회전","bob":"위아래 이동","side":"좌우 이동","breathe":"숨쉬기","shake":"떨림"}
 HAIR={"front hair","back hair","headwear detail","earwear"}
 HEAD={"face","ears","eyewhite","irides","eyelash","eyebrow","nose","mouth","eyewear","headwear","hood back",
       "얼굴","입","코","눈썹","속눈썹"}
-BODY={"topwear","handwear","neckwear","neck"}
+BODY={"topwear","neckwear","neck"}
+HANDS={"handwear"}
+FAMILIES={1:HEAD,2:HAIR,3:BODY,4:HANDS}
+# A moving body takes the parts that hang on it along, unless they already move by themselves.
+CARRIES={1:(2,),3:(4,1,2)}
+START=dict(sway=45,turn=40,bob=35,side=35,breathe=45,shake=35)
+# One click for the whole picture: seconds, the lead movement, then head, hair and body.
+PRESETS={
+    "calm":("편안하게 숨쉬기",3.,"breathe",{},{},{}),
+    "breeze":("바람에 살랑",4.,"sway",dict(strength=14),dict(strength=44,cycles=2),dict(strength=20)),
+    "tilt":("고개 갸웃",4.,"turn",dict(strength=48),dict(strength=42),dict(strength=20)),
+    "bounce":("신나게 들썩",2.,"bob",dict(strength=26),dict(strength=42,cycles=2),dict(kind="bob",strength=36,cycles=2)),
+    "nap":("꾸벅꾸벅 졸기",4.,"bob",dict(kind="bob",strength=30),dict(strength=20),dict(strength=40)),
+    "shiver":("오들오들 떨기",2.,"shake",dict(strength=6),dict(strength=16),dict(kind="shake",strength=34,cycles=4)),
+}
 LIMITS=dict(strength=(0,100),cycles=(1,8),delay=(0,95),soft=(0,100))
 
 
 def settings(count):
     """Every part starts fixed. Group 0 is fixed, 1 to GROUPS are motions."""
     return dict(seconds=3.,assign=[0]*count,
-                groups=[dict(kind="sway",strength=40,cycles=1,delay=0,soft=50,pivot=None,follow=0) for _ in range(GROUPS)])
+                groups=[fresh() for _ in range(GROUPS)])
+
+
+def fresh(**values):
+    return dict(dict(kind="sway",strength=40,cycles=1,delay=0,soft=50,pivot=None,follow=0),**values)
+
+
+def family(name):
+    """1 head, 2 hair, 3 body, 4 hands, 0 anything else."""
+    key=name.strip().lower()
+    # A See-through result may number its parts or name the side.
+    return next((i for i in (2,1,3,4) if any(key==k or key.startswith(k+" ") for k in FAMILIES[i])),0)
+
+
+def unit(names,index):
+    """What a click on one part means. A face moves with its eyes and mouth, never alone."""
+    kind=family(names[index])
+    return [i for i,n in enumerate(names) if family(n)==kind] if kind in (1,2,3) else [index]
 
 
 def recommend(names):
     cfg=settings(len(names))
-    keys=[n.strip().lower() for n in names]
-    # A See-through result may number its parts or name the side.
-    def find(key):
-        return next((i for i,known in ((2,HAIR),(1,HEAD),(3,BODY)) if any(key==k or key.startswith(k+" ") for k in known)),0)
-    cfg["assign"]=[find(k) for k in keys]
-    head,hair,body,_=cfg["groups"]
+    cfg["assign"]=[(0,1,2,3,3)[family(n)] for n in names]
+    head,hair,body=cfg["groups"][:3]
     head.update(kind="turn",strength=22,soft=60,follow=3)
     hair.update(kind="sway",strength=35,delay=85,follow=1)
     body.update(kind="breathe",strength=30,delay=10)
+    return cfg
+
+
+def preset(cfg,names,key):
+    """Set the mood of the whole picture. Hands and other parts placed by hand keep their movement.
+
+    Returns None when neither the names nor earlier choices tell what should move."""
+    _,seconds,lead,*changes=PRESETS[key]
+    kinds=[family(n) for n in names]
+    if not any(kinds):
+        if not any(cfg["assign"]):
+            return None
+        result=deepcopy(cfg)
+        result["seconds"]=seconds
+        for g in set(cfg["assign"])-{0}:
+            result["groups"][g-1].update(kind=lead,strength=START[lead])
+        return result
+    result=recommend(names)
+    result["seconds"]=seconds
+    for group,change in zip(result["groups"],changes):
+        group.update(change)
+    slot=4
+    for g in sorted(set(cfg["assign"])-{0}):
+        members=[i for i,v in enumerate(cfg["assign"]) if v==g]
+        if any(kinds[i] in (1,2,3) for i in members) or slot>GROUPS:
+            continue
+        old=cfg["groups"][g-1]
+        # What it rode on may have moved to another place in the list.
+        parent=next((k for i,v in enumerate(cfg["assign"]) if v and v==old["follow"] for k in (kinds[i],) if k in (1,2,3)),0)
+        result["groups"][slot-1]=dict(old,follow=parent)
+        for i in members:
+            result["assign"][i]=slot
+        slot+=1
+    return result
+
+
+def place(cfg,names,members,kind,parent=0):
+    """Give these parts one movement, or fix them when kind is None. Joined parts come along.
+
+    parent is the motion they touch most. Raises ValueError when every motion is taken."""
+    cfg=deepcopy(cfg)
+    assign,groups=cfg["assign"],cfg["groups"]
+    kinds=[family(n) for n in names]
+    lead=kinds[members[0]]
+    used={assign[i] for i in members}
+    members=set(members)|{i for i,k in enumerate(kinds) if k in CARRIES.get(lead,()) and assign[i] in used|{0}}
+    if kind is None:
+        for i in members:
+            assign[i]=0
+        return cfg
+    own=next(iter(used)) if len(used)==1 else 0
+    if own and all(i in members for i,v in enumerate(assign) if v==own):
+        if groups[own-1]["kind"]!=kind:
+            groups[own-1].update(kind=kind,strength=START[kind])
+    else:
+        for i in members:
+            assign[i]=0
+        own=next((g for g in (4,5,6,1,2,3) if g not in assign),0)
+        if not own:
+            raise ValueError("움직임은 여섯 가지까지 만들 수 있어요. 다른 파츠를 고정한 뒤 다시 고르세요.")
+        groups[own-1]=fresh(kind=kind,strength=START[kind])
+        for g in groups:
+            if g["follow"]==own:
+                g["follow"]=0
+        for i in members:
+            assign[i]=own
+        if parent and parent in assign:
+            ride(cfg,own,parent)
+    for i in members:
+        assign[i]=own
+    # Hair hangs on the head, and the head and hands on the body.
+    def owner(k):
+        return next((assign[i] for i,v in enumerate(kinds) if v==k and assign[i]),0)
+    for child,base in ((1,3),(4,3),(2,1),(2,3)):
+        for g in {assign[i] for i,k in enumerate(kinds) if k==child and assign[i]}:
+            if not groups[g-1]["follow"] and owner(base) not in (0,g):
+                ride(cfg,g,owner(base))
+    return cfg
+
+
+def ride(cfg,group,parent):
+    """Let one motion follow another if that makes no loop and no long chain."""
+    before=cfg["groups"][group-1]["follow"]
+    cfg["groups"][group-1]["follow"]=parent
+    try:
+        for i in range(1,GROUPS+1):
+            chain(cfg,i)
+    except ValueError:
+        cfg["groups"][group-1]["follow"]=before
+        return False
+    return True
+
+
+def touching(size,parts,assign,members):
+    """The motion of the parts these ones overlap or touch most. 0 when that is a fixed one."""
+    small=min(1.,200/max(size))
+    shape=tuple(max(1,round(v*small)) for v in size)
+    def alpha(chosen):
+        plane=Image.new("L",shape)
+        for p in chosen:
+            tile=p.image.getchannel("A").resize([max(1,round(v*small)) for v in p.image.size],Image.Resampling.BOX)
+            plane.paste(255,(round(p.x*small),round(p.y*small)),tile.point(lambda v:255 if v>48 else 0))
+        return plane
+    reach=np.asarray(alpha([parts[i] for i in members]).filter(ImageFilter.MaxFilter(5)))>0
+    found={}
+    for g in set(assign):
+        others=[p for i,(p,v) in enumerate(zip(parts,assign)) if v==g and i not in members and p.visible and p.opacity]
+        if others:
+            found[g]=int((reach & (np.asarray(alpha(others))>0)).sum())
+    best=max(found,key=found.get,default=0)
+    return best if found.get(best) else 0
+
+
+def louder(cfg,factor):
+    cfg=deepcopy(cfg)
+    for g in set(cfg["assign"])-{0}:
+        group=cfg["groups"][g-1]
+        group["strength"]=max(3,min(100,round(group["strength"]*factor)))
     return cfg
 
 
@@ -60,8 +207,10 @@ def check(cfg,count):
                 raise ValueError("중심 위치가 올바르지 않습니다.")
     except (KeyError,TypeError) as exc:
         raise ValueError("파츠 모션 설정 파일이 아닙니다.") from exc
-    if len(result["assign"])!=count or len(result["groups"])!=GROUPS:
+    if len(result["assign"])!=count or not 4<=len(result["groups"])<=GROUPS:
         raise ValueError("파츠 구성이 다른 모션 설정입니다.")
+    # Files from earlier versions hold four motions.
+    result["groups"]+=[fresh() for _ in range(GROUPS-len(result["groups"]))]
     for i in range(1,GROUPS+1):
         chain(result,i)
     return result
@@ -80,7 +229,7 @@ def chain(cfg,index):
     """A group and the groups it rides on."""
     result=[]
     while index:
-        if index in result:
+        if index in result or len(result)==DEPTH:
             raise ValueError("따라갈 움직임이 서로 맞물려 있습니다.")
         result.append(index)
         index=cfg["groups"][index-1]["follow"]
@@ -193,6 +342,9 @@ class Scene:
                 far_out=length*amount*(.04 if g["kind"]=="shake" else .16)
                 field=np.zeros_like(self.grid)
                 field[...,1 if g["kind"]=="bob" else 0]=-far_out*hold
+            if mask[-1].any():
+                # A picture cut off at the bottom must not lift off its lower edge.
+                field[...,1]*=smooth((self.size[1]-y)/(.3*self.size[1]))
             self.fields[group]=field*np.cos(lag)[...,None],-field*np.sin(lag)[...,None]
 
     def wave(self,group,t):

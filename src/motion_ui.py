@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
-"""Choose which parts stay fixed and which parts move, with the result playing live."""
+"""Pick a mood or click what should move, with the result playing live. Every setting is one click away."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy, deepcopy
 import json
@@ -19,10 +19,10 @@ import engine
 import panels as mb
 import part_motion as pm
 import themes as T
-from language import tr
+from language import Raw, tr
 from workspace import Dial, Rows, Slider, View, box, button, label, line_pen, pixmap, row, scrolled, spin
 
-COLORS=("#8b88a3","#58d8ee","#f5ac67","#c3a4ff","#93eabe")
+COLORS=("#8b88a3","#58d8ee","#f5ac67","#c3a4ff","#93eabe","#f59ab5","#e6d873")
 BASE=engine.BASE.parent/"part-motions"
 
 
@@ -68,13 +68,15 @@ def edit_then_return(app,action):
 
 
 class PartRows(Rows):
-    """Click a part to add it to the current motion, click again to fix it."""
+    """Click a part to choose it. In the detailed view a click adds it to the current motion or fixes it."""
     def choose(self,x,y):
         i=self.at(y)
         if i is None:
             return
         if x>=self.width()-34:
             self.owner.edit_menu(i,self.mapToGlobal(QtCore.QPoint(int(x),int(y))))
+        elif self.owner.easy:
+            self.owner.select(i)
         else:
             self.owner.assign(i)
 
@@ -100,9 +102,10 @@ class PartRows(Rows):
             y=n*self.HEIGHT
             if not event.rect().intersects(QtCore.QRect(0,y,w,self.HEIGHT)):
                 continue
-            group=page.cfg["assign"][len(self.app.parts)-1-n]
+            index=len(self.app.parts)-1-n
+            group=page.cfg["assign"][index]
             color=QtGui.QColor(T.tint(COLORS[group]))
-            if group==page.current:
+            if index in page.unit if page.easy else group==page.current:
                 p.fillRect(0,y,w,44,QtGui.QColor(T.SELECT))
             p.fillRect(0,y,3,44,color if group else QtGui.QColor(T.SOFT))
             image=self.thumbnail(part)
@@ -111,7 +114,8 @@ class PartRows(Rows):
             room=w-49-36
             p.setFont(small)
             p.setPen(color)
-            p.drawText(QtCore.QRect(49,y+23,room,18),Qt.AlignmentFlag.AlignVCenter,tr(f"움직임 {group}" if group else "고정"))
+            state="고정" if not group else pm.KINDS[page.cfg["groups"][group-1]["kind"]] if page.easy else f"움직임 {group}"
+            p.drawText(QtCore.QRect(49,y+23,room,18),Qt.AlignmentFlag.AlignVCenter,tr(state))
             p.setPen(QtGui.QColor(T.DIM))
             p.drawText(QtCore.QRect(w-36,y,32,44),Qt.AlignmentFlag.AlignCenter,tr("편집"))
             p.setFont(name)
@@ -128,6 +132,8 @@ class Page:
         self.parts=[copy(p) for p in app.parts]
         self.cfg=pm.settings(len(self.parts))
         self.current=1
+        self.easy=getattr(app,"motion_easy",True)
+        self.unit=[]  # What the easy view changes: one part, or a whole head, hair or body.
         self.past=[]
         self.cache={}
         self.scene=self.photo=self.error=None
@@ -145,7 +151,8 @@ class Page:
         c=w.listing.column
         self.total=label("","accent")
         row(c,label("파츠",big=True),None,self.total)
-        c.addWidget(label("파츠를 누르면 오른쪽에서 고른 움직임에 들어가고, 다시 누르면 고정됩니다.","dim",wrap=True))
+        self.hint=label("","dim",wrap=True)
+        c.addWidget(self.hint)
         self.rows=PartRows(app,self)
         self.rows.setMinimumHeight(len(self.parts)*Rows.HEIGHT)
         self.list=scrolled(self.rows)
@@ -173,17 +180,23 @@ class Page:
         side=w.side.column
         self.finish=button("모션 완성하기",self.render,True)
         side.addWidget(self.finish)
+        self.modes=[button("쉽게 만들기",lambda:self.switch(True)),button("직접 조절",lambda:self.switch(False))]
+        self.modes[1].setToolTip("움직임마다 횟수, 시작 시점, 중심을 정하고 설정을 저장합니다.")
+        row(side,*[(b,1) for b in self.modes])
+        side.addWidget(self.build_easy(),1)
         panel=self.panel=box("panel",(0,4,6,0),8)
-        side.addWidget(scrolled(panel),1)
+        self.detail=scrolled(panel)
+        side.addWidget(self.detail,1)
         c=panel.column
         c.addWidget(label("움직임 선택",big=True))
         self.chips=[]
         for i in range(1,pm.GROUPS+1):
             chip=button(str(i),lambda i=i:self.choose(i))
-            chip.setStyleSheet(f"color:{T.tint(COLORS[i])}")
+            chip.setStyleSheet(f"color:{T.tint(COLORS[i])};padding-left:2px;padding-right:2px")
             chip.setToolTip(f"움직임 {i} 설정 · 이 상태에서 파츠를 누르면 움직임 {i}에 들어갑니다.")
             self.chips.append(chip)
-        row(c,*[(chip,1) for chip in self.chips])
+        for chips in (self.chips[:3],self.chips[3:]):
+            row(c,*[(chip,1) for chip in chips])
         self.members=label("","dim",wrap=True)
         c.addWidget(self.members)
         self.kind=self.combo(list(pm.KINDS.items()),lambda v:self.change(kind=v))
@@ -224,10 +237,118 @@ class Page:
                 self.cfg=pm.match(saved,self.names)
             except ValueError:
                 saved=None
+        ready=not saved and self.easy and pm.preset(self.cfg,self.names,"calm")
+        if ready:
+            self.cfg=ready
         self.refresh()
         self.say("이전 설정을 이어서 편집합니다." if saved and any(self.cfg["assign"]) else
-                 "움직일 파츠를 고르세요. 모르겠으면 추천 배치를 누른 뒤 바꿔도 됩니다.")
+                 "움직일 파츠를 고르세요. 모르겠으면 추천 배치를 누른 뒤 바꿔도 됩니다." if not self.easy else
+                 "바로 움직여 봤어요. 분위기를 바꾸거나 그림에서 바꾸고 싶은 곳을 누르세요." if ready else
+                 "그림에서 움직이고 싶은 곳을 누른 뒤 동작을 고르세요.")
         self.tick()
+
+    def build_easy(self):
+        """Mood first, then one place at a time. No motion numbers, centers or timing."""
+        self.simple=box("panel",(0,4,6,0),8)
+        c=self.simple.column
+        def grid(buttons):
+            lines=Q.QGridLayout()
+            lines.setSpacing(6)
+            for i,item in enumerate(buttons):
+                lines.addWidget(item,i//2,i%2)
+            lines.setColumnStretch(0,1)
+            lines.setColumnStretch(1,1)
+            c.addLayout(lines)
+        c.addWidget(label("1  분위기 고르기",big=True))
+        self.moods={key:button(values[0],lambda k=key:self.mood(k)) for key,values in pm.PRESETS.items()}
+        grid(self.moods.values())
+        c.addSpacing(6)
+        c.addWidget(label("2  원하는 곳 바꾸기",big=True))
+        self.target=label("","accent",wrap=True)
+        c.addWidget(self.target)
+        self.tiles={key:button(title,lambda k=key:self.put(k)) for key,title in (*pm.KINDS.items(),(None,"고정"))}
+        grid(self.tiles.values())
+        self.power=Dial("세기",*pm.LIMITS["strength"],0,1,"%")
+        self.power.changed.connect(lambda v:self.change(strength=int(v)))
+        c.addWidget(self.power)
+        self.anchor=label("그림의 동그라미는 붙어 있는 자리입니다. 어색하면 끌어서 옮기세요.","dim",wrap=True)
+        c.addWidget(self.anchor)
+        c.addSpacing(6)
+        c.addWidget(label("3  전체 다듬기",big=True))
+        self.overall=[button("더 작게",lambda:self.scale(.75)),button("더 크게",lambda:self.scale(4/3)),
+                      button("더 느리게",lambda:self.pace(1.25)),button("더 빠르게",lambda:self.pace(.8))]
+        grid(self.overall)
+        c.addStretch(1)
+        self.easy_area=scrolled(self.simple)
+        return self.easy_area
+
+    def switch(self,easy):
+        if not self.busy and easy!=self.easy:
+            self.easy=self.app.motion_easy=easy
+            self.unit=[]
+            self.picking=False
+            self.refresh()
+
+    def mood(self,key):
+        if self.busy:
+            return
+        cfg=pm.preset(self.cfg,self.names,key)
+        if cfg is None:
+            self.say("파츠 이름만으로는 알 수 없어요. 그림에서 움직일 곳을 먼저 누르고 동작을 고르세요.")
+            return
+        self.remember()
+        self.cfg=cfg
+        self.start_over()
+        self.refresh()
+        self.say(f"{pm.PRESETS[key][0]} · 마음에 들면 모션 완성하기를 누르세요.")
+
+    def start_over(self):
+        """Play a new choice from its beginning."""
+        self.phase=0.
+        self.since=time.monotonic()
+        if not self.playing:
+            self.toggle()
+
+    def select(self,index):
+        if self.busy:
+            return
+        self.unit=pm.unit(self.names,index)
+        self.last=None
+        self.refresh()
+        self.say("이제 동작을 고르세요. 고르는 대로 바로 움직입니다.")
+
+    def title(self):
+        kind=pm.family(self.names[self.unit[0]])
+        return {1:tr("머리 전체"),2:tr("머리카락"),3:tr("몸")}.get(kind,self.names[self.unit[0]])
+
+    def put(self,kind):
+        """Give the chosen place a movement, or fix it."""
+        if self.busy or not self.unit:
+            return
+        try:
+            near=pm.touching(self.app.size,self.app.parts,self.cfg["assign"],self.unit) if kind else 0
+            cfg=pm.place(self.cfg,self.names,self.unit,kind,near)
+        except ValueError as exc:
+            self.say(str(exc))
+            return
+        if cfg!=self.cfg:
+            self.remember()
+            self.cfg=cfg
+            if kind:
+                self.start_over()
+        self.refresh()
+        self.say("고정했습니다." if kind is None else "세기를 조절하거나 다른 곳을 눌러 보세요.")
+
+    def scale(self,factor):
+        cfg=pm.louder(self.cfg,factor)
+        if not self.busy and cfg!=self.cfg:
+            self.remember("scale")
+            self.cfg=cfg
+            self.refresh()
+
+    def pace(self,factor):
+        if not self.busy:
+            self.set_seconds(max(.5,min(20.,round(self.cfg["seconds"]*factor,1))))
 
     def combo(self,items,action):
         item=Q.QComboBox()
@@ -318,6 +439,9 @@ class Page:
             self.say("모든 파츠를 고정했습니다.")
 
     def refresh(self):
+        self.unit=[i for i in self.unit if i<len(self.names)]
+        if self.easy and self.unit:
+            self.current=self.cfg["assign"][self.unit[0]] or self.current
         moving=sum(v>0 for v in self.cfg["assign"])
         count=self.cfg["assign"].count(self.current)
         self.total.setText(f"{moving} / {len(self.names)} 움직임")
@@ -332,7 +456,7 @@ class Page:
         self.follow.addItem(tr("없음"),0)
         for i in range(1,pm.GROUPS+1):
             # Two groups must not ride on each other.
-            if self.current not in pm.chain(self.cfg,i):
+            if pm.ride(deepcopy(self.cfg),self.current,i):
                 self.follow.addItem(tr(f"움직임 {i}"),i)
         self.follow.setCurrentIndex(max(0,self.follow.findData(g["follow"])))
         for key,dial in self.dials.items():
@@ -344,6 +468,7 @@ class Page:
         self.pin.set(text="위치를 누르세요" if self.picking else "중심 찍기",selected=self.picking,enabled=count>0)
         self.unpin.setEnabled(bool(g["pivot"]))
         self.panel.setEnabled(not self.busy)
+        self.refresh_easy(moving)
         self.rows.setEnabled(not self.busy)
         for widget in (self.advice,self.freeze,self.play,self.slider):
             widget.setEnabled(not self.busy)
@@ -351,6 +476,28 @@ class Page:
             self.finish.set(text="모션 완성하기",enabled=moving>0,action=self.render)
         self.scene=None
         self.draw()
+
+    def refresh_easy(self,moving):
+        for item,easy in zip(self.modes,(True,False)):
+            item.set(selected=self.easy==easy,enabled=not self.busy)
+        self.easy_area.setVisible(self.easy)
+        self.detail.setVisible(not self.easy)
+        self.advice.setVisible(not self.easy)
+        self.simple.setEnabled(not self.busy)
+        self.hint.setText("그림이나 목록에서 바꿀 곳을 누르세요. 머리, 머리카락, 몸은 한 번에 골라집니다." if self.easy else
+                          "파츠를 누르면 오른쪽에서 고른 움직임에 들어가고, 다시 누르면 고정됩니다.")
+        group=self.cfg["assign"][self.unit[0]] if self.unit else 0
+        kind=self.cfg["groups"][group-1]["kind"] if group else None
+        self.target.setText(Raw(self.title()) if self.unit else "그림에서 바꾸고 싶은 곳을 누르세요.")
+        for key,tile in self.tiles.items():
+            tile.set(enabled=bool(self.unit),selected=bool(self.unit) and key==kind)
+        self.power.setEnabled(bool(group))
+        self.power.set(self.cfg["groups"][group-1]["strength"] if group else 0)
+        self.anchor.setVisible(bool(group))
+        for item in self.overall:
+            item.setEnabled(moving>0)
+        for key,item in self.moods.items():
+            item.set(selected=moving>0 and pm.preset(self.cfg,self.names,key)==self.cfg)
 
     def edit_menu(self,index,at):
         if self.busy:
@@ -443,6 +590,8 @@ class Page:
         return (e.x-self.origin[0])/self.zoom,(e.y-self.origin[1])/self.zoom
 
     def joint(self):
+        if self.easy and not (self.unit and self.cfg["assign"][self.unit[0]]):
+            return None
         return self.scene.joints.get(self.current) if self.scene else None
 
     def paint(self,p):
@@ -457,7 +606,16 @@ class Page:
         if self.busy:
             return
         color=T.tint(COLORS[self.current])
-        if not self.playing:
+        if self.easy:
+            shown=[self.app.parts[i] for i in self.unit if self.app.parts[i].visible]
+            if shown:
+                # One frame around the whole choice.
+                l,t=min(v.x for v in shown),min(v.y for v in shown)
+                r,b=max(v.x+v.image.width for v in shown),max(v.y+v.image.height for v in shown)
+                p.setPen(line_pen(T.tint(COLORS[self.cfg["assign"][self.unit[0]]]),1.6,[4,3]))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(QtCore.QRectF(self.screen((l,t)),self.screen((r,b))),6,6)
+        elif not self.playing:
             p.setPen(line_pen(color,1.3,[4,3]))
             for part,group in zip(self.app.parts,self.cfg["assign"]):
                 if group==self.current and part.visible:
@@ -498,8 +656,14 @@ class Page:
             u,v=int(x-part.x),int(y-part.y)
             if (part.visible and part.opacity and x>=part.x and y>=part.y and u<part.image.width and v<part.image.height
                     and part.image.getpixel((u,v))[3]>32):
-                self.assign(i)
+                if self.easy:
+                    self.select(i)
+                else:
+                    self.assign(i)
                 return
+        if self.easy and self.unit:
+            self.unit=[]
+            self.refresh()
 
     def dragged(self,e):
         if self.dragging:
@@ -535,6 +699,7 @@ class Page:
             return
         self.remember()
         self.cfg=cfg
+        self.unit=[]
         self.refresh()
         self.say("설정을 불러왔습니다. 이름이 같은 파츠에만 적용했어요.")
 

@@ -163,12 +163,14 @@ Ctrl+Z undoes one brush stroke, and Ctrl+Y or Ctrl+Shift+Z redoes it. While draw
 
 In **Part Motion** at the top, choose which parts stay fixed and which ones move. It does not analyze how many people or what is in the picture, and it needs no additional AI model. With two or more parts, you can use it without rigging. For a single picture, it first offers **Separate with AI** or **Divide Manually**.
 
-1. Choose one of motions 1–4 on the right.
-2. Click a part in the list or picture to add it to that motion. Click again to fix it. Everything starts fixed. **Suggest** sorts head, hair and body by part name.
-3. Set the movement, strength and number of cycles for each motion. Changes loop in the preview right away.
+1. **Pick a mood**: Calm breathing, Gentle breeze, Head tilt, Happy bounce, Dozing off or Shivering. An AI-separated picture starts moving as soon as the page opens.
+2. **Change one place**: Click a place in the picture, then pick a movement or **Fixed**. The head, hair and body are each picked as one, and joined parts move along.
+3. **Adjust everything**: Make the whole motion smaller, bigger, slower or faster. **Ctrl+Z** undoes a change.
 4. Press **Finish Motion** to play it in the studio. Save it with **Save GIF** or **Export** → **Part Motion Model**.
 
-![Part motion page previewing Kuma's parts in the suggested arrangement](docs/part-motion.png)
+![Easy view of the part motion page with Kuma's whole head chosen](docs/part-motion.png)
+
+For finer control, press **Detailed**. Choose one of motions 1–6, then click parts to add them to it or fix them. **Suggest** sorts head, hair and body by part name.
 
 | Setting | Description |
 |---|---|

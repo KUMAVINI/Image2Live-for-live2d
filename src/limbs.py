@@ -565,8 +565,10 @@ def cloth(server,settings):
         server.edit("modifier_add",type="simulation",config=config,targets=[dict(kind="mesh",id=mesh)])
 
 
-def project(source,target,percent=100,hood=False,wanted=None,skip=()):
-    """A PSD2Live project with more motions, and joints for separate limbs. Returns the motions."""
+def project(source,target,percent=100,hood=False,wanted=None,skip=(),share=100):
+    """A PSD2Live project with more motions, and joints for separate limbs. Returns the motions.
+
+    percent is the range of the rig, share that of the motions."""
     from motion import RETIRED
     from rig_project import Server
     if wanted is None:
@@ -610,13 +612,13 @@ def project(source,target,percent=100,hood=False,wanted=None,skip=()):
                 changed.extend(halves[n] if joints and n in halves else [p])
             layers.save(free,size,changed)
             try:
-                return build(Server,tmp,free,target,size,parts,percent,hood,wanted,skip,arms,legs and (moves or "bottomwear" not in names),settings,joints)
+                return build(Server,tmp,free,target,size,parts,percent,hood,wanted,skip,arms,legs and (moves or "bottomwear" not in names),settings,joints,share)
             except (RuntimeError,LookupError) as exc:
                 print("Arms bend as one piece:" if joints else "Legs stay still under the skirt:",exc,flush=True)
-        return build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs and "bottomwear" not in names)
+        return build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs and "bottomwear" not in names,share=share)
 
 
-def build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs,settings=(),joints=None):
+def build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs,settings=(),joints=None,share=100):
     top=min((p.y for p in parts if p.visible),default=0)
     added=[]
     saved=tmp/NAME
@@ -647,6 +649,9 @@ def build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs
                 continue
             try:
                 clip=gesture(key,known,bounce(bones,size,top))
+                if share!=100:
+                    from seams import weaken
+                    weaken(clip,share)
                 if key in BASIC:
                     # Takes the place of the one with that name.
                     clip["id"]=next((c["id"] for c in server.call("motion_list").get("clips",[]) if c["name"]==name),clip["id"])
@@ -772,10 +777,10 @@ def render(source,clip,dest,percent,fps):
         command("export",source,"--target","png-sequence","--output",dest,"--name","character",
                 "--set",f"size={PREVIEW}","--set",f"fps={fps}","--set","clip="+clip_name(source,clip))
         return
-    made=source.parent/f"{Path(NAME).stem}-{clip}-{percent}.psd2live"
+    made=source.parent/f"even-{clip}-{percent}.psd2live"
     if not made.is_file() or made.stat().st_mtime<source.stat().st_mtime:
-        hood="seeThroughEyes" in changes(source.parent,source)
-        if clip not in project(source,made,percent,hood,clip):
+        hood="seeThroughEyes" in changes(source.parent,source,100)
+        if clip not in project(source,made,100,hood,clip,share=percent):
             made.unlink()
             raise ValueError("Motion not available: "+clip)
     command("export",made,"--target","png-sequence","--output",dest,"--name","character",

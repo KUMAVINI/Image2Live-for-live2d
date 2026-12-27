@@ -167,14 +167,20 @@ def strength(folder):
 
 
 def attenuate(template,percent):
+    template["clip"]["name"]="AdjustedMotion"
+    weaken(template["clip"],percent,{k:v["default"] for k,v in template["parameters"].items()})
+
+
+def weaken(clip,percent,neutrals=None):
+    """Turn the head and body less. Hair, eyes and hats follow by the same share.
+
+    A smaller range in the rig would hold back the head alone, and the rest would slide on it."""
     factor=percent/100
-    clip=template["clip"]
-    clip["name"]="AdjustedMotion"
     for curve in clip["curves"]:
         name=curve["parameter"]
         if not name.startswith(("ParamAngle","ParamBodyAngle","ParamBreath")):
             continue
-        neutral=template["parameters"][name]["default"]
+        neutral=(neutrals or {}).get(name,0.)
         for key in curve["keys"]:
             key["value"]=neutral+(key["value"]-neutral)*factor
             for side in ("in","out"):
@@ -193,6 +199,8 @@ def render(source,clip,dest,percent,fps):
         subprocess.run([rigging.JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
             "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt",*args,"--lang","en"],
             cwd=rigging.ROOT,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
+    import rig_project
+    source=rig_project.adjusted(dest.parent,source,100)  # A hood hides the eyes behind it.
     if percent==100:
         run("export",source,"--target","png-sequence","--output",dest,"--set",f"size={rigging.PREVIEW}",
             "--set","fps="+str(fps),"--set","clip="+clip)

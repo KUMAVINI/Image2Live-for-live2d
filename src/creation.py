@@ -656,9 +656,19 @@ def refine(folder,size,parts,garment=True):
 
 
 def headroom(image):
-    """Empty rows to add above a character that touches the top. Its head would leave the picture when it moves."""
-    box=image.getchannel("A").point(lambda v:255 if v>16 else 0).getbbox()
-    return round(.06*image.height) if box and image.getchannel("A").getextrema()[0]==0 and box[1]<.03*image.height else 0
+    """Empty rows to add above a character that touches the top. Its head would leave the picture when it moves.
+
+    None for a head or hat the picture already cuts off. The straight cut would float in the open."""
+    alpha=image.getchannel("A")
+    box=alpha.point(lambda v:255 if v>16 else 0).getbbox()
+    if not box or alpha.getextrema()[0] or box[1]>=.03*image.height:
+        return 0
+    if box[1]<=2:
+        # A rounded top is still narrow here. The first row may be soft from the background removal.
+        row=alpha.crop((0,box[1]+1,image.width,box[1]+2))
+        if sum(v>128 for v in row.tobytes())>=.1*image.width:
+            return 0
+    return round(.06*image.height)
 
 
 def separated(folder):

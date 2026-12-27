@@ -1167,9 +1167,15 @@ class MouthTests(unittest.TestCase):
 class QualityTests(unittest.TestCase):
     def test_a_head_at_the_top_edge_gets_room(self):
         import creation
-        image=Image.new("RGBA",(200,300))
-        image.paste("red",(50,0,150,300))
-        self.assertEqual(creation.headroom(image),18)
+        from PIL import ImageDraw
+        image=Image.new("RGBA",(800,1200))
+        ImageDraw.Draw(image).ellipse((200,0,600,500),fill="red")
+        self.assertEqual(creation.headroom(image),72)
+        # A hat the picture cuts off keeps its cut at the edge, also below a soft first row.
+        cut=image.crop((0,60,800,1200))
+        self.assertEqual(creation.headroom(cut),0)
+        cut.paste((255,0,0,90),(300,0,500,1))
+        self.assertEqual(creation.headroom(cut),0)
         low=Image.new("RGBA",(200,300))
         low.paste("red",(50,30,150,300))
         self.assertEqual(creation.headroom(low),0)
@@ -1180,7 +1186,8 @@ class QualityTests(unittest.TestCase):
         import creation,studio
         with tempfile.TemporaryDirectory() as tmp:
             image=Image.new("RGBA",(200,300))
-            image.paste("red",(50,0,150,300))
+            image.paste("red",(50,6,150,300))
+            image.paste("red",(96,0,104,6))
             hat=Image.new("L",(200,300))
             hat.paste(255,(50,0,150,40))
             for plate,height in ((None,318),(Image.new("RGBA",(200,300),"blue"),300)):
@@ -1233,19 +1240,54 @@ class QualityTests(unittest.TestCase):
             parts=[*rest,part("topwear","orange",*boxes),face]
             self.assertIs(creation.split_hood(layers.render(size,parts),parts),parts)
 
-    def test_previews_show_the_finished_project(self):
-        import json,playback
+    def test_previews_bind_the_irises_and_keep_the_strength_in_the_motion(self):
+        """Drawn from the finished project, irises were clipped in a blink and hats slid on the head."""
+        import playback
+        size=(120,80)
+        def pair(name,color,*boxes):
+            image=Image.new("RGBA",size)
+            for box in boxes:
+                image.paste(color,box)
+            return layers.Part(name,image)
+        parts=[pair("face","pink",(5,5,115,75)),pair("eyewhite","white",(12,20,42,50),(78,20,108,50)),
+               pair("irides","blue",(18,21,36,49),(84,21,102,49)),pair("eyelash","black",(10,15,44,20),(76,15,110,20))]
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            (root/"Cubism").mkdir()
+            (root/"rig-source").mkdir()
+            layers.save(root/"character.psd",size,parts)
+            layers.save(root/"rig-source"/"character.psd",size,layers.rig_parts(parts))
             (root/"body.psd2live").touch()
-            app=Mock(completed=root)
-            report=root/"Cubism/character.psd2live.json"
-            report.write_text(json.dumps(dict(warnings=["Generated Model: ArtMeshMouthOpen neutral pose deviates from PSD"])),"utf8")
-            self.assertEqual(playback.preview_source(app,"talk"),(root/"body.psd2live",root/"previews"/playback.MODEL/"talk"))
-            # Models made earlier, with their mouth pressed flat, keep the repaired copy.
-            report.write_text(json.dumps(dict(warnings=["Generated Model: ArtMeshMouth neutral pose deviates from PSD"])),"utf8")
-            self.assertTrue(playback.mouth_preview(root))
+            app=Mock(completed=root,size=size)
+            app.rigged.return_value=parts
+            app.write_file=lambda path,size,parts,plate=None:layers.save(path,size,parts)
+            for key in ("idle","blink","talk"):
+                source,frames=playback.preview_source(app,key)
+                self.assertEqual(source.name,"character.psd")
+                self.assertTrue(source.parent.name.endswith("-stable-eyes"))
+                self.assertEqual(frames.name,"talk-even" if key=="talk" else key)
+                self.assertFalse([p.name for p in layers.read(source)[1] if "irides" in p.name.lower()])
+
+    def test_strength_is_not_applied_twice_in_previews(self):
+        import limbs,rig_project,seams
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/"character.psd"
+            layers.save(source,(16,16),[layers.Part("headwear hood",Image.new("RGBA",(8,8),"red"))])
+            (Path(tmp)/"strength.txt").write_text("75","ascii")
+            self.assertEqual(rig_project.changes(tmp,source,100),dict(seeThroughBrows=False,seeThroughEyes=False))
+            made=[]
+            def project(source,target,percent=100,hood=False,wanted=None,skip=(),share=100):
+                made.append((percent,share,hood))
+                target.touch()
+                return [wanted]
+            with patch.object(limbs,"project",project),patch.object(limbs,"command"):
+                limbs.render(source,"talk",Path(tmp)/"frames",75,20)
+            self.assertEqual(made,[(100,75,True)])
+        full,less=limbs.gesture("talk"),limbs.gesture("talk")
+        seams.weaken(less,50)
+        for a,b in zip(full["curves"],less["curves"]):
+            part=.5 if a["parameter"].startswith(("ParamAngle","ParamBodyAngle","ParamBreath")) else 1
+            for x,y in zip(a["keys"],b["keys"]):
+                self.assertAlmostEqual(x["value"]*part,y["value"])
 
     def test_an_opened_figure_gets_limbs_but_keeps_its_parts(self):
         import studio

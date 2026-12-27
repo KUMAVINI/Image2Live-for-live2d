@@ -872,3 +872,33 @@ AI 설치가 끝나지 않았습니다. 환경 설정 → AI 설치에서 설치
 GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 다시 시도하세요.\n로그가 있는 폴더를 열까요?¦Not enough GPU memory. Close other programs that use the GPU and try again.\nOpen the folder with the log?¦GPUメモリーが足りません。GPUを使う他のプログラムを閉じて、もう一度お試しください。\nログのあるフォルダーを開きますか？
 제작 중 메모리 부족 가능¦may run out of memory¦制作中にメモリー不足の可能性
 설치 폴더가 있는 드라이브를 찾을 수 없습니다. 드라이브를 연결하거나 환경 설정 → AI 설치에서 폴더를 변경하세요.¦The drive with the install folder was not found. Connect it, or change the folder in Settings → AI Setup.¦インストール先のドライブが見つかりません。ドライブを接続するか、環境設定 → AIインストールでフォルダーを変更してください。
+쉽게 만들기¦Easy¦かんたん作成
+직접 조절¦Detailed¦詳細設定
+움직임마다 횟수, 시작 시점, 중심을 정하고 설정을 저장합니다.¦Set cycles, start time and center for each motion, and save the settings.¦動きごとに回数、開始のタイミング、中心を決め、設定を保存します。
+편안하게 숨쉬기¦Calm breathing¦ゆったり呼吸
+바람에 살랑¦Gentle breeze¦そよ風
+고개 갸웃¦Head tilt¦首をかしげる
+신나게 들썩¦Happy bounce¦うきうき
+꾸벅꾸벅 졸기¦Dozing off¦うとうと
+오들오들 떨기¦Shivering¦ぶるぶる
+1  분위기 고르기¦1  Pick a mood¦1  雰囲気を選ぶ
+2  원하는 곳 바꾸기¦2  Change one place¦2  好きな場所を変える
+3  전체 다듬기¦3  Adjust everything¦3  全体を整える
+더 작게¦Smaller¦小さく
+더 크게¦Bigger¦大きく
+더 느리게¦Slower¦遅く
+더 빠르게¦Faster¦速く
+머리 전체¦Whole head¦頭全体
+머리카락¦Hair¦髪
+몸¦Body¦体
+그림의 동그라미는 붙어 있는 자리입니다. 어색하면 끌어서 옮기세요.¦The circle marks where it stays attached. Drag it if the motion looks off.¦絵の丸はつながっている位置です。不自然なら動かしてください。
+그림에서 바꾸고 싶은 곳을 누르세요.¦Click the place you want to change.¦絵で変えたい場所を押してください。
+그림이나 목록에서 바꿀 곳을 누르세요. 머리, 머리카락, 몸은 한 번에 골라집니다.¦Click a place in the picture or list. Head, hair and body are each picked as one.¦絵か一覧で変えたい場所を押してください。頭、髪、体はまとめて選ばれます。
+바로 움직여 봤어요. 분위기를 바꾸거나 그림에서 바꾸고 싶은 곳을 누르세요.¦Already moving. Change the mood, or click a place in the picture.¦さっそく動かしました。雰囲気を変えるか、絵で変えたい場所を押してください。
+그림에서 움직이고 싶은 곳을 누른 뒤 동작을 고르세요.¦Click what should move in the picture, then pick a movement.¦絵で動かしたい場所を押してから、動作を選んでください。
+파츠 이름만으로는 알 수 없어요. 그림에서 움직일 곳을 먼저 누르고 동작을 고르세요.¦The part names give no clue. First click what should move, then pick a movement.¦パーツ名だけではわかりません。先に絵で動かす場所を押し、動作を選んでください。
+{} · 마음에 들면 모션 완성하기를 누르세요.¦{} · Press Finish Motion if you like it.¦{} · よければ「モーションを完成」を押してください。
+이제 동작을 고르세요. 고르는 대로 바로 움직입니다.¦Now pick a movement. It plays right away.¦動作を選んでください。すぐに動きます。
+고정했습니다.¦Fixed in place.¦固定しました。
+세기를 조절하거나 다른 곳을 눌러 보세요.¦Adjust the strength, or click another place.¦強さを調整するか、別の場所を押してください。
+움직임은 여섯 가지까지 만들 수 있어요. 다른 파츠를 고정한 뒤 다시 고르세요.¦Up to six motions are possible. Fix another part first, then try again.¦動きは6つまでです。他のパーツを固定してから選び直してください。

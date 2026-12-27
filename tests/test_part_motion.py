@@ -113,6 +113,71 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(pm.recommend(names)["assign"],[2,3,3,0,1,1,2,0])
         pm.check(pm.recommend(names),len(names))
 
+    def test_moods_move_known_parts_and_keep_hand_made_ones(self):
+        names=["back hair","topwear","handwear","face","mouth","front hair","tail"]
+        for key in pm.PRESETS:
+            cfg=pm.preset(pm.settings(7),names,key)
+            self.assertEqual(pm.check(cfg,7),cfg)
+            self.assertEqual(cfg["assign"],[2,3,3,1,1,2,0])
+            self.assertEqual(pm.preset(cfg,names,key),cfg)
+        # A waving hand and a moving tail stay when the mood changes.
+        cfg=pm.place(cfg,names,[2],"turn",3)
+        cfg=pm.place(cfg,names,[6],"sway",0)
+        cfg=pm.preset(cfg,names,"breeze")
+        self.assertEqual([cfg["groups"][cfg["assign"][i]-1]["kind"] for i in (2,6)],["turn","sway"])
+        self.assertEqual(cfg["groups"][cfg["assign"][2]-1]["follow"],3)
+        # Unknown names only change what is already moving.
+        self.assertIsNone(pm.preset(pm.settings(2),["a","b"],"nap"))
+        self.assertEqual(pm.preset(moving(),["a","b"],"nap")["groups"][0]["kind"],"bob")
+
+    def test_a_place_moves_with_what_belongs_to_it(self):
+        names=["back hair","topwear","handwear l","face","eyewhite","front hair","tail"]
+        self.assertEqual(pm.unit(names,4),[3,4])
+        self.assertEqual(pm.unit(names,0),[0,5])
+        self.assertEqual(pm.unit(names,2),[2])
+        still=pm.settings(7)
+        # Hair hangs on a moving head, and everything above hangs on a moving body.
+        head=pm.place(still,names,[3,4],"turn")
+        self.assertEqual([bool(v) for v in head["assign"]],[True,False,False,True,True,True,False])
+        self.assertEqual(still,pm.settings(7))
+        body=pm.place(head,names,[1],"side")
+        self.assertEqual(body["groups"][body["assign"][3]-1]["follow"],body["assign"][1])
+        self.assertEqual(body["assign"][2],body["assign"][1])
+        hair=pm.place(body,names,[0,5],"sway")
+        self.assertEqual(hair["groups"][hair["assign"][0]-1]["follow"],hair["assign"][3])
+        self.assertEqual(pm.check(hair,7),hair)
+        self.assertFalse(any(pm.place(head,names,[3,4],None)["assign"]))
+        many=pm.settings(7)
+        for i in range(6):
+            many=pm.place(many,list("abcdefg"),[i],"bob",i)
+            pm.check(many,7)
+        with self.assertRaises(ValueError):
+            pm.place(many,list("abcdefg"),[6],"bob")
+
+    def test_touching_part_decides_what_to_follow(self):
+        size,parts=figure()
+        self.assertEqual(pm.touching(size,parts,[2,0],[1]),2)
+        self.assertEqual(pm.touching(size,parts,[0,0],[1]),0)
+        far=[parts[0],block("star",(0,0,20,20),"red")]
+        self.assertEqual(pm.touching(size,far,[2,0],[1]),0)
+
+    def test_picture_cut_at_the_bottom_stays_on_its_edge(self):
+        size=(200,200)
+        parts=[block("topwear",(40,60,160,200),"red")]
+        cfg=pm.settings(1)
+        cfg["assign"]=[1]
+        cfg["groups"][0].update(kind="bob",strength=100,soft=0)
+        scene=pm.Scene(size,parts,cfg)
+        for t in (.25,.75):
+            # Only the filter may soften the last row a little.
+            self.assertGreater(min(scene.frame(t).getchannel("A").crop((60,196,140,200)).tobytes()),235)
+        self.assertGreater(np.abs(scene.displacement(1,.25)).max(),5)
+
+    def test_files_with_four_motions_still_open(self):
+        old=moving()
+        old["groups"]=old["groups"][:4]
+        self.assertEqual(len(pm.check(old,2)["groups"]),pm.GROUPS)
+
     def test_worker_saves_a_loop_without_the_gui(self):
         import subprocess
         size,parts=figure()
@@ -142,8 +207,9 @@ class PageTests(unittest.TestCase):
         self.app.job=None
         self.app.shutdown()
 
-    def open(self):
+    def open(self,easy=False):
         import panels
+        self.app.motion_easy=easy
         self.app.parts_btn.click()
         self.settle()
         return panels.active(self.app).motion_page
@@ -178,7 +244,7 @@ class PageTests(unittest.TestCase):
         self.assertAlmostEqual(page.group["pivot"][0],200,places=3)
         page.group["follow"]=2
         page.choose(2)
-        self.assertEqual([page.follow.itemData(i) for i in range(page.follow.count())],[0,3,4])
+        self.assertEqual([page.follow.itemData(i) for i in range(page.follow.count())],[0,3,4,5,6])
         self.assertFalse(page.view.grab().isNull() or page.rows.grab().isNull())
         kept=page.cfg
         page.close()
@@ -190,6 +256,62 @@ class PageTests(unittest.TestCase):
         again.close()
         self.app.reset(*figure(),"next")
         self.assertIsNone(self.app.motion_setup)
+
+    def test_easy_view_needs_no_motion_numbers(self,settings):
+        from workspace import Point
+        size=(300,300)
+        parts=[block("topwear",(90,150,210,290),"#4488cc"),block("face",(110,60,190,150),"#ffddcc"),
+               block("mouth",(140,120,160,130),"red"),block("front hair",(110,40,190,80),"blue"),block("tail",(210,200,280,230),"green")]
+        self.app.reset(size,parts,"known")
+        page=self.open(easy=True)
+        # It moves before the first click.
+        self.assertTrue(page.finish.isEnabled() and page.moods["calm"].property("selected"))
+        self.assertTrue(page.easy_area.isVisible() and not page.detail.isVisible())
+        self.assertFalse(page.tiles["bob"].isEnabled())
+        page.moods["bounce"].click()
+        self.assertEqual(page.cfg["seconds"],2.)
+        # A click on the mouth means the whole head.
+        def click(x,y):
+            at=page.screen((x,y))
+            page.pressed(Point(at.x(),at.y()))
+        click(150,125)
+        self.assertEqual(page.unit,[1,2])
+        page.tiles["shake"].click()
+        self.assertEqual(page.group["kind"],"shake")
+        self.assertFalse(page.moods["bounce"].property("selected"))
+        page.power.set(77,False)
+        self.assertEqual(page.cfg["groups"][page.cfg["assign"][2]-1]["strength"],77)
+        click(250,215)
+        page.tiles["sway"].click()
+        self.assertGreater(page.cfg["assign"][4],3)
+        self.assertEqual(page.group["follow"],page.cfg["assign"][0])
+        self.assertTrue(page.joint())
+        page.tiles[None].click()
+        self.assertEqual(page.cfg["assign"][4],0)
+        self.assertIsNone(page.joint())
+        page.undo()
+        self.assertTrue(page.cfg["assign"][4])
+        before=page.cfg["seconds"]
+        page.overall[3].click()
+        self.assertLess(page.cfg["seconds"],before)
+        click(5,5)
+        self.assertEqual(page.unit,[])
+        self.assertFalse(page.view.grab().isNull() or page.rows.grab().isNull())
+        kept=page.cfg
+        page.modes[1].click()
+        self.assertEqual(page.cfg,kept)
+        self.assertTrue(page.detail.isVisible() and not page.easy_area.isVisible())
+        page.close()
+
+    def test_easy_view_with_unknown_names(self,settings):
+        page=self.open(easy=True)
+        self.assertFalse(page.finish.isEnabled())
+        page.moods["nap"].click()
+        self.assertFalse(any(page.cfg["assign"]))
+        page.select(1)
+        page.tiles["turn"].click()
+        self.assertTrue(page.finish.isEnabled() and page.cfg["assign"][1])
+        page.close()
 
     def test_settings_file(self,settings):
         import panels
