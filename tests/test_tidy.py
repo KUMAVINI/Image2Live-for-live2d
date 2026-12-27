@@ -4,10 +4,10 @@ from pathlib import Path
 import sys
 import unittest
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-import layers, tidy
+import layers, pixels, tidy
 
 SIZE=(256,256)
 
@@ -99,6 +99,37 @@ class TidyTests(unittest.TestCase):
                         left.remove(q)
                         todo.append(q)
         self.assertEqual(np.count_nonzero(sizes),count)
+
+
+class PixelTests(unittest.TestCase):
+    """The quick versions give the same result as the plain ones."""
+    def test_masks(self):
+        rng=np.random.default_rng(1)
+        for r,share in ((1,.9),(2,.95),(5,.99)):
+            mask=rng.random((40,50))>share
+            def rank(m,kind):
+                return np.asarray(Image.fromarray(m).convert("L").filter(kind(2*r+1)))>0
+            self.assertTrue(np.array_equal(pixels.wider(mask,r),rank(mask,ImageFilter.MaxFilter)))
+            self.assertTrue(np.array_equal(pixels.narrower(~mask,r,True),rank(~mask,ImageFilter.MinFilter)))
+            self.assertTrue(np.array_equal(pixels.narrower(~mask,r),rank(np.pad(~mask,r),ImageFilter.MinFilter)[r:-r,r:-r]))
+
+    def test_colour_grows_ring_by_ring(self):
+        rng=np.random.default_rng(2)
+        h,w=24,30
+        data=rng.integers(0,256,(h,w,4),dtype=np.uint8)
+        weight=np.where(rng.random((h,w))>.93,rng.integers(1,256,(h,w)),0).astype(np.uint8)
+        area=(weight==0)&(rng.random((h,w))>.15)
+        plain,load,left=data.astype(int),weight.astype(int),area.copy()
+        for _ in range(3):
+            colour,heavy=plain.copy(),load.copy()
+            for y,x in zip(*np.nonzero(left)):
+                near=[(j,i) for j in range(max(0,y-1),min(h,y+2)) for i in range(max(0,x-1),min(w,x+2)) if heavy[j,i]]
+                if near:
+                    plain[y,x,:3]=[sum(colour[n][c]*heavy[n] for n in near)//sum(heavy[n] for n in near) for c in range(3)]
+                    load[y,x],left[y,x]=255,False
+        painted=pixels.grow(data,weight,area,3)
+        self.assertTrue(np.array_equal(painted,area&~left))
+        self.assertTrue(np.array_equal(data,plain))
 
 
 if __name__=="__main__":

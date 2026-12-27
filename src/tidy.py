@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 import layers
 from joints import SURFACES
+from pixels import narrower, wider as grow
 
 BODY=("handwear","topwear")
 
@@ -49,22 +50,6 @@ def regions(mask):
     sizes=np.bincount(labels.ravel(),minlength=len(ids))
     sizes[0]=0
     return labels,sizes
-
-
-def grow(mask,r=1):
-    """Widen by a (2r+1) square, one axis at a time."""
-    for _ in range(r):
-        wide=mask.copy()
-        wide[1:]|=mask[:-1]
-        wide[:-1]|=mask[1:]
-        mask=wide.copy()
-        mask[:,1:]|=wide[:,:-1]
-        mask[:,:-1]|=wide[:,1:]
-    return mask
-
-
-def shrink(mask,r):
-    return ~grow(~np.pad(mask,r),r)[r:-r,r:-r] if r else mask
 
 
 def canvas(part,size):
@@ -123,7 +108,7 @@ def rejoin_hands(original,parts):
         # Separate the real mouth, also when a thin outline still connects both.
         piece=None
         for r in range(round(6*scale)+1):
-            labels,sizes=regions(shrink(mask,r))
+            labels,sizes=regions(narrower(mask,r))
             low=np.unique(labels[max(0,last-r-1):last+1])
             low=low[low>0]
             rest=[i for i in np.flatnonzero(sizes>=60*scale*scale) if i not in low]

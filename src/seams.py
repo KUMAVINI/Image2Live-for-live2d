@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops
 import layers
 import joints
 
@@ -52,14 +52,16 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
         return list(parts)
     import numpy as np
     from PIL import ImageOps
+    from pixels import grow, narrower, wider
     scale=max(size)/1024
     radius=max(1,min(32,round(radius*scale))) if radius>0 else 0
     crack=max(1,round(crack*scale)) if crack>0 else 0
     # Inside the silhouette, including thin cracks, but not its outer soft edge.
-    k=2*crack+1
-    solid=layers.render(size,parts).getchannel("A").point(lambda v:255 if v else 0)
-    closed=solid.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
-    interior=joints.inside(closed,crack+1) if crack else Image.new("L",size)
+    interior=Image.new("L",size)
+    if crack:
+        solid=np.asarray(layers.render(size,parts).getchannel("A"))>0
+        closed=narrower(wider(solid,crack),crack,True)
+        interior=Image.fromarray(narrower(closed,crack+1).astype(np.uint8)*255)
     covered=Image.new("L",size)
     # Without separate arms and legs. What grows under those shows when they lift.
     still=Image.new("L",size)
@@ -85,8 +87,7 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
             # Fully hidden pixels at any reach. Soft upper edges only within the crack reach.
             cover=(above>=250)|((above>0)&inner)
             data=np.array(ImageOps.expand(p.image,reach))
-            ring=np.asarray(ImageOps.expand(alpha.point(lambda v:255 if v else 0),reach)
-                            .filter(ImageFilter.MaxFilter(2*crack+1)))>0 if crack else np.zeros(cover.shape,bool)
+            ring=wider(data[:,:,3]>0,crack) if crack else np.zeros(cover.shape,bool)
             cover&=(np.asarray(still.crop(box))>=250)|ring
             if cover.any():
                 filled=data[:,:,3]>192
@@ -95,23 +96,7 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
                 empty=cover & ~filled
                 # Propagate interior colours in rings without sampling transparent RGB.
                 # `empty` already bounds the area. Extra rings cross a wide soft band.
-                for _ in range(reach+8):
-                    edge=np.asarray(Image.fromarray(filled).convert("L").filter(ImageFilter.MaxFilter(3)))>0
-                    rows,cols=np.nonzero(edge & empty)
-                    if not len(rows):
-                        break
-                    known=np.pad(filled,1)
-                    rgba=np.pad(data,((1,1),(1,1),(0,0)))
-                    sums=np.zeros((len(rows),3),np.int32)
-                    count=np.zeros(len(rows),np.int32)
-                    for u,v in ((0,1),(1,0),(2,1),(1,2),(0,0),(0,2),(2,0),(2,2)):
-                        valid=known[rows+u,cols+v]
-                        sums+=rgba[rows+u,cols+v,:3]*valid[:,None]
-                        count+=valid
-                    data[rows,cols,:3]=sums//count[:,None]
-                    data[rows,cols,3]=255
-                    filled[rows,cols]=True
-                    empty[rows,cols]=False
+                data[grow(data,filled.astype(np.uint8)*255,empty,reach+8),3]=255
                 image=Image.fromarray(data)
                 rect=image.getbbox()
                 if rect:
@@ -202,7 +187,7 @@ def render(source,clip,dest,percent,fps):
     import rig_project
     source=rig_project.adjusted(dest.parent,source,100)  # A hood hides the eyes behind it.
     if percent==100:
-        run("export",source,"--target","png-sequence","--output",dest,"--set",f"size={rigging.PREVIEW}",
+        run("export",source,"--target","png-sequence","--output",dest,"--name","character","--set",f"size={rigging.PREVIEW}",
             "--set","fps="+str(fps),"--set","clip="+clip)
         return
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -213,7 +198,7 @@ def render(source,clip,dest,percent,fps):
         attenuate(template,percent)
         spec.write_text(json.dumps(template),"utf8")
         run("animation","apply-template",source,spec,project)
-        run("export",project,"--target","png-sequence","--output",dest,"--set",f"size={rigging.PREVIEW}",
+        run("export",project,"--target","png-sequence","--output",dest,"--name","character","--set",f"size={rigging.PREVIEW}",
             "--set","fps="+str(fps),"--set","clip=AdjustedMotion")
 
 
@@ -268,7 +253,7 @@ def detail_job(app,original,fixed,done):
     version=app.version
     try:
         with (root/"detail.log").open("wb") as log:
-            proc=subprocess.Popen([engine.PY,Path(__file__).resolve(),"--fill",root],
+            proc=subprocess.Popen([engine.PY,Path(__file__).resolve(),root],
                 creationflags=subprocess.CREATE_NO_WINDOW,stdout=log,stderr=log)
     except OSError:
         temp.cleanup()
@@ -477,13 +462,4 @@ def background(app):
 
 
 if __name__=="__main__":
-    if sys.argv[1]=="--fill":
-        paint_hidden(Path(sys.argv[2]))
-    else:
-        dest=Path(sys.argv[3])
-        render(Path(sys.argv[1]),sys.argv[2],dest,int(sys.argv[4]),int(sys.argv[5]))
-        if len(sys.argv)>6:
-            folder=Path(sys.argv[6])
-            config=repair_settings(folder)
-            if config:
-                joints.repair_frames(dest,folder,config)
+    paint_hidden(Path(sys.argv[1]))

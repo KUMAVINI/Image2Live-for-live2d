@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from PIL import Image, ImageOps
 from psd_tools import PSDImage
+from psd_tools.constants import Compression
 
 from language import tr
 
@@ -48,6 +49,10 @@ def read(path):
         raise ValueError("파일이 손상됐거나 읽을 수 없는 형식입니다.") from exc
 
 
+def settings(spec):
+    return {k:v for k,v in spec.items() if k in ("name","x","y","visible","opacity")}
+
+
 def load(path):
     path = Path(path)
     if path.suffix.lower() == ".lms":
@@ -56,7 +61,7 @@ def load(path):
             size = tuple(data["size"])
             if len(size) != 2 or not all(type(x) is int and x > 0 for x in size) or math.prod(size) > 64000000:
                 raise ValueError("캔버스 크기를 확인하세요.")
-            parts = [Part(image=Image.open(io.BytesIO(z.read(f"{i}.png"))).convert("RGBA"), **{k:v for k,v in spec.items() if k in ("name","x","y","visible","opacity")})
+            parts = [Part(image=Image.open(io.BytesIO(z.read(f"{i}.png"))).convert("RGBA"), **settings(spec))
                      for i, spec in enumerate(data["parts"])]
     elif path.suffix.lower() == ".psd":
         doc = PSDImage.open(path)
@@ -78,6 +83,23 @@ def load(path):
     if not parts:
         raise ValueError("읽을 수 있는 이미지 레이어가 없습니다.")
     return size, parts
+
+
+def outline(path):
+    """Canvas size and (name, x, y, image size, visible, opacity) of each part in a PSD or LMS file, without its pixels."""
+    path = Path(path)
+    if path.suffix.lower() == ".lms":
+        with zipfile.ZipFile(path) as z:
+            data = json.loads(z.read("scene.json"))
+            rows = []
+            for i, spec in enumerate(data["parts"]):
+                with z.open(f"{i}.png") as f, Image.open(f) as im:
+                    p = Part(image=im, **settings(spec))
+                    rows.append((p.name, p.x, p.y, im.size, p.visible, p.opacity))
+            return tuple(data["size"]), rows
+    doc = PSDImage.open(path)
+    return doc.size, [(p.name, p.left, p.top, p.size, p.is_visible(), p.opacity) for p in doc.descendants()
+                      if not p.is_group() and p.width and p.height]
 
 
 def render(size, parts, scale=1, cache=None):
@@ -110,35 +132,17 @@ def bleed(image, rings=16):
     PSD2Live sample neighbours across the edge. Black RGB under alpha 0 would
     otherwise print a dark line where two parts meet."""
     import numpy as np
+    import pixels
     data = np.array(image.convert("RGBA"))
     alpha = data[:, :, 3]
-    known = alpha > 0
-    if known.all() or not known.any():
+    clear = alpha == 0
+    if clear.all() or not clear.any():
         return image
-    rgb = data[:, :, :3].astype(np.int32)
-    weight = alpha.astype(np.int32) * known
-    h, w = alpha.shape
-    shifts = ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))
-    for _ in range(rings):
-        pad_rgb = np.pad(rgb * weight[:, :, None], ((1, 1), (1, 1), (0, 0)))
-        pad_w = np.pad(weight, 1)
-        sums = np.zeros((h, w, 3), np.int64)
-        count = np.zeros((h, w), np.int64)
-        for dy, dx in shifts:
-            sums += pad_rgb[1+dy:1+dy+h, 1+dx:1+dx+w]
-            count += pad_w[1+dy:1+dy+h, 1+dx:1+dx+w]
-        ring = ~known & (count > 0)
-        if not ring.any():
-            break
-        rgb[ring] = sums[ring] // count[ring, None]
-        # New ring pixels pass their colour on at full weight.
-        weight[ring] = 255
-        known |= ring
-    if not known.all():
-        painted = alpha > 0
-        total = (rgb[painted].astype(np.int64) * alpha[painted, None]).sum(axis=0)
-        rgb[~known] = total // max(1, int(alpha[painted].sum(dtype=np.int64)))
-    data[:, :, :3] = np.where((alpha == 0)[:, :, None], rgb, data[:, :, :3]).astype(np.uint8)
+    painted = pixels.grow(data, alpha, clear, rings)
+    far = clear & ~painted
+    if far.any():
+        weight = alpha[~clear].astype(np.int64)
+        data[far, :3] = weight @ data[~clear][:, :3].astype(np.int64) // weight.sum()
     return Image.fromarray(data)
 
 
@@ -305,11 +309,15 @@ def save(path, size, parts,plate=None):
                     p.image.save(f, "PNG")
             z.writestr("scene.json", json.dumps(data))
     elif ext == ".psd":
-        doc = PSDImage.new("RGBA", size, (0, 0, 0, 0))
+        # psd-tools would blend all layers again for the merged picture, which takes seconds.
+        merged = Image.new("RGBA", size, "black")
+        merged.alpha_composite(render(size, parts))
+        doc = PSDImage.frompil(merged, Compression.RAW)
         for p in parts:
             layer = doc.create_pixel_layer(bleed(p.image), name="Layer", left=p.x, top=p.y, opacity=p.opacity)
             layer.name = p.name
             layer.visible = p.visible
+        doc._updated = False
         doc.save(path)
     elif ext == ".png":
         render(size, parts).save(path)

@@ -5,20 +5,24 @@ import os
 import json
 import layers
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
+from threading import Lock
 from PIL import Image
 from PySide6.QtCore import Qt
 
 import rigging
 import limbs
 from motion import CLIPS,catalog,recent,trash
+from previews import FPS,UNSEEN,finished
 from workspace import box, button, check, clear, label, mark, row, scrolled
 import panels as mb
 from language import Raw,tr
 
-FPS=20
 GIF=512
+WRITING=Lock()
 
 
 def mouth_preview(folder):
@@ -31,8 +35,8 @@ def mouth_preview(folder):
     return isinstance(warnings,list) and any("ArtMeshMouth " in str(w) and "neutral pose" in str(w) for w in warnings)
 
 
-def preview_source(app,key):
-    root=app.completed
+def preview_source(app,key,root=None):
+    root=root or app.completed
     source=rigging.source_for(root)
     # Older frames had the strength in the rig, so hair and hats slid on the head.
     name=key+"-even" if key in limbs.OWN else key
@@ -64,25 +68,51 @@ def preview_source(app,key):
     base=root/"previews"/variant
     base.mkdir(parents=True,exist_ok=True)
     merged=base/"character.psd"
-    if not merged.exists():
-        app.write_file(merged,app.size,parts)
+    with WRITING:
+        if not merged.exists():
+            app.write_file(merged,app.size,parts)
     return merged,base/name
 
 
-def render_clip(source,clip,dest,percent=100,rig_folder=None):
-    if clip not in CLIPS:
-        raise ValueError(clip)
-    dest.mkdir(parents=True,exist_ok=True)
-    with (dest/"preview.log").open("wb") as log:
-        if percent!=100 or rig_folder or clip in limbs.OWN or Path(source).suffix.lower()==".psd2live":
-            import sys
-            return subprocess.Popen([sys.executable,"-X","utf8",Path(__file__).with_name("seams.py"),
-                source,clip,dest,str(percent),str(FPS),*([rig_folder] if rig_folder else [])],stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
-        return subprocess.Popen([rigging.JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
-            "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt","export",source,
-            "--lang","en","--target","png-sequence","--output",dest,
-            "--set",f"size={rigging.PREVIEW}","--set",f"fps={FPS}","--set","clip="+clip],
-            cwd=rigging.ROOT,stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
+def preview_jobs(app,root,keys):
+    """What the worker needs to draw motions: the key, the PSD and the folder for the frames."""
+    import joints
+    from seams import repair_settings,strength
+    percent=strength(root)
+    end="" if percent==100 else f"-strength-{percent}"
+    if repair_settings(root) and joints.read(root) is None:
+        end+="-gaps"  # Earlier previews were not repaired.
+    jobs=[]
+    for key in keys:
+        source,folder=preview_source(app,key,root)
+        jobs.append((key,source,folder.parent/(folder.name+end)))
+    return jobs
+
+
+class Drawing:
+    """The worker that draws the previews of one model. See previews.py."""
+    def __init__(self,root):
+        self.root=root
+        self.log=root/"previews"/"preview.log"
+        self.log.parent.mkdir(exist_ok=True)
+        with self.log.open("wb") as log:
+            self.proc=subprocess.Popen([sys.executable,"-X","utf8",Path(__file__).with_name("previews.py"),root],
+                stdin=subprocess.PIPE,stdout=log,stderr=log,
+                creationflags=subprocess.CREATE_NO_WINDOW|subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+
+    def tell(self,jobs,now=None,more=False):
+        try:
+            self.proc.stdin.write(json.dumps(dict(draw=jobs,now=now,more=more),default=str).encode()+b"\n")
+            self.proc.stdin.flush()
+        except OSError:
+            pass  # It has ended. poll() tells whoever waits for a motion.
+
+    def close(self):
+        """Let it delete what nobody has watched and end."""
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
 
 
 def write_clip(dest,frames,seconds,repeat,plate=None):
@@ -137,6 +167,7 @@ class Playback:
     duration=1
     repeat=1
     available=None
+    drawing=ahead=planned=None
 
     def history(self):
         if self.job:
@@ -397,32 +428,63 @@ class Playback:
             self.rig(clip=key)
             return
         self.edit_view()
-        source,folder=preview_source(self,key)
-        from seams import repair_settings,strength
-        percent=strength(self.completed)
-        if percent!=100:
-            folder=folder.parent/(folder.name+"-strength-"+str(percent))
-        import joints
-        repair=repair_settings(self.completed)
-        if repair and joints.read(self.completed) is None:
-            folder=folder.parent/(folder.name+"-gaps")  # Earlier previews were not repaired.
-        frames=sorted(folder.glob("character_*.png"))
-        if (folder/"complete").is_file() and len(frames)>1 and all(f.stat().st_size for f in frames):
+        model=self.completed,self.version
+        if not (self.planned and self.planned[0]==model):
+            jobs=self.aside("모션 미리보기","모델 준비 중",lambda:preview_jobs(self,self.completed,self.available))
+            if not jobs or (self.completed,self.version)!=model:
+                return
+            self.planned=model,jobs
+        jobs=self.planned[1]
+        folder=next(f for k,_,f in jobs if k==key)
+        frames=finished(folder)
+        if frames:
             self.use_clip(key,frames)
+            if self.drawing and self.drawing.root==self.completed:
+                self.draw_previews(self.completed,jobs)
             return
         if not rigging.ready():
             self.note("PSD2Live가 필요합니다. 환경 설정 → AI 설치에서 설치하세요.")
             return
-        self.job=render_clip(source,key,folder,percent,self.completed if repair else None)
+        self.job=self.draw_previews(self.completed,jobs,folder)
         self.update_tools()
         self.activity.show("모션 미리보기",CLIPS[key][0]+" 프레임 생성 중")
         self.note("PSD2Live에서 "+CLIPS[key][0]+" 모션을 렌더링하고 있어요. 모델 파일은 이미 저장됐습니다.")
         self.after(250,self.poll_clip,key,folder,self.version)
 
+    def draw_previews(self,root,jobs,now=None,more=False):
+        """Have motions drawn in the background, the one someone waits for before the others. Returns the worker."""
+        if not (self.drawing and self.drawing.root==root and self.drawing.proc.poll() is None):
+            self.stop_previews()
+            self.drawing=Drawing(root)
+        if now:
+            (now/"failed").unlink(missing_ok=True)
+        if shutil.disk_usage(root).free<4e9:
+            jobs=[job for job in jobs if job[2]==now]  # The others are only drawn in advance.
+        self.drawing.tell(jobs,now,more)
+        return self.drawing.proc
+
+    def preview_ahead(self):
+        """Start on the previews while the model still gets its joints and more motions."""
+        root=self.rig_folder
+        if self.drawing or self.version!=self.pending_version or not (root/"Cubism/character.model3.json").is_file():
+            return
+        if not self.ahead:
+            from activity import Task
+            wanted=dict.fromkeys((self.requested_clip or "idle","idle","nod","shake"))
+            self.ahead=Task(lambda:preview_jobs(self,root,wanted))
+        elif self.ahead.poll()==0:
+            jobs=self.ahead.result.result()
+            self.draw_previews(root,jobs,jobs[0][2],more=True)
+
+    def stop_previews(self):
+        self.ahead=None
+        if self.drawing:
+            self.drawing.close()
+            self.drawing=None
+
     def poll_clip(self,key,folder,version):
-        code=self.job.poll()
-        if code is None:
-            # PSD2Live writes the frames one by one.
+        frames=finished(folder)
+        if not frames and self.job.poll() is None and not (folder/"failed").is_file():
             count=sum(1 for _ in folder.glob("character_*.png"))
             total=round(self.available.get(key,0)*FPS)+1
             self.activity.show("모션 미리보기",CLIPS[key][0]+" 프레임 생성 중"+(f"  {count}장" if count else ""),
@@ -434,16 +496,16 @@ class Playback:
             return
         self.job=None
         self.update_tools()
-        frames=sorted(folder.glob("character_*.png"))
-        if code or len(frames)<2:
-            self.note("미리보기 생성 실패 · "+str(folder/"preview.log"))
+        if self.version!=version:
             return
-        (folder/"complete").touch()
-        if self.version==version:
-            self.use_clip(key,frames)
-            self.activity.celebrate("모션 완성")
+        if not frames:
+            self.note("미리보기 생성 실패 · "+str(self.completed/"previews"/"preview.log"))
+            return
+        self.use_clip(key,frames)
+        self.activity.celebrate("모션 완성")
 
     def use_clip(self,key,frames,fps=FPS):
+        (frames[0].parent/UNSEEN).unlink(missing_ok=True)
         self.preview_version=self.version
         self.clip_fps=fps
         self.clip=key

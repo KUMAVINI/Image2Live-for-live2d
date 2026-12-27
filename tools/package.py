@@ -9,7 +9,7 @@ FILES = ("src/joints.py","src/tidy.py","tests/test_tidy.py","src/seams.py","src/
     ".gitignore", "LICENSE", "NOTICE.md", "NOTICE.ko.md", "README.md", "README.ja.md", "README.ko.md",
     "requirements.txt", "start.cmd", "install.cmd",
     "src/creation.py", "src/engine.py", "src/paths.py", "src/setup_tools.py", "src/cuda-constraints.txt", "src/external.py", "src/layers.py", "src/language.py", "src/texts.txt",
-    "src/motion.py", "src/rigging.py", "src/rig_project.py", "src/limbs.py", "src/mouth.py", "src/kuma.png", "src/preferences.py", "docs/fresh-nod.png", "docs/cutout.png", "docs/fresh-parts.png", "docs/start.png",
+    "src/motion.py", "src/rigging.py", "src/rig_project.py", "src/limbs.py", "src/mouth.py", "src/previews.py", "src/pixels.py", "src/separation.py", "src/kuma.png", "src/preferences.py", "docs/fresh-nod.png", "docs/cutout.png", "docs/fresh-parts.png", "docs/start.png",
     "docs/sam-move.png", "docs/sam-refine.png", "docs/sam-select.png", "docs/formats.png", "docs/fresh-studio.png", "docs/kuma-greeting.gif", "docs/kuma-greeting.json", "docs/fresh-separating.png", "docs/fresh-depth.png",  "docs/fresh-keys.png", "docs/fresh-library.png", "docs/fresh-rigging.png", "docs/fresh-idle.png", "docs/export.png",
     "docs/settings.png", "docs/install-before.png", "docs/install-progress.png", "docs/install-after.png", "docs/theme-paper.png", "docs/part-motion.png", "docs/history.png", "docs/fresh-nod.gif", "src/studio.py",
     "src/panels.py", "src/workspace.py", "tests/test_studio.py", "tests/test_language.py", "tests/test_part_motion.py", "tools/package.py",

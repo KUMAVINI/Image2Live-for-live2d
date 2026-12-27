@@ -291,13 +291,12 @@ def restore_hood(folder,size,parts):
         return parts
     from PIL import Image
     import motion
-    signature=motion.signature(size,parts)
     for item in dict.fromkeys([folder,*motion.recent()]):
         source=item/"input/src_img.png"
         if not source.is_file():
             continue
         try:
-            if signature!=motion.signature(*layers.read(item/"character.psd")):
+            if not motion.holds(item/"character.psd",size,parts):
                 continue
             with Image.open(source) as img:
                 if img.size==size:
@@ -719,6 +718,29 @@ def progress(folder):
 
 
 class Creation:
+    def aside(self,title,text,work):
+        """Do slow work in a thread while the window stays alive.
+
+        Returns its result, or None after a stop or when the window was closed."""
+        from PySide6.QtCore import QEventLoop
+        from activity import Task,cancelled
+        self.job=task=Task(work)
+        self.activity.show(title,text)
+        self.update_tools()
+        loop=QEventLoop()
+        def check():
+            if task.poll() is None:
+                self.after(30,check)
+            else:
+                loop.quit()
+        self.after(0,check)
+        loop.exec()
+        if self.quitting or cancelled(self):
+            return None
+        self.job=None
+        self.update_tools()
+        return task.result.result()
+
     def update_tools(self):
         self.managed=engine.ready()
         script=engine.SCRIPT if self.configs.get("nf4",True) else "inference/scripts/inference_psd.py"
@@ -794,6 +816,23 @@ class Creation:
                 return
         if not self.rigger(lambda:self.rig(folder,clip=clip),approved):
             return
+        version=self.version
+        timing=self.gallery.prompted if clip else None
+        folder=self.aside("PSD2Live 자동 리깅","모델 준비 중",lambda:self.write_model(folder))
+        if not folder or self.version!=version:
+            return
+        self.stop_previews()
+        self.requested_clip,self.requested_timing=clip,timing
+        self.pending_version,self.rig_folder=version,folder
+        self.job=rigging.start(folder,folder/"character.psd")
+        self.activity.show("PSD2Live 자동 리깅","모델 준비 중",log=folder/"rigging.log")
+        self.update_tools()
+        self.note("PSD2Live   ·   메시, 움직임, 물리 효과와 Cubism 모델 생성 중…")
+        self.after(500,self.poll_rig,False)
+
+    def write_model(self,folder):
+        """Write what the model is made from, into a new folder unless the parts have one. Returns the folder."""
+        parts=[layers.trim_feature(p) for p in self.rigged()]
         if folder is None:
             parent=engine.BASE.parent/"results"
             parent.mkdir(parents=True,exist_ok=True)
@@ -801,12 +840,7 @@ class Creation:
             self.write_file(folder/"character.lms",self.size,self.parts,self.plate)
         if self.plate is not None:
             self.plate.save(folder/"background.png")
-        self.requested_clip=clip
-        self.requested_timing=self.gallery.prompted if clip else None
-        self.pending_version=self.version
-        self.rig_folder=folder
-        source=folder/"character.psd"
-        self.write_file(source,self.size,[layers.trim_feature(p) for p in self.rigged()])
+        self.write_file(folder/"character.psd",self.size,parts)
         if self.seam_base and self.seam_base[0]==self.version:
             _,base,profile=self.seam_base
             (folder/"profile.txt").write_text(profile,"ascii")
@@ -818,24 +852,24 @@ class Creation:
             if profile!="Advanced" and not (folder/"unmerged.lms").exists():
                 self.write_file(folder/"unmerged.lms",self.size,base,self.plate)
         (folder/"strength.txt").write_text(str(self.motion_percent),"ascii")
-        self.job=rigging.start(folder,source)
-        self.activity.show("PSD2Live 자동 리깅","모델 준비 중",log=folder/"rigging.log")
-        self.update_tools()
-        self.note("PSD2Live   ·   메시, 움직임, 물리 효과와 Cubism 모델 생성 중…")
-        self.after(500,self.poll_rig,False)
+        return folder
 
     def poll_rig(self,install_only,done=None):
         code=self.job.poll()
         if code is None:
+            if not install_only:
+                self.preview_ahead()
             self.after(500,self.poll_rig,install_only,done)
             return
         from activity import cancelled
         if cancelled(self):
+            self.stop_previews()
             return
         self.job=None
         self.update_tools()
         folder=self.rig_folder
         if code:
+            self.stop_previews()
             self.note("PSD2Live 작업 실패   ·   "+str(folder/"rigging.log"))
             report=(folder/"rigging.log").read_text("utf8",errors="replace")
             reason=next((s.strip()[:160] for s in report.splitlines()
@@ -858,6 +892,7 @@ class Creation:
                 self.connect_result(folder,"모델 저장 완료",
                                     self.requested_clip,self.requested_timing)
             else:
+                self.stop_previews()
                 os.startfile(folder)
 
     def ai(self,current=False,auto=False):
@@ -989,28 +1024,40 @@ class Creation:
         self.load_separation(self.result,getattr(self,"pending_profile","Advanced"))
 
     def load_separation(self,folder,profile,reuse=False):
-        try:
-            size,parts=output(folder)
-            import limbs
-            import seams
+        import joints
+        import limbs
+        import seams
+        version,settings=self.version,self.joint_settings
+        def read():
+            size,original=output(folder)
             if profile!="Advanced":
-                parts=limbs.restore(size,parts,layers.read(separated(folder))[1])
-            original=parts
-            import joints
+                original=limbs.restore(size,original,layers.read(separated(folder))[1])
             reference=joints.reference(folder,size)
-            parts=seams.prepare(size,original,profile,self.joint_settings,reference)
+            parts,used=seams.prepare(size,original,profile,settings,reference),profile
             if len(parts)<2:
-                parts=original
-                profile="Advanced"
+                parts,used=original,"Advanced"
+            plate=None
+            if (folder/"scene.png").is_file():
+                with Image.open(folder/"scene.png") as im:
+                    plate=cutout.align(im.convert("RGBA"),size)
+            if not reuse:
+                if used!="Advanced":
+                    self.write_file(folder/"unmerged.lms",size,original,plate)
+                self.write_file(folder/"character.lms",size,parts,plate)
+            return size,original,parts,used,reference,plate
+        try:
+            found=self.aside("AI 파츠 분리","파츠를 정리하는 중",read)
         except Exception as exc:
             self.note("결과 읽기 실패   ·   "+str(folder))
             mb.showerror("AI 결과 확인",str(exc)+"\n"+str(folder),parent=self)
             return
-        plate=None
-        if (folder/"scene.png").is_file():
-            from PIL import Image
-            with Image.open(folder/"scene.png") as im:
-                plate=cutout.align(im.convert("RGBA"),size)
+        if not found:
+            return
+        if self.version!=version:
+            self.note("편집 중인 그림을 유지했어요. 결과 폴더에서 input.psd를 열 수 있어요.")
+            os.startfile(folder)
+            return
+        size,original,parts,profile,reference,plate=found
         self.reset(size,parts,"AI 캐릭터",plate)
         self.seam_base=(self.version,original,profile)
         self.joint_reference=reference
@@ -1022,11 +1069,8 @@ class Creation:
             self.note("분리 원본으로 다시 보정했습니다. 파츠를 확인하고 모델 만들기를 누르세요.")
             return
         self.motion_percent=getattr(self,"pending_strength",100)
-        if profile!="Advanced":
-            self.write_file(self.result/"unmerged.lms",size,original,plate)
         self.origin=None
         self.dirty=True
-        self.write_file(self.result/"character.lms",self.size,self.parts,self.plate)
         self.folder=self.result
         if getattr(self,"review_parts",False):
             self.note("파츠 분리 완료 · 내보내기에서 PSD로 저장하거나 모델 만들기로 리깅하세요.")

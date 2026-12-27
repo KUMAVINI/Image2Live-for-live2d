@@ -41,6 +41,17 @@ def settle():
         QApplication.processEvents()
 
 
+def until(done,limit=10):
+    """Let the window work until something is true."""
+    import time
+    end=time.monotonic()+limit
+    while not done():
+        settle()
+        time.sleep(.005)
+        if time.monotonic()>end:
+            raise AssertionError("nothing happened")
+
+
 class InstallerTests(unittest.TestCase):
     def test_parts_only_install_skips_rig_and_media(self):
         import setup_tools as s
@@ -857,7 +868,7 @@ class TestStudio(unittest.TestCase):
 
     def test_workers_do_not_need_the_gui(self):
         import subprocess
-        code="import sys;sys.path.insert(0,sys.argv[1]);import director,seams,motion,rigging,part_motion;assert 'PySide6' not in sys.modules"
+        code="import sys;sys.path.insert(0,sys.argv[1]);import director,seams,motion,rigging,part_motion,previews;assert 'PySide6' not in sys.modules"
         subprocess.run([sys.executable,"-c",code,str(SRC)],check=True)
 
     def test_unhandled_errors_are_shown(self):
@@ -919,6 +930,18 @@ class TestStudio(unittest.TestCase):
             path = Path(tmp)/"edit.psd"
             layers.save(path, size, parts)
             _, loaded = layers.read(path)
+            # Other programs show the merged picture.
+            from psd_tools import PSDImage
+            import numpy as np
+            shown = Image.new("RGBA", size, "black")
+            shown.alpha_composite(layers.render(size, parts))
+            merged = PSDImage.open(path).topil().convert("RGBA")
+            self.assertLessEqual(np.abs(np.asarray(merged, int)-np.asarray(shown, int)).max(), 1)
+            # Names and places are known without the pixels.
+            layers.save(path.with_suffix(".lms"), size, parts)
+            for file in (path, path.with_suffix(".lms")):
+                canvas, found = layers.read(file)
+                self.assertEqual(layers.outline(file), (canvas, [(p.name, p.x, p.y, p.image.size, p.visible, p.opacity) for p in found]))
             self.assertFalse(loaded[0].visible)
             self.assertEqual(loaded[-1].opacity, 100)
             self.assertEqual(loaded[1].x, -3)
@@ -1134,6 +1157,176 @@ def figure(hips=False,arms=((14,30,20,60),(44,30,50,60)),bottom=95,shoes=True):
                      part("topwear",(22,28,42,56)),part("handwear",*arms),part("face",(24,8,40,26))]
 
 
+class PreviewTests(unittest.TestCase):
+    """Motions are drawn in the background, the one someone waits for first."""
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.size,self.parts=(64,64),[layers.Part(n,Image.new("RGBA",(20,20),c),x,5) for n,c,x in (("face","red",5),("topwear","blue",30))]
+        for name in ("character.psd","character.lms"):
+            layers.save(self.root/name,self.size,self.parts)
+
+    def folder(self,key):
+        return self.root/"previews"/key
+
+    def frames(self,folder):
+        folder.mkdir(parents=True,exist_ok=True)
+        for i in range(3):
+            Image.new("RGBA",(16,16),"red").save(folder/f"character_{i}.png")
+
+    def worker(self,shared=(),alone=()):
+        """Run the worker with a stand-in for PSD2Live that fails for some motions. Returns it and what it drew."""
+        import contextlib,previews,threading
+        drawn=[]
+        def draw(way,clip,folder,bad):
+            if clip in bad:
+                raise RuntimeError("cannot draw "+clip)
+            drawn.append((way,clip))
+            self.frames(Path(folder))
+        @contextlib.contextmanager
+        def server(store):
+            yield Mock()
+        for target,name,value in ((previews.rig_project,"Server",server),(previews.limbs,"begin",Mock()),
+                (previews.Previews,"bring",lambda _,server,keys:set(keys)),
+                (previews.limbs,"export",lambda server,target,folder,clip,**_:draw("shared",clip.lower(),folder,shared)),
+                (previews.seams,"render",lambda source,key,folder,percent,fps:draw("alone",key,folder,alone))):
+            patcher=patch.object(target,name,value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        work=previews.Previews(self.root)
+        work.take(dict(draw=[[k,str(self.root/"character.psd"),str(self.folder(k))] for k in ("idle","nod","shake")],now=str(self.folder("nod"))))
+        thread=threading.Thread(target=work.run,daemon=True)
+        thread.start()
+        until(lambda:all(any((self.folder(k)/m).is_file() for m in ("complete","failed")) for k in ("idle","nod","shake")))
+        return work,thread,drawn
+
+    def test_the_wanted_motion_comes_first_and_unwatched_ones_go(self):
+        import previews
+        work,thread,drawn=self.worker()
+        self.assertEqual(drawn,[("shared","nod"),("shared","idle"),("shared","shake")])
+        self.assertEqual(len(previews.finished(self.folder("nod"))),3)
+        # A finished motion is not drawn again.
+        work.take(dict(draw=[["nod",str(self.root/"character.psd"),str(self.folder("nod"))]]))
+        self.assertFalse(work.waiting)
+        (self.folder("nod")/previews.UNSEEN).unlink()  # Someone has watched it.
+        work.listen([])
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual([len(previews.finished(self.folder(k))) for k in ("idle","nod","shake")],[0,3,0])
+        self.assertFalse(list(self.folder("idle").iterdir()))
+
+    def test_motions_are_drawn_one_by_one_when_the_server_fails(self):
+        work,thread,drawn=self.worker(shared=("idle",),alone=("shake",))
+        self.assertEqual(drawn,[("shared","nod"),("alone","idle")])
+        self.assertTrue((self.folder("shake")/"failed").is_file())
+        self.assertFalse((self.folder("shake")/"complete").exists())
+        work.listen([])
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+
+    def test_the_window_plays_a_motion_as_soon_as_it_is_drawn(self):
+        import json,playback
+        cubism=self.root/"Cubism"
+        cubism.mkdir()
+        (cubism/"m.json").write_text(json.dumps(dict(Meta=dict(Duration=1),Curves=[1])),"utf8")
+        (cubism/"character.model3.json").write_text(json.dumps(dict(FileReferences=dict(Motions={k:[dict(File="m.json")] for k in ("Idle","Nod")}))),"utf8")
+        orders=[]
+        class Drawing:
+            def __init__(self,root):
+                self.root,self.proc=root,Mock(stop_requested=False,**{"poll.return_value":None})
+            def tell(self,jobs,now=None,more=False):
+                orders.append(([k for k,_,_ in jobs],now,more))
+            def close(self):
+                orders.append("closed")
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        app.reset(self.size,self.parts,"test")
+        with patch.object(playback,"Drawing",Drawing),patch.object(playback.rigging,"ready",return_value=True):
+            # The first motions start while the model is still being finished.
+            app.rig_folder,app.pending_version,app.requested_clip=self.root,app.version,"nod"
+            until(lambda:app.preview_ahead() or app.drawing)
+            keys,nod,more=orders.pop()
+            self.assertEqual((keys,more),(["nod","idle","shake"],True))
+            app.connect_result(self.root)
+            keys,idle,more=orders.pop()
+            self.assertEqual((keys,more,app.clip),(["idle","nod"],False,None))
+            for folder in (idle,nod):
+                self.frames(folder)
+                (folder/"unseen").touch()
+            settle()
+            self.assertIsNone(app.clip)  # Frames may still be missing.
+            (idle/"complete").touch()
+            until(lambda:app.clip)
+            self.assertEqual((app.clip,len(app.frames),app.job),("idle",3,None))
+            self.assertFalse((idle/"unseen").exists())
+            (nod/"failed").touch()
+            app.show_clip("nod")
+            self.assertFalse((nod/"failed").exists())  # Another try.
+            (nod/"failed").touch()
+            until(lambda:not app.job)
+            self.assertIn("미리보기 생성 실패",app.status.full)
+            (nod/"complete").touch()
+            app.show_clip("nod")
+            self.assertEqual((app.clip,app.job),("nod",None))
+            app.reset(self.size,self.parts,"another")
+            self.assertEqual(orders[-1],"closed")
+
+    def test_slow_work_leaves_the_window_alive(self):
+        import time
+        from activity import stop_job
+        from PySide6.QtCore import QTimer
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        ticks=[]
+        timer=QTimer()
+        timer.timeout.connect(lambda:ticks.append(1))
+        timer.start(10)
+        self.assertEqual(app.aside("a","b",lambda:time.sleep(.2) or 5),5)
+        self.assertGreater(len(ticks),4)
+        with self.assertRaises(ValueError):
+            app.aside("a","b",lambda:int("x"))
+        app.after(40,lambda:stop_job(app,app.job,app.note))
+        self.assertIsNone(app.aside("a","b",lambda:time.sleep(.2) or 5))
+        self.assertIsNone(app.job)
+        # An edit in the meantime calls the model off.
+        app.reset(self.size,self.parts,"test")
+        with patch("creation.rigging.ready",return_value=True),patch("creation.rigging.start") as start, \
+                patch.object(app,"write_model",side_effect=lambda folder:time.sleep(.2) or self.root):
+            app.after(40,app.toggle)
+            app.rig()
+            start.assert_not_called()
+
+    def test_frames_have_the_name_the_window_looks_for(self):
+        """A hood is drawn from a project, and its frames were named after that."""
+        import json,seams
+        def run(args,**_):
+            args=[str(a) for a in args]
+            made.append(args)
+            if "save-template" in args:
+                Path(args[args.index("save-template")+3]).write_text(json.dumps(dict(clip=dict(name="Nod",curves=[]),parameters={})),"utf8")
+        for percent in (100,75):
+            made=[]
+            with patch("rig_project.adjusted",return_value=self.root/"adjusted.psd2live"),patch.object(seams.subprocess,"run",run):
+                seams.render(self.root/"character.psd","nod",self.root/"frames",percent,20)
+            self.assertEqual(made[-1][made[-1].index("--name")+1],"character")
+
+    def test_every_frame_loses_its_gaps(self):
+        import joints
+        layers.save(self.root/"character.lms",(64,64),[layers.Part("topwear",Image.new("RGBA",(64,64),"red"))])
+        for i in range(6):
+            image=Image.new("RGBA",(64,64),"red")
+            if i%2:
+                image.paste((0,0,0,0),(30,0,31,64))
+            image.save(self.root/f"character_{i}.png")
+        whole=(self.root/"character_0.png").read_bytes()
+        joints.repair_frames(self.root,self.root,joints.DEFAULT)
+        for i in range(6):
+            with Image.open(self.root/f"character_{i}.png") as im:
+                self.assertEqual(im.getpixel((30,32)),(255,0,0,255))
+        self.assertEqual((self.root/"character_0.png").read_bytes(),whole)
+
+
 class MouthTests(unittest.TestCase):
     def face(self,draw):
         from PIL import ImageDraw
@@ -1297,6 +1490,16 @@ class QualityTests(unittest.TestCase):
         names=[p.name for p in parts]
         self.assertIn("handwear left",[p.name for p in studio.Studio.rigged(app)])
         self.assertEqual([p.name for p in app.parts],names)
+        # The work is done once per version of the parts.
+        import limbs
+        with patch.object(limbs,"separate",wraps=limbs.separate) as cut:
+            studio.Studio.rigged(app)[0].x+=9
+            self.assertEqual([p.x for p in studio.Studio.rigged(app)],[p.x for p in app.rigged_copy[1]])
+            cut.assert_not_called()
+            app.version=2
+            studio.Studio.rigged(app)
+            cut.assert_called_once()
+        app.version=1
         app.seam_base=(1,parts,"Advanced")
         self.assertIs(studio.Studio.rigged(app),app.parts)
 
@@ -1501,7 +1704,7 @@ class LimbTests(unittest.TestCase):
             def refresh(self):
                 pass
             def call(self,name,**request):
-                if name=="skeleton_get":
+                if name=="skeleton_propose":
                     return dict(spec=dict(bones=[dict(id=f"{b}_{s}",drawables=["x"],head=[0,0],tail=[0,1]) for b in ("arm_upper","leg_upper") for s in "lr"]))
                 return dict(entries=[],items=[])
             def edit(self,name,**request):
@@ -1521,6 +1724,57 @@ class LimbTests(unittest.TestCase):
             self.assertEqual({names[n] for n in Server.made},{"headtilt","shy","wave","cheer","talk"})
             # A model made earlier can still play what it has.
             self.assertEqual(limbs.project(source,Path(tmp)/"b.psd2live",wanted="crouch"),["crouch"])
+
+    def test_motions_go_in_together(self):
+        """One by one, PSD2Live builds the whole model again for each."""
+        import limbs
+        class Server:
+            def __init__(self,refuse=()):
+                self.refuse,self.log=refuse,[]
+            def call(self,name,**_):
+                return dict(entries=[dict(id="m1",type="motion",targets=["body"],config=dict(name="Talk",curves=[]))],clips=[])
+            def edit(self,name,**request):
+                if name in self.refuse:
+                    raise RuntimeError(name)
+                self.log.append((name,request))
+        def clips():
+            return [limbs.gesture(k) for k in ("talk","headtilt","shy")]
+        server=Server()
+        self.assertEqual(set(limbs.put(server,clips())),{"Talk","HeadTilt","Shy"})
+        self.assertEqual([n for n,_ in server.log],["modifier_add_group","modifier_update"])
+        group=server.log[0][1]["entries"]
+        self.assertEqual([(e["config"]["name"],e["config"]["file"],e["targets"]) for e in group],[("HeadTilt","headTilt",["body"]),("Shy","shy",["body"])])
+        self.assertEqual((server.log[1][1]["id"],server.log[1][1]["config"]["file"]),("m1","talk"))
+        self.assertTrue(server.log[1][1]["config"]["curves"])
+        server=Server(("modifier_add_group",))
+        self.assertEqual(set(limbs.put(server,clips())),{"Talk","HeadTilt","Shy"})
+        self.assertEqual([n for n,_ in server.log],["motion_put"]*3)
+
+    def test_a_retry_drops_what_was_made_from_the_failed_layers(self):
+        import limbs,rigging
+        for broken in (False,True):
+            with tempfile.TemporaryDirectory() as tmp:
+                folder=Path(tmp)
+                layers.save(folder/"character.psd",(32,32),[layers.Part(n,Image.new("RGBA",(8,8),"red"),x) for n,x in (("hood back",0),("face",9))])
+                tries=[]
+                class Process:
+                    def __init__(self,args,**_):
+                        tries.append(args)
+                        self.stdout,self.returncode=["line"],int(broken and len(tries)==1)
+                        out=Path(args[args.index("--output")+1])
+                        out.mkdir()
+                        (out/"character.model3.json").write_text('{"FileReferences":{}}',"utf8")
+                    def __enter__(self):
+                        return self
+                    def __exit__(self,*_):
+                        pass
+                with patch.object(rigging.subprocess,"Popen",Process),patch.object(rigging,"validate"), \
+                        patch.object(limbs,"upgrade",return_value=(["shy"],0.,0.)),patch.object(limbs,"extend") as extend:
+                    rigging.convert(folder/"character.psd",folder/"Cubism")
+                ready=extend.call_args.args[5]
+                self.assertEqual((len(tries),ready and ready[1]),(1+broken,None if broken else (["shy"],0.,0.)))
+                self.assertTrue((folder/"Cubism/character.model3.json").is_file())
+                self.assertEqual((folder/"rig-source").exists(),not broken)
 
     def test_the_blink_motion_goes_but_eyes_still_blink(self):
         import json,motion

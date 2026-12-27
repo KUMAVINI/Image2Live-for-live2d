@@ -28,6 +28,8 @@ OWN={**NATIVE,"talk":"Talk"}
 ARMS=("wave","cheer")
 LEGS=("crouch","weightshift","legkick")
 ANYONE=("headtilt","sway","idlecute","shy")
+# Seconds in which PSD2Live blends its own motions in and out.
+FADE=1.
 
 
 # Seconds, whether it repeats, blinks, and key poses (time, value) for each parameter.
@@ -537,10 +539,10 @@ def elbow(part,size,bone):
 
 
 def begin(server,source,percent,hood):
-    """Import a PSD with the settings of the finished model."""
+    """Import a PSD with the settings of the finished model, in place of what the server had loaded."""
     server.refresh()
     server.edit("project_import_psd",path=str(Path(source).resolve()),modifiers="custom",
-                preset=dict(headStrength=percent/100,bodyStrength=percent/100))
+                preset=dict(headStrength=percent/100,bodyStrength=percent/100),discard_unsaved=True)
     if hood:
         for entry in server.call("modifier_stack")["entries"]:
             if entry["type"] in ("eye.see-through","brow.see-through") and entry["enabled"]:
@@ -548,11 +550,11 @@ def begin(server,source,percent,hood):
 
 
 def parameters(server):
-    """The parameters this model has."""
-    known,offset=set(),0
+    """The parameters this model has, with their values at rest."""
+    known,offset={},0
     while offset is not None:
         page=server.call("workspace_inspect",scope="parameters",offset=offset,limit=64)
-        known.update(p["id"] for p in page["items"])
+        known.update((p["id"],p.get("default",0.)) for p in page["items"])
         offset=page.get("next")
     return known
 
@@ -565,103 +567,149 @@ def cloth(server,settings):
         server.edit("modifier_add",type="simulation",config=config,targets=[dict(kind="mesh",id=mesh)])
 
 
-def project(source,target,percent=100,hood=False,wanted=None,skip=(),share=100):
+def motions(server):
+    """The motions of the loaded project that PSD2Live keeps as modifiers, by name."""
+    return {e["config"]["name"]:e for e in server.call("modifier_stack")["entries"] if e["type"]=="motion"}
+
+
+def stem(name):
+    """Readable file names. Other programs list the motions by them."""
+    return name[0].lower()+name[1:]
+
+
+def put(server,clips,share=100):
+    """Add motions, or replace the ones with the same name. Returns the names of those that made it."""
+    if share!=100:
+        from seams import weaken
+        for clip in clips:
+            weaken(clip,share)
+    clips={c["name"]:c for c in clips}
+    done=[]
+    # The usual operation builds the whole model again for every motion. Modifiers go in together.
+    try:
+        old=motions(server)
+        fresh=[c for name,c in clips.items() if name not in old]
+        if old and fresh:
+            targets=next(iter(old.values()))["targets"]
+            server.edit("modifier_add_group",group="Motions",entries=[dict(type="motion",config=dict(fade_in=FADE,fade_out=FADE,file=stem(c["name"]))|c,targets=targets) for c in fresh])
+            done+=[c["name"] for c in fresh]
+        for name in [n for n in clips if n in old]:
+            server.edit("modifier_update",type="motion",id=old[name]["id"],config=old[name]["config"]|dict(file=stem(name))|{k:v for k,v in clips[name].items() if k!="id"})
+            done.append(name)
+    except (RuntimeError,LookupError) as exc:
+        print("Motions one by one:",exc,flush=True)
+    for name in [n for n in clips if n not in done]:
+        try:
+            clip=dict(clips[name])
+            clip["id"]=next((c["id"] for c in server.call("motion_list").get("clips",[]) if c["name"]==name),clip["id"])
+            server.edit("motion_put",clip=clip)
+            done.append(name)
+        except RuntimeError as exc:
+            print("Motion not available:",name,exc,flush=True)
+    return done
+
+
+def project(source,target,percent=100,hood=False,wanted=None,skip=(),share=100,plain=None,use=None):
     """A PSD2Live project with more motions, and joints for separate limbs. Returns the motions.
 
-    percent is the range of the rig, share that of the motions."""
-    from motion import RETIRED
+    percent is the range of the rig, share that of the motions. plain(server) sees the model as PSD2Live
+    makes it. use(server,added) sees the finished one before it is saved, and may take motions out again."""
     from rig_project import Server
+    # The server may still hold its store for a moment after it ends.
+    with tempfile.TemporaryDirectory(dir=Path(target).parent,ignore_cleanup_errors=True) as tmp:
+        tmp=Path(tmp)
+        with Server(tmp/"store") as server:
+            added=assemble(server,tmp,source,percent,hood,wanted,skip,share,plain)
+            if use:
+                use(server,added)
+            saved=tmp/NAME
+            server.edit("project_save_as",path=str(saved.resolve()))
+        saved.replace(target)
+    return added
+
+
+def assemble(server,tmp,source,percent=100,hood=False,wanted=None,skip=(),share=100,plain=None):
+    """Load a PSD with more motions, and joints for separate limbs, into a server. Returns the motions.
+
+    wanted is one motion, several, or None for those of a new model."""
+    from motion import RETIRED
     if wanted is None:
         skip=(*skip,*RETIRED)
+    else:
+        wanted={wanted} if isinstance(wanted,str) else set(wanted)
     size,parts=layers.read(source)
     names=[p.name.strip().lower() for p in parts]
     arms,legs=sided(names)
     moves=legs and "bottomwear" in names
-    folds=arms and (not wanted or wanted in ARMS) and all(n in names for n in ("handwear left","handwear right"))
-    target=Path(target)
-    # The server may still hold its store for a moment after it ends.
-    with tempfile.TemporaryDirectory(dir=target.parent,ignore_cleanup_errors=True) as tmp:
-        tmp=Path(tmp)
-        settings,bones=[],{}
-        if moves or folds:
-            # PSD2Live ties the legs to any bottomwear and the feet stay behind. Under another
-            # name they are free, and the swing of the skirt is carried over.
-            try:
-                with Server(tmp/"first") as server:
-                    begin(server,source,percent,hood)
-                    if folds:
-                        server.edit("skeleton_auto")
-                        bones={b["id"]:b for b in server.call("skeleton_get")["spec"]["bones"]}
-                    settings=[] if not moves else [e["config"] for e in server.call("modifier_stack")["entries"] if e["type"]=="simulation" and e["enabled"]
-                              and {k.get("object_name","").strip().lower() for k in e["owned_keyforms"]}=={"bottomwear"}]
-            except (RuntimeError,LookupError) as exc:
-                print("Could not prepare the limbs:",exc,flush=True)
-                moves=folds=False
-        halves={n:elbow(parts[names.index(n)],size,bones["arm_upper_"+n[9]]) for n in ("handwear left","handwear right")
-                if folds and "arm_upper_"+n[9] in bones}
-        # Joints of the whole arm. PSD2Live would look for new ones in the upper half.
-        joints=bones if len(halves)==2 and all(halves.values()) else None
-        for joints in (joints,None) if joints else (None,):
-            if not moves and not joints:
-                break
-            free=tmp/"character.psd"
-            changed=[]
-            for n,p in zip(names,parts):
-                if n=="bottomwear" and moves:
-                    p=layers.Part(SKIRT,p.image,p.x,p.y,p.visible,p.opacity)
-                changed.extend(halves[n] if joints and n in halves else [p])
-            layers.save(free,size,changed)
-            try:
-                return build(Server,tmp,free,target,size,parts,percent,hood,wanted,skip,arms,legs and (moves or "bottomwear" not in names),settings,joints,share)
-            except (RuntimeError,LookupError) as exc:
-                print("Arms bend as one piece:" if joints else "Legs stay still under the skirt:",exc,flush=True)
-        return build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs and "bottomwear" not in names,share=share)
-
-
-def build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs,settings=(),joints=None,share=100):
+    folds=arms and all(n in names for n in ("handwear left","handwear right"))
+    settings,bones=[],{}
+    if moves or folds:
+        # PSD2Live ties the legs to any bottomwear and the feet stay behind. Under another
+        # name they are free, and the swing of the skirt is carried over.
+        try:
+            begin(server,source,percent,False)
+            if plain:
+                plain(server)
+                plain=None
+            if folds:
+                bones={b["id"]:b for b in server.call("skeleton_propose")["spec"]["bones"]}
+            settings=[] if not moves else [e["config"] for e in server.call("modifier_stack")["entries"] if e["type"]=="simulation" and e["enabled"]
+                      and {k.get("object_name","").strip().lower() for k in e["owned_keyforms"]}=={"bottomwear"}]
+        except (RuntimeError,LookupError) as exc:
+            print("Could not prepare the limbs:",exc,flush=True)
+            moves=folds=False
+    halves={n:elbow(parts[names.index(n)],size,bones["arm_upper_"+n[9]]) for n in ("handwear left","handwear right")
+            if folds and "arm_upper_"+n[9] in bones}
+    # Joints of the whole arm. PSD2Live would look for new ones in the upper half.
+    joints=bones if len(halves)==2 and all(halves.values()) else None
     top=min((p.y for p in parts if p.visible),default=0)
-    added=[]
-    saved=tmp/NAME
-    with Server(tmp/("store-bent" if joints else "store")) as server:
-        begin(server,source,percent,hood)
-        server.edit("settings_update",changes=dict(atlasSize=2048))
-        bones={}
-        if arms or legs:
-            server.edit("skeleton_auto")
-            spec=server.call("skeleton_get")["spec"]
-            if joints:
-                for b in spec["bones"]:
-                    if b["id"] in joints:
-                        b.update(head=joints[b["id"]]["head"],tail=joints[b["id"]]["tail"])
-                    if b["id"] in ("arm_fore_l","arm_fore_r"):
-                        side="left" if b["id"][-1]=="l" else "right"
-                        b["drawables"]=[server.call("object_find",find="forearm "+side,kinds=["mesh"])["matches"][0]["id"]]
-                server.edit("skeleton_put",spec=spec)
-            bones={b["id"]:b for b in spec["bones"]}
-            bound={k for k,b in bones.items() if b["drawables"]}
-            arms=arms and {"arm_upper_l","arm_upper_r"}<=bound
-            legs=legs and {"leg_upper_l","leg_upper_r"}<=bound
-        if settings:
-            cloth(server,settings)
-        known=parameters(server)
-        for key,name in OWN.items():
-            if wanted and key!=wanted or key in skip or key in ARMS and not arms or key in LEGS and not legs:
-                continue
-            try:
-                clip=gesture(key,known,bounce(bones,size,top))
-                if share!=100:
-                    from seams import weaken
-                    weaken(clip,share)
-                if key in BASIC:
-                    # Takes the place of the one with that name.
-                    clip["id"]=next((c["id"] for c in server.call("motion_list").get("clips",[]) if c["name"]==name),clip["id"])
-                server.edit("motion_put",clip=clip)
-                added.append(key)
-            except RuntimeError as exc:
-                print("Motion not available:",name,exc,flush=True)
-        server.edit("project_save_as",path=str(saved.resolve()))
-    saved.replace(target)
-    return added
+    def fill(arms,legs,settings=(),joints=None):
+        return build(server,size,top,wanted,skip,arms,legs,settings,joints,share)
+    for joints in (joints,None) if joints else (None,):
+        if not moves and not joints:
+            break
+        free=tmp/"character.psd"
+        changed=[]
+        for n,p in zip(names,parts):
+            if n=="bottomwear" and moves:
+                p=layers.Part(SKIRT,p.image,p.x,p.y,p.visible,p.opacity)
+            changed.extend(halves[n] if joints and n in halves else [p])
+        layers.save(free,size,changed)
+        try:
+            begin(server,free,percent,hood)
+            return fill(arms,legs and (moves or "bottomwear" not in names),settings,joints)
+        except (RuntimeError,LookupError) as exc:
+            print("Arms bend as one piece:" if joints else "Legs stay still under the skirt:",exc,flush=True)
+    begin(server,source,percent,hood)
+    if plain:
+        plain(server)
+    return fill(arms,legs and "bottomwear" not in names)
+
+
+def build(server,size,top,wanted,skip,arms,legs,settings,joints,share):
+    """Joints and motions for the loaded model."""
+    server.edit("settings_update",changes=dict(atlasSize=2048))
+    bones={}
+    if arms or legs:
+        spec=server.call("skeleton_propose")["spec"]
+        if joints:
+            for b in spec["bones"]:
+                if b["id"] in joints:
+                    b.update(head=joints[b["id"]]["head"],tail=joints[b["id"]]["tail"])
+                if b["id"] in ("arm_fore_l","arm_fore_r"):
+                    side="left" if b["id"][-1]=="l" else "right"
+                    b["drawables"]=[server.call("object_find",find="forearm "+side,kinds=["mesh"])["matches"][0]["id"]]
+        server.edit("skeleton_put",spec=spec)
+        bones={b["id"]:b for b in spec["bones"]}
+        bound={k for k,b in bones.items() if b["drawables"]}
+        arms=arms and {"arm_upper_l","arm_upper_r"}<=bound
+        legs=legs and {"leg_upper_l","leg_upper_r"}<=bound
+    if settings:
+        cloth(server,settings)
+    known=parameters(server)
+    keys=[key for key in OWN if not (wanted is not None and key not in wanted or key in skip or key in ARMS and not arms or key in LEGS and not legs)]
+    done=put(server,[gesture(key,known,bounce(bones,size,top)) for key in keys],share)
+    return [key for key in keys if OWN[key] in done]
 
 
 def command(*args):
@@ -671,10 +719,17 @@ def command(*args):
         cwd=rigging.ROOT,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def resting(source,clip,folder):
-    """The first frame of a motion."""
-    command("export",source,"--target","png-sequence","--output",folder,"--name","character",
-            "--set","size=512","--set","fps=1","--set","clip="+clip)
+def export(server,target,folder,**settings):
+    """Files of the loaded project."""
+    folder=Path(folder)
+    folder.mkdir(parents=True,exist_ok=True)
+    server.edit("project_export_target",target=target,output_directory=str(folder.resolve()),settings={k:str(v) for k,v in settings.items()})
+
+
+def resting(server,folder):
+    """The loaded model before it moves."""
+    known=motions(server)
+    export(server,"png-sequence",folder,size=512,fps=1,clip=next(n for n in ("Nod","Shake","Blink","Idle") if n in known))
     with Image.open(sorted(Path(folder).rglob("*.png"))[0]) as im:
         return im.convert("RGBA")
 
@@ -686,10 +741,9 @@ def loose(image):
     return 1-sizes.max()/max(1,sizes.sum())
 
 
-def holds(made,clip,folder,rest):
+def holds(server,clip,folder,rest):
     """False when a limb comes off the body during a motion."""
-    command("export",made,"--target","png-sequence","--output",folder,"--name","character",
-            "--set","size=256","--set","fps=5","--set","clip="+NATIVE[clip])
+    export(server,"png-sequence",folder,size=256,fps=5,clip=NATIVE[clip])
     for path in Path(folder).rglob("*.png"):
         with Image.open(path) as im:
             if loose(im.convert("RGBA"))>rest+.01:
@@ -703,42 +757,54 @@ def difference(picture,wanted):
     return float(np.abs(a-b).mean())
 
 
-def extend(folder,source,cubism,percent,hood):
-    """Replace the finished model by one with more motions, if nothing is lost."""
-    import motion
+def upgrade(source,out,percent,hood):
+    """The model with more motions, not yet in use: Cubism files in `out` and the project beside them.
+
+    Returns the motions, and how far the resting pose is from the picture before and after."""
     import mouth
     import rigging
-    folder=Path(folder)
+    out=Path(out)
+    out.mkdir(parents=True)
     size,parts=layers.read(source)
+    # At rest the mouth is shut.
+    picture=layers.render(size,[p for p in parts if p.name!=mouth.OPEN])
+    poses={}
+    def finish(server,added):
+        if any(sided([p.name for p in parts])):
+            rest=loose(picture)
+            broken=[k for k in added if k in ARMS+LEGS+("shy",) and not holds(server,k,out.parent/k,rest)]
+            if broken:
+                print("Left out, a limb comes off:",", ".join(broken),flush=True)
+                names={OWN[k] for k in broken}
+                for clip in server.call("motion_list")["clips"]:
+                    if clip["name"] in names:
+                        server.edit("motion_delete",id=clip["id"])
+                added[:]=[k for k in added if k not in broken]
+        for name,entry in motions(server).items():
+            if not entry["config"].get("file"):
+                server.edit("modifier_update",type="motion",id=entry["id"],config=entry["config"]|dict(file=stem(name)))
+        poses["new"]=resting(server,out.parent/"new")
+        for target in ("cmo3","moc3"):
+            export(server,target,out)
+    added=project(source,out.parent/NAME,percent,hood,plain=lambda server:poses.update(old=resting(server,out.parent/"old")),use=finish)
+    rigging.validate(out,"character")
+    return added,difference(poses["old"],picture),difference(poses["new"],picture)
+
+
+def extend(folder,source,cubism,percent,hood,ready=None):
+    """Replace the finished model by one with more motions, if nothing is lost.
+
+    ready is the outcome of upgrade() with its folder, when that was started earlier."""
+    import motion
+    folder=Path(folder)
     before=motion.catalog(cubism.parent,cubism.name)
     with tempfile.TemporaryDirectory(dir=folder,ignore_cleanup_errors=True) as tmp:
         tmp=Path(tmp)
-        made=tmp/NAME
-        added=project(source,made,percent,hood)
-        # At rest the mouth is shut.
-        picture=layers.render(size,[p for p in parts if p.name!=mouth.OPEN])
-        out=tmp/"Cubism"
-        clip=next(k for k in ("nod","shake","blink","idle") if k in before)
-        from concurrent.futures import ThreadPoolExecutor
-        out.mkdir()
-        with ThreadPoolExecutor(2) as pool:
-            rest=loose(picture)
-            tests={k:pool.submit(holds,made,k,tmp/k,rest) for k in added if k in ARMS+LEGS+("shy",) and any(sided([p.name for p in parts]))}
-            broken=[k for k,task in tests.items() if not task.result()]
-            if broken:
-                print("Left out, a limb comes off:",", ".join(broken),flush=True)
-                added=project(source,made,percent,hood,skip=broken)
-            files=[pool.submit(command,"export",made,"--target",t,"--output",out,"--name","character") for t in ("cmo3","moc3")]
-            poses=[pool.submit(resting,s,c,tmp/n) for s,c,n in ((source,clip,"old"),(made,BASIC[clip],"new"))]
-            for task in files:
-                task.result()
-            old,new=(task.result() for task in poses)
-        rigging.validate(out,"character")
-        after=motion.catalog(tmp,out.name)
+        out,(added,old,new)=ready or (tmp/"Cubism",upgrade(source,tmp/"Cubism",percent,hood))
+        after=motion.catalog(out.parent,out.name)
         lost=before.keys()-after.keys()
         if lost or not added:
             raise ValueError("motions lost: "+", ".join(sorted(lost)) if lost else "no new motion")
-        old,new=difference(old,picture),difference(new,picture)
         print(f"Resting pose difference: {old:.2f} before, {new:.2f} after",flush=True)
         if new>old*1.15+.25:
             raise ValueError("the resting pose changed")
@@ -752,7 +818,7 @@ def extend(folder,source,cubism,percent,hood):
         except OSError:
             spare.rename(cubism)
             raise
-        made.replace(folder/NAME)
+        (out.parent/NAME).replace(folder/NAME)
     print("Added motions:",", ".join(added),flush=True)
 
 

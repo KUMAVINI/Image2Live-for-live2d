@@ -1,11 +1,14 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Local seam correction for the editable stack and PSD2Live preview frames."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
+import os
 import numpy as np
 from PIL import Image,ImageFilter,ImageChops,ImageOps
 import layers
+from pixels import narrower
 
 DEFAULT={"amount":70,"width":4,"protect":True,"lock":True,"gaps":True}
 SURFACES={"face","back hair","front hair","ears","neck","headwear","headwear detail",
@@ -63,7 +66,7 @@ def soften(size,parts,config,source=None):
         return list(parts)
     width=max(1,min(24,round(config["width"]*max(size)/1024)))
     composite=layers.render(size,parts)
-    interior=inside(composite.getchannel("A"),2).point(lambda v:255 if v==255 else 0)
+    interior=Image.fromarray(narrower(np.asarray(composite.getchannel("A"))==255,2).astype(np.uint8)*255)
     rgb=composite.convert("RGB")
     guide=source if source is not None else composite
     luminance=guide.convert("L")
@@ -86,14 +89,14 @@ def soften(size,parts,config,source=None):
         rect=(p.x,p.y,p.x+a.width,p.y+a.height)
         if p.opacity==255 and layers.kind(p.name) in SURFACES:
             # Soft inward falloff, including boundaries at cropped layer edges.
-            opaque=a.point(lambda v:255 if v>208 else 0)
+            opaque=np.asarray(a)>208
             edge=np.zeros((a.height,a.width),dtype=np.float32)
             core=opaque
             for _ in range(width):
-                core=inside(core,1)
-                edge+=np.asarray(core)==0
+                core=narrower(core,1)
+                edge+=~core
             weight=edge*(config["amount"]/(100*width))
-            weight*=np.asarray(a)>208
+            weight*=opaque
             weight*=np.asarray(above.crop(rect))<5
             weight*=np.asarray(interior.crop(rect))>=245
             if config["protect"]:
@@ -158,18 +161,22 @@ def bridge(frame,interior,radius,amount):
 def repair_frames(dest,folder,config,pattern="character_*.png",rest=None):
     if not config["gaps"] or not config["width"] or not config["amount"]:
         return
+    frames=sorted(dest.glob(pattern))
+    if not frames:
+        return
     size,parts=rest or layers.read(folder/"character.lms")
-    rest=layers.render(size,parts).getchannel("A")
-    interior=None
-    total=0
-    for path in sorted(dest.glob(pattern)):
+    with Image.open(frames[0]) as im:
+        shape=im.size
+    radius=max(1,round(config["width"]*max(shape)/1024))
+    rest=layers.render(size,parts).getchannel("A").resize(shape,Image.Resampling.BILINEAR)
+    interior=narrower(np.asarray(rest)==255,radius+2)
+    def repair(path):
         with Image.open(path) as im:
             frame=im.convert("RGBA")
-        if interior is None:
-            radius=max(1,round(config["width"]*max(frame.size)/1024))
-            interior=np.asarray(inside(rest.resize(frame.size,Image.Resampling.BILINEAR),radius+2))==255
         fixed,count=bridge(frame,interior,radius,config["amount"])
         if count:
-            fixed.save(path)
-            total+=count
-    print("Interior gap pixels corrected:",total,flush=True)
+            fixed.save(path,compress_level=2)  # Half the time of the default, for a few percent more space.
+        return count
+    # Pillow reads and writes PNG files outside Python's lock.
+    with ThreadPoolExecutor(min(4,os.cpu_count() or 1)) as pool:
+        print("Interior gap pixels corrected:",sum(pool.map(repair,frames)),flush=True)

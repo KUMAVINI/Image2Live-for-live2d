@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
+from concurrent.futures import ThreadPoolExecutor
 import re
 import os
 import subprocess
@@ -32,14 +33,25 @@ def current_stage(path):
             "Validation complete":"모델 검증 완료","Adding motions":"관절과 모션 추가"}.get(detail.strip(),detail[:32]),int(value)
 
 
+class Task:
+    """Work in a thread that the window treats like a worker process."""
+    def __init__(self,work):
+        pool=ThreadPoolExecutor(1)
+        self.result=pool.submit(work)
+        pool.shutdown(wait=False)
+
+    def poll(self):
+        return int(self.result.exception() is not None) if self.result.done() else None
+
+
 def stop_job(widget,proc,report):
     """Stop just this worker tree. Its usual poller owns final UI cleanup."""
     if proc is None or getattr(proc,"stop_requested",False):
         return
     proc.stop_requested=True
     report("작업 중단 중…")
-    if proc.poll() is not None:
-        return  # Completed but the next stage has not yet been dispatched.
+    if proc.poll() is not None or isinstance(proc,Task):
+        return  # Completed but the next stage has not yet been dispatched. A thread ends by itself.
     try:
         exe=Path(os.environ["SystemRoot"])/"System32"/"taskkill.exe"
         killer=subprocess.Popen([exe,"/PID",str(proc.pid),"/T","/F"],

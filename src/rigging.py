@@ -68,10 +68,13 @@ def convert(psd,out):
             raise ArithmeticError("FittedEyeMotion: empty range")
         raise RuntimeError(f"PSD2Live failed with exit status {proc.returncode}")
 
+    import layers
+    import limbs
+    import shutil
+    from concurrent.futures import ThreadPoolExecutor
     # Do not expose a partial model to Recent Results.
-    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=out.parent,ignore_cleanup_errors=True) as tmp, ThreadPoolExecutor(1) as pool:
         target=Path(tmp)/"Cubism"
-        import layers
         size,parts=layers.read(psd)
         mapped=layers.rig_parts(parts)
         prepared=[p.name for p in mapped]!=[p.name for p in parts]
@@ -82,9 +85,15 @@ def convert(psd,out):
         hood=any(p.name=="headwear hood" for p in mapped)
         if hood:
             cmd.append("--no-see-through")
+        # The version with more motions takes longer, so it is made at the same time.
+        work=Path(tmp)/"more"
+        work.mkdir()
+        shutil.copyfile(src/psd.name if prepared else psd,work/"character.psd")
+        more=pool.submit(limbs.upgrade,work/"character.psd",work/"Cubism",strength(out.parent),hood)
         try:
             execute(src/psd.name if prepared else psd,target)
         except (ArithmeticError,RuntimeError) as exc:
+            more=None  # Made from the layers that failed.
             target=Path(tmp)/"retry"
             if prepared:
                 print("Retrying original layer names",flush=True)
@@ -104,12 +113,11 @@ def convert(psd,out):
         if prepared:
             src.rename(out.parent/"rig-source")
         target.rename(out)
-    print(" 90% Adding motions",flush=True)
-    import limbs
-    try:
-        limbs.extend(out.parent,source_for(out.parent),out,strength(out.parent),hood)
-    except Exception as exc:
-        print("Kept the model without more motions:",exc,flush=True)
+        print(" 90% Adding motions",flush=True)
+        try:
+            limbs.extend(out.parent,source_for(out.parent),out,strength(out.parent),hood,more and (work/"Cubism",more.result()))
+        except Exception as exc:
+            print("Kept the model without more motions:",exc,flush=True)
     import motion
     motion.drop_blink(out)
 

@@ -47,6 +47,9 @@
 !/src/rig_project.py
 !/src/limbs.py
 !/src/mouth.py
+!/src/previews.py
+!/src/pixels.py
+!/src/separation.py
 !/src/preferences.py
 !/src/kuma.png
 !/docs/

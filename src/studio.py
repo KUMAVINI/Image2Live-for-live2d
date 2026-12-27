@@ -119,16 +119,22 @@ class Studio(Playback,Creation,Q.QMainWindow):
         return [copy(q) if q.name==p.name else layers.Part(p.name,q.image,q.x,q.y,q.visible,q.opacity)
                 for p,q in zip(self.parts,self.sealed_copy[1])]
 
+    rigged_copy=None
     def rigged(self):
         """What the model is made of. Arms and legs of an opened file come apart where the pose allows."""
         if len(self.parts)<2 or self.seam_base and self.seam_base[0]==self.version:
             return self.sealed()
-        import limbs
-        import seams
-        parts=limbs.separate(self.size,[copy(p) for p in self.parts])
-        if [p.name for p in parts]==[p.name for p in self.parts]:
-            return self.sealed()
-        return seams.seal(self.size,parts)
+        version=self.version
+        if not (self.rigged_copy and self.rigged_copy[0]==version):
+            import limbs
+            import seams
+            names=[p.name for p in self.parts]
+            parts=limbs.separate(self.size,[copy(p) for p in self.parts])
+            parts=self.sealed() if [p.name for p in parts]==names else seams.seal(self.size,parts)
+            if self.version!=version:
+                return parts  # Edited in the meantime. Whoever asked has no more use for it.
+            self.rigged_copy=version,parts
+        return [copy(p) for p in self.rigged_copy[1]]
 
     def seal_soon(self):
         """Close the seams of the picture on screen without delaying the edit."""
@@ -233,8 +239,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
         d.content.addStretch(1)
 
     def reset(self,size,parts,title,plate=None):
+        self.stop_previews()
         self.seam_base=None
-        self.sealed_copy=self.composite=None
+        self.sealed_copy=self.rigged_copy=self.composite=None
         self.joint_reference=None
         self.plate=plate
         self.plate_cache=None
@@ -474,6 +481,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     def shutdown(self):
         self.quitting=True
+        self.stop_previews()
         self.activity.hide()
         self.play=False
         if self.timer:

@@ -117,9 +117,14 @@ def trash(folders):
     return [f for f in folders if f.exists()]
 
 
+def holds(path,size,parts):
+    """Whether a file has exactly these parts. Names and places rule out most files before any pixel is read."""
+    rows=[(p.name,p.x,p.y,p.image.size,p.visible,p.opacity) for p in parts]
+    return layers.outline(path)==(tuple(size),rows) and signature(*layers.read(path))==signature(size,parts)
+
+
 def recover(path,size,parts):
     path=Path(path)
-    wanted=signature(size,parts)
     for folder in dict.fromkeys([path.parent,*recent()]):
         psd=folder/"character.psd"
         if not psd.is_file() or not catalog(folder):
@@ -129,7 +134,7 @@ def recover(path,size,parts):
                 return folder
             # The PSD for the rig has closed seams. The project beside it keeps the edited parts.
             for source in (psd,folder/"character.lms"):
-                if source.is_file() and wanted==signature(*layers.read(source)):
+                if source.is_file() and holds(source,size,parts):
                     return folder
         except Exception:
             continue

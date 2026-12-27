@@ -65,6 +65,7 @@ AI 설치¦AI Setup¦AIインストール
 진행 중인 작업이 끝나면 배경을 편집할 수 있어요.¦You can edit the background when the current work finishes.¦進行中の作業が終わると背景を編集できます。
 AI 파츠 분리¦AI part separation¦AIパーツ分離
 모델을 불러오는 중¦Loading the model¦モデルを読み込み中
+파츠를 정리하는 중¦Cleaning up the parts¦パーツを整えています
 AI 제작 시작   ·   로컬에서 파츠를 분리합니다.¦AI started   ·   Separating parts on this PC.¦AI制作を開始   ·   このPCでパーツを分離します。
    ·   다른 그림을 열면 결과는 별도 폴더에 저장합니다.¦If you open another picture, the result is saved in its own folder.¦別の絵を開くと、結果は別のフォルダーに保存されます。
 설치 로그를 확인하세요.¦Check the install log.¦インストールログを確認してください。
