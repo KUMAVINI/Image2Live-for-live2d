@@ -13,6 +13,8 @@ import engine
 VERSION="3.15.0"
 BASE=engine.BASE.parent/("psd2live-"+VERSION)
 ROOT=BASE/"portable"
+# Long side of preview frames. A face in a full-body picture is unreadable at half of it.
+PREVIEW=1024
 EDITOR=ROOT/"PSD2Live.exe"
 JAVA=ROOT/"runtime/bin/java.exe"
 URL=f"https://github.com/tsunehimatoi/psd2live/releases/download/v{VERSION}/PSD2Live-{VERSION}-windows-x64-portable.zip"
@@ -52,7 +54,8 @@ def convert(psd,out):
         args[args.index("--output")+1]=target
         tail=[]
         with subprocess.Popen(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-                              text=True,encoding="utf8",errors="replace") as proc:
+                              text=True,encoding="utf8",errors="replace",
+                              creationflags=subprocess.CREATE_NO_WINDOW) as proc:
             for line in proc.stdout:
                 print(line,end="",flush=True)
                 tail.append(line)
@@ -76,7 +79,8 @@ def convert(psd,out):
             src=Path(tmp)/"rig-source"
             src.mkdir()
             layers.save(src/psd.name,size,mapped)
-        if any(p.name=="headwear hood" for p in mapped):
+        hood=any(p.name=="headwear hood" for p in mapped)
+        if hood:
             cmd.append("--no-see-through")
         try:
             execute(src/psd.name if prepared else psd,target)
@@ -100,6 +104,14 @@ def convert(psd,out):
         if prepared:
             src.rename(out.parent/"rig-source")
         target.rename(out)
+    print(" 90% Adding motions",flush=True)
+    import limbs
+    try:
+        limbs.extend(out.parent,source_for(out.parent),out,strength(out.parent),hood)
+    except Exception as exc:
+        print("Kept the model without more motions:",exc,flush=True)
+    import motion
+    motion.drop_blink(out)
 
 
 def validate(out,stem):

@@ -11,12 +11,15 @@ from PIL import Image
 from PySide6.QtCore import Qt
 
 import rigging
+import limbs
 from motion import CLIPS,catalog,recent,trash
 from workspace import box, button, check, clear, label, mark, row, scrolled
 import panels as mb
 from language import Raw,tr
 
 FPS=20
+MODEL="model-1024"
+GIF=512
 
 
 def mouth_preview(folder):
@@ -26,18 +29,22 @@ def mouth_preview(folder):
         warnings=json.loads(report.read_text("utf-8-sig")).get("warnings",[])
     except (ValueError,OSError,AttributeError):
         return False
-    return isinstance(warnings,list) and any("ArtMeshMouth" in str(w) and "neutral pose" in str(w) for w in warnings)
+    return isinstance(warnings,list) and any("ArtMeshMouth " in str(w) and "neutral pose" in str(w) for w in warnings)
 
 
 def preview_source(app,key):
     root=app.completed
+    made=root/limbs.NAME
+    if made.is_file() and not mouth_preview(root):
+        # The finished project moves exactly like the exported model.
+        return made,root/"previews"/MODEL/key
     source=rigging.source_for(root)
     normal=root/"previews"/key
-    sealed=app.sealed()
+    sealed=app.rigged()
     clean=[layers.trim_feature(p) for p in sealed]
     changed=any(x is not y for x,y in zip(clean,sealed))
     parts=None
-    if key in ("idle","blink","nod","shake") and (changed or mouth_preview(root)):
+    if key!="talk" and (changed or mouth_preview(root)):
         parts=layers.resting_face(clean)
     if parts is None and not changed:
         if source.parent==root or layers.preview_eyes(clean) is clean:
@@ -70,14 +77,14 @@ def render_clip(source,clip,dest,percent=100,rig_folder=None):
         raise ValueError(clip)
     dest.mkdir(parents=True,exist_ok=True)
     with (dest/"preview.log").open("wb") as log:
-        if percent!=100 or rig_folder:
+        if percent!=100 or rig_folder or clip in limbs.OWN or Path(source).suffix.lower()==".psd2live":
             import sys
             return subprocess.Popen([sys.executable,"-X","utf8",Path(__file__).with_name("seams.py"),
                 source,clip,dest,str(percent),str(FPS),*([rig_folder] if rig_folder else [])],stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
         return subprocess.Popen([rigging.JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
             "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt","export",source,
             "--lang","en","--target","png-sequence","--output",dest,
-            "--set","size=512","--set",f"fps={FPS}","--set","clip="+clip],
+            "--set",f"size={rigging.PREVIEW}","--set",f"fps={FPS}","--set","clip="+clip],
             cwd=rigging.ROOT,stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
 
 
@@ -109,6 +116,8 @@ def write_clip(dest,frames,seconds,repeat,plate=None):
                 path=frames[round(i*(len(frames)-1)/(count-1))]
                 with Image.open(path) as im:
                     rgba=im.convert("RGBA")
+                if max(rgba.size)>GIF:
+                    rgba.thumbnail((GIF,GIF),Image.Resampling.LANCZOS)
                 if base is None or base.size!=rgba.size:
                     base=background(rgba.size)
                 bg=base.copy()
@@ -184,6 +193,7 @@ class Playback:
                 amount=strength(folder)
                 idle="idle" if amount==100 else f"idle-strength-{amount}"
                 cached=any((folder/"previews"/v/(idle+end)/"complete").is_file() for end in ("","-gaps") for v in ("resting-face-v1-stable-eyes","resting-face-v2-stable-eyes","trimmed-features-v2-stable-eyes","resting-face-v2","trimmed-features-v2","resting-face-v1","resting-face-v1-paired","resting-face-v2-paired","trimmed-features-v2-paired",""))
+                cached=cached or any((folder/"previews"/MODEL/name/"complete").is_file() for name in ("idle","idle-gaps"))
                 used=in_use(folder)
                 tick=check("",False,update)
                 tick.setEnabled(not used)
@@ -253,6 +263,7 @@ class Playback:
         self.completed=folder
         self.rig_version=self.version
         self.rig_note=note
+        self.rigs[self.version]=folder,note
         self.available=catalog(folder)
         self.workflow()
         if requested and requested not in self.available:
@@ -262,6 +273,17 @@ class Playback:
             self.show_clip(requested or ("idle" if "idle" in self.available else next(iter(self.available))))
         else:
             self.note("모델에서 재생할 수 있는 원본 모션을 찾지 못했습니다.")
+
+    def return_to_rig(self):
+        """Use the model already built from these parts after undo or redo."""
+        folder,note=self.rigs.get(self.version,(None,""))
+        if not folder or folder==self.completed and self.rig_version==self.version:
+            return
+        available=catalog(folder)
+        if available and (folder/"character.psd").is_file():
+            from seams import strength
+            self.motion_percent=strength(folder)
+            self.completed,self.rig_version,self.rig_note,self.available=folder,self.version,note,available
 
     def workflow(self):
         if not self.parts:
@@ -381,7 +403,8 @@ class Playback:
         self.edit_view()
         source,folder=preview_source(self,key)
         from seams import repair_settings,strength
-        percent=strength(self.completed)
+        # The project has its strength built in.
+        percent=100 if source.name==limbs.NAME else strength(self.completed)
         if percent!=100:
             folder=folder.parent/(folder.name+"-strength-"+str(percent))
         import joints

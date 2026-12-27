@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from PIL import Image
 import panels as mb
 from workspace import mark
 
@@ -51,10 +52,13 @@ def remove_hidden_pin(original,parts):
     l,t,r,b=mask.getbbox()
     pad=max(8,pin.image.width//2)
     side=l if l+r>hood.image.width else r
-    band=(max(0,l-pad),t,l,b) if side==l else (r,t,min(hood.image.width,r+pad),b)
-    sample=hood.image.crop(band)
-    pixels=np.asarray(sample)
-    usable=pixels[pixels[:,:,3]>200,:3]
+    # Nothing is there when the inside of the hood is empty. Then the other side has the lining.
+    for side in (side,r if side==l else l):
+        band=(max(0,l-pad),t,l,b) if side==l else (r,t,min(hood.image.width,r+pad),b)
+        pixels=np.asarray(hood.image.crop(band))
+        usable=pixels[pixels[:,:,3]>200,:3]
+        if len(usable)>=16:
+            break
     if len(usable)<16:
         return parts
     base=tuple(map(int,np.median(usable,axis=0)))+(255,)
@@ -133,6 +137,18 @@ def follow_collar(seam,valid,ref,face_height,garment):
 
 
 
+def over_crown(garment,face):
+    """True when clothing covers the head above the middle of the face, as a hood does."""
+    import numpy as np
+    width=face.image.width
+    left=face.x+width//3-garment.x
+    above=face.y-garment.y
+    if left<0 or above<face.image.height*.08:
+        return False
+    alpha=np.asarray(garment.image.getchannel("A"))[:above,left:left+max(1,width//3)]
+    return bool(alpha.shape[1]) and (alpha>128).any(axis=0).mean()>.8
+
+
 def split_hood(original,parts):
     """A hood can be behind hair while the collar must cover the neck."""
     import numpy as np
@@ -167,15 +183,29 @@ def split_hood(original,parts):
     scores=np.cumsum(acc[:,2*radius+1:]-acc[:,:-2*radius-1],axis=0)
     best=scores.max(axis=0)
     valid=(best>100*radius)&(best-scores[-1]>50*radius)
-    if valid.sum()<max(6,w//30):
-        return parts
+    start=scores.argmax(axis=0)+1
+    needed=max(6,w//30)
+    clean=valid.sum()<needed
+    if clean:
+        # The separation already left the inside of the hood empty, so the order shows
+        # nothing above the collar. Its shape shows the hood, and the collar begins below the opening.
+        if not over_crown(garment,parts[face]):
+            return parts
+        middle=int(parts[face].y+parts[face].image.height*.6-y)
+        solid=np.asarray(garment.image.getchannel("A"))[max(0,middle):]>128
+        # Towards the sides the opening ends at the hood's own rim.
+        aside=np.abs(np.arange(w)+x-parts[face].x-parts[face].image.width/2)
+        valid=~solid[0]&solid.any(axis=0)&(aside<parts[face].image.width*.46)
+        if middle<0 or valid.sum()<needed:
+            return parts
+        start=middle+solid.argmax(axis=0)
     col=np.arange(w)
-    seam=np.interp(col,col[valid],scores.argmax(axis=0)[valid]+1)
+    seam=np.interp(col,col[valid],start[valid])
     seam=np.median(np.lib.stride_tricks.sliding_window_view(
         np.pad(seam,radius,mode="edge"),radius*2+1),axis=1)
     seam=follow_collar(seam,valid,ref,parts[face].image.height,np.asarray(garment.image,dtype=np.int16))
     front=np.arange(h)[:,None]>=seam
-    if gain[~front].sum()<max(5000,w*h*.03):
+    if not clean and gain[~front].sum()<max(5000,w*h*.03):
         return parts
     def piece(name,keep):
         image=garment.image.copy()
@@ -625,11 +655,22 @@ def refine(folder,size,parts,garment=True):
     return clean
 
 
-def output(folder,garment=True):
+def headroom(image):
+    """Empty rows to add above a character that touches the top. Its head would leave the picture when it moves."""
+    box=image.getchannel("A").point(lambda v:255 if v>16 else 0).getbbox()
+    return round(.06*image.height) if box and image.getchannel("A").getextrema()[0]==0 and box[1]<.03*image.height else 0
+
+
+def separated(folder):
+    """The PSD written by See-through."""
     candidates=[p for p in folder.rglob("*.psd") if not p.stem.lower().endswith(("_depth","_wdepth"))]
     if not candidates:
         raise ValueError("파츠 PSD가 생성되지 않았습니다.")
-    path=min(candidates,key=lambda p:(p.name.lower()!="input.psd",len(p.parts),p.name))
+    return min(candidates,key=lambda p:(p.name.lower()!="input.psd",len(p.parts),p.name))
+
+
+def output(folder,garment=True):
+    path=separated(folder)
     size,parts=layers.read(path)
     if (path.with_suffix(".psd.json")).exists():
         parts=refine(folder,size,parts,garment)
@@ -755,7 +796,7 @@ class Creation:
         self.pending_version=self.version
         self.rig_folder=folder
         source=folder/"character.psd"
-        self.write_file(source,self.size,[layers.trim_feature(p) for p in self.sealed()])
+        self.write_file(source,self.size,[layers.trim_feature(p) for p in self.rigged()])
         if self.seam_base and self.seam_base[0]==self.version:
             _,base,profile=self.seam_base
             (folder/"profile.txt").write_text(profile,"ascii")
@@ -801,15 +842,10 @@ class Creation:
             if done:
                 done()
         else:
-            log=(folder/"rigging.log").read_text("utf8",errors="replace")
-            warnings=[s for s in log.splitlines() if "Warning:" in s]
-            labels=[label for token,label in (("ArtMeshMouth","입 모양"),("DeformEyeGaze","시선 연결"),("DrawOrdersRenumbered","그리기 순서"),
-                    ("AtlasPageNotRecomposed","텍스처 배치")) if token in log]
-            detail=" · ".join(labels)
-            note=f"   ·   경고 {len(warnings)}건 {detail}   ·   rigging.log 확인" if warnings else ""
-            self.note("CMO3 · MOC3 생성 완료"+note+"   ·   "+str(folder))
+            # Remarks of PSD2Live on a finished model stay in rigging.log.
+            self.note("모델 완성   ·   "+str(folder))
             if self.version==self.pending_version:
-                self.connect_result(folder,note or "모델 저장 완료",
+                self.connect_result(folder,"모델 저장 완료",
                                     self.requested_clip,self.requested_timing)
             else:
                 os.startfile(folder)
@@ -859,11 +895,17 @@ class Creation:
         source=self.result/"input.png"
         fg=fg.copy()
         fg.paste((0,0,0,0),mask=fg.getchannel("A").point(lambda a:255 if not a else 0))
-        fg.save(source)
+        # With a background the picture keeps its size.
+        above=headroom(fg) if plate is None else 0
+        def raised(image):
+            canvas=Image.new(image.mode,(image.width,image.height+above))
+            canvas.paste(image,(0,above))
+            return canvas
+        raised(fg).save(source)
         if plate is not None:
             plate.save(self.result/"scene.png")
         if hat is not None:
-            hat.save(self.result/"accessory.png")
+            raised(hat).save(self.result/"accessory.png")
         self.pending_profile=self.profile
         self.pending_strength=self.motion_percent
         self.review_parts=pause
@@ -939,7 +981,10 @@ class Creation:
     def load_separation(self,folder,profile,reuse=False):
         try:
             size,parts=output(folder)
+            import limbs
             import seams
+            if profile!="Advanced":
+                parts=limbs.restore(size,parts,layers.read(separated(folder))[1])
             original=parts
             import joints
             reference=joints.reference(folder,size)

@@ -829,6 +829,32 @@ class TestStudio(unittest.TestCase):
             self.assertEqual(studio.main(),0)
             loop.assert_called_once()
 
+    def test_damaged_files_and_turned_photos(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp)
+            (tmp/"a.lms").write_bytes(b"broken")
+            with zipfile.ZipFile(tmp/"b.lms","w") as z:
+                z.writestr("scene.json",'{"size":[5,5],"parts":[{"name":"a"}]}')
+            for name in ("a.lms","b.lms"):
+                with self.assertRaises(ValueError):
+                    layers.read(tmp/name)
+            exif=Image.Exif()
+            exif[0x112]=6
+            Image.new("RGB",(40,20),"red").save(tmp/"photo.jpg",exif=exif)
+            size,parts=layers.read(tmp/"photo.jpg")
+            self.assertEqual((size,parts[0].image.size),((20,40),(20,40)))
+
+    def test_tools_open_no_console_window(self):
+        """The app runs without a console, so every tool needs the flag."""
+        import ast
+        for path in SRC.glob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text("utf8"))):
+                if (isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute) and node.func.attr in ("run","Popen")
+                        and isinstance(node.func.value,ast.Name) and node.func.value.id=="subprocess"
+                        and path.name not in ("external.py","studio.py")):  # Those open programs with a window.
+                    self.assertIn("creationflags",[k.arg for k in node.keywords],(path.name,node.lineno))
+
     def test_workers_do_not_need_the_gui(self):
         import subprocess
         code="import sys;sys.path.insert(0,sys.argv[1]);import director,seams,motion,rigging,part_motion;assert 'PySide6' not in sys.modules"
@@ -847,15 +873,6 @@ class TestStudio(unittest.TestCase):
                     self.assertIn("sample",shown.call_args.args[1])
             finally:
                 app.shutdown()
-
-    def test_native_selection(self):
-        from motion import choose
-        names={"blink":1.2,"nod":1.58}
-        self.assertEqual(choose("2초 동안 고개를 두 번 끄덕여 줘",names),("nod",2,2))
-        self.assertEqual(choose("눈을 천천히 깜빡여",names),("blink",1.8,1))
-        for text in ("도리도리","통통","눈 깜박이고 끄덕","눈 감지 말고"):
-            with self.assertRaises(ValueError):
-                choose(text,names)
 
     def test_replay(self):
         import json,zipfile
@@ -984,6 +1001,512 @@ class TestStudio(unittest.TestCase):
             popen.assert_not_called()
         finally:
             app.shutdown()
+
+
+class RigSettingsTests(unittest.TestCase):
+    """Exports and new motions keep the movement range and hood setting of the model."""
+    def folder(self,tmp,names=("face",),percent=None):
+        folder=Path(tmp)
+        parts=[layers.Part(n,Image.new("RGBA",(8,8),"red"),i*8) for i,n in enumerate(names)]
+        layers.save(folder/"character.psd",(64,64),parts)
+        if percent is not None:
+            (folder/"strength.txt").write_text(str(percent),"ascii")
+        return folder,folder/"character.psd"
+
+    def test_changes_match_the_rig(self):
+        import rig_project
+        with tempfile.TemporaryDirectory() as tmp:
+            folder,psd=self.folder(tmp)
+            self.assertEqual(rig_project.changes(folder,psd),{})
+            self.assertEqual(rig_project.adjusted(folder,psd),psd)
+            folder,psd=self.folder(tmp,("headwear hood","face"),75)
+            self.assertEqual(rig_project.changes(folder,psd),
+                             dict(headStrength=.75,bodyStrength=.75,seeThroughBrows=False,seeThroughEyes=False))
+
+    def test_project_is_built_once_with_the_settings(self):
+        import rig_project
+        calls=[]
+        class Server:
+            def __init__(self,store): pass
+            def __enter__(self): return self
+            def __exit__(self,*_): pass
+            def refresh(self): pass
+            def call(self,name,**_):
+                return dict(entries=[dict(id="m8",type="eye.see-through",enabled=True),dict(id="m9",type="eye.smile",enabled=True),
+                                     dict(id="m14",type="brow.see-through",enabled=False)])
+            def edit(self,name,**request):
+                calls.append((name,request))
+                if name=="project_save_as":
+                    Path(request["path"]).write_bytes(b"project")
+        with tempfile.TemporaryDirectory() as tmp,patch.object(rig_project,"Server",Server):
+            folder,psd=self.folder(tmp,("hood back","face"),55)
+            project=rig_project.adjusted(folder,psd)
+            self.assertEqual(project,folder/rig_project.NAME)
+            self.assertEqual(calls[0][1]["preset"],dict(headStrength=.55,bodyStrength=.55))
+            self.assertEqual(calls[1],("modifier_enable",dict(id="m8",enabled=False)))
+            self.assertEqual(len(calls),3)
+            self.assertEqual(rig_project.adjusted(folder,psd),project)
+            self.assertEqual(rig_project.adjusted(folder,project),project)
+            self.assertEqual(len(calls),3)
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),["adjusted.psd2live","character.psd","strength.txt"])
+
+    def test_export_uses_the_settings_only_when_needed(self):
+        import director,json,rig_project
+        with tempfile.TemporaryDirectory() as tmp:
+            for percent in (100,75):
+                folder,psd=self.folder(tmp,percent=percent)
+                job=folder/f"motion-{percent}"
+                job.mkdir()
+                (job/"sequence.json").write_text(json.dumps(dict(mode="export",target="moc3",output=str(folder),settings=dict(physics="true"))),"utf8")
+                with patch.object(rig_project,"export") as own,patch.object(director.subprocess,"run") as native:
+                    director.run(psd,job)
+                self.assertEqual((own.called,native.called),(percent!=100,percent==100))
+            self.assertEqual(own.call_args[0][1:3],(dict(headStrength=.75,bodyStrength=.75),"moc3"))
+
+
+class UndoRigTests(unittest.TestCase):
+    def setUp(self):
+        import json
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.app=open_studio()
+        self.addCleanup(self.app.shutdown)
+        parts=[layers.Part(n,Image.new("RGBA",(20,20),c),x,5) for n,c,x in (("face","red",5),("topwear","blue",30))]
+        self.app.reset((64,64),parts,"test")
+        for name in ("a","b"):
+            cubism=self.root/name/"Cubism"
+            cubism.mkdir(parents=True)
+            (self.root/name/"character.psd").touch()
+            (self.root/name/"strength.txt").write_text("55" if name=="b" else "75","ascii")
+            (cubism/"idle.json").write_text(json.dumps(dict(Meta=dict(Duration=1),Curves=[1])),"utf8")
+            (cubism/"character.model3.json").write_text(json.dumps(dict(FileReferences=dict(Motions=dict(Idle=[dict(File="idle.json")])))),"utf8")
+
+    def connect(self,name):
+        with patch.object(self.app,"show_clip"):
+            self.app.connect_result(self.root/name)
+
+    def test_undo_returns_to_the_same_model(self):
+        app=self.app
+        self.connect("a")
+        app.toggle()
+        self.assertNotEqual(app.rig_version,app.version)
+        app.undo()
+        self.assertEqual(app.rig_version,app.version)
+        app.redo()
+        self.assertNotEqual(app.rig_version,app.version)
+
+    def test_a_new_edit_never_takes_an_old_version(self):
+        app=self.app
+        app.toggle()
+        self.connect("a")
+        app.undo()
+        app.move(-1)
+        self.assertNotEqual(app.rig_version,app.version)
+
+    def test_undo_and_redo_switch_between_models(self):
+        app=self.app
+        app.seam_base=(app.version,list(app.parts),"Simple")
+        self.connect("a")
+        app.toggle()
+        self.connect("b")
+        app.undo()
+        self.assertEqual((app.completed,app.rig_version,app.motion_percent),(self.root/"a",app.version,75))
+        self.assertEqual(app.seam_base[0],app.version)
+        app.redo()
+        self.assertEqual((app.completed,app.rig_version,app.motion_percent),(self.root/"b",app.version,55))
+        # A deleted model has to be built again.
+        (self.root/"a"/"character.psd").unlink()
+        app.undo()
+        self.assertNotEqual(app.rig_version,app.version)
+
+
+def figure(hips=False,arms=((14,30,20,60),(44,30,50,60)),bottom=95,shoes=True):
+    """A plain body, 64 x 100. The arms and the legs are one layer each."""
+    from PIL import ImageDraw
+    def part(name,*boxes):
+        image=Image.new("RGBA",(64,100))
+        for b in boxes:
+            ImageDraw.Draw(image).rectangle((b[0],b[1],b[2]-1,b[3]-1),fill="red")
+        return layers.Part(name,image)
+    legs=[(24,50,31,bottom),(33,50,40,bottom)]+([(24,50,40,60)] if hips else [])
+    return (64,100),[part("legwear",*legs),*([part("footwear",(23,bottom-3,31,bottom+1),(33,bottom-3,41,bottom+1))] if shoes else []),
+                     part("topwear",(22,28,42,56)),part("handwear",*arms),part("face",(24,8,40,26))]
+
+
+class MouthTests(unittest.TestCase):
+    def face(self,draw):
+        from PIL import ImageDraw
+        image=Image.new("RGBA",(60,30))
+        draw(ImageDraw.Draw(image))
+        return [layers.Part("face",Image.new("RGBA",(100,100),"white")),layers.Part("mouth",image,20,60)]
+
+    def test_a_drawn_smile_stays_and_an_open_mouth_is_added(self):
+        import mouth
+        parts=self.face(lambda d:d.arc((5,-20,55,15),30,150,fill="#803030",width=2))
+        done=layers.rig_parts(parts)
+        self.assertEqual([p.name for p in done],["face",mouth.OPEN,mouth.SHUT])
+        self.assertIs(done[2].image,parts[1].image)
+        self.assertEqual((done[2].x,done[2].y),(20,60))
+        wide=done[1]
+        self.assertAlmostEqual(wide.x+wide.image.width/2,50,delta=3)
+        self.assertGreater(wide.image.height,12)
+        self.assertLess(wide.image.width,50)
+        # Named layers of the user are left alone.
+        self.assertIs(mouth.pair(done),done)
+
+    def test_other_mouths_stay_one_layer(self):
+        import mouth
+        for draw in (lambda d:d.ellipse((10,2,50,28),fill="#803030"),lambda d:None,lambda d:d.line((5,2,55,28,5,28),fill="#803030",width=2)):
+            parts=self.face(draw)
+            self.assertIs(mouth.pair(parts),parts)
+        faint=self.face(lambda d:d.line((5,10,55,10),fill=(128,48,48,90),width=2))
+        self.assertIs(mouth.pair(faint),faint)
+
+
+class QualityTests(unittest.TestCase):
+    def test_a_head_at_the_top_edge_gets_room(self):
+        import creation
+        image=Image.new("RGBA",(200,300))
+        image.paste("red",(50,0,150,300))
+        self.assertEqual(creation.headroom(image),18)
+        low=Image.new("RGBA",(200,300))
+        low.paste("red",(50,30,150,300))
+        self.assertEqual(creation.headroom(low),0)
+        # A picture with its background stays as it is.
+        self.assertEqual(creation.headroom(Image.new("RGBA",(200,300),"red")),0)
+
+    def test_separation_starts_with_the_raised_picture(self):
+        import creation,studio
+        with tempfile.TemporaryDirectory() as tmp:
+            image=Image.new("RGBA",(200,300))
+            image.paste("red",(50,0,150,300))
+            hat=Image.new("L",(200,300))
+            hat.paste(255,(50,0,150,40))
+            for plate,height in ((None,318),(Image.new("RGBA",(200,300),"blue"),300)):
+                app=Mock(job=None,managed=True,custom=False)
+                with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
+                     patch.object(creation.external,"separate") as start:
+                    studio.Studio.start_separation(app,image,plate,hat,False)
+                start.assert_called_once()
+                for name in ("input.png","accessory.png"):
+                    with Image.open(app.result/name) as saved:
+                        self.assertEqual(saved.size,(200,height))
+                with Image.open(app.result/"input.png") as saved:
+                    self.assertEqual(saved.getchannel("A").getbbox(),(50,height-300,150,height))
+
+    def test_hair_does_not_grow_below_the_collar_of_a_hood(self):
+        import seams
+        hair=layers.Part("back hair",Image.new("RGBA",(60,50),"blue"),20,10)
+        body=layers.Part("topwear",Image.new("RGBA",(100,60),"white"),0,40)
+        def bottom(parts):
+            p=next(p for p in seams.pad_hidden((1024,1024),parts,20) if p.name=="back hair")
+            return p.y+p.image.height
+        hood=layers.Part("hood back",Image.new("RGBA",(100,60),"orange"))
+        self.assertEqual(bottom([hair,body]),80)
+        self.assertLessEqual(bottom([hood,hair,body]),62)
+
+    def test_a_hood_with_an_empty_inside_follows_the_head(self):
+        import creation
+        from PIL import ImageDraw
+        size=(400,400)
+        def part(name,color,*boxes,hole=None):
+            image=Image.new("RGBA",size)
+            draw=ImageDraw.Draw(image)
+            for box in boxes:
+                draw.rectangle(box,fill=color)
+            if hole:
+                draw.rectangle(hole,fill=(0,0,0,0))
+            l,t,r,b=image.getbbox()
+            return layers.Part(name,image.crop((l,t,r,b)),l,t)
+        rest=[part("back hair","blue",(120,70,280,230)),part("neck","pink",(180,200,220,260))]
+        face=part("face","pink",(140,100,260,220))
+        hooded=part("topwear","orange",(90,30,310,240),(60,240,340,399),hole=(115,65,285,239))
+        parts=[*rest,hooded,face]
+        done=creation.split_hood(layers.render(size,parts),parts)
+        self.assertEqual([p.name for p in done],["hood back","back hair","neck","topwear","face"])
+        self.assertLess(done[0].y,face.y)
+        self.assertAlmostEqual(done[3].y,240,delta=12)
+        self.assertEqual(done[3].y+done[3].image.height,400)
+        # A shirt stays whole, also with an arm raised beside the head.
+        for boxes in (((60,240,340,399),),((60,240,340,399),(60,30,110,260))):
+            parts=[*rest,part("topwear","orange",*boxes),face]
+            self.assertIs(creation.split_hood(layers.render(size,parts),parts),parts)
+
+    def test_previews_show_the_finished_project(self):
+        import json,playback
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"Cubism").mkdir()
+            (root/"body.psd2live").touch()
+            app=Mock(completed=root)
+            report=root/"Cubism/character.psd2live.json"
+            report.write_text(json.dumps(dict(warnings=["Generated Model: ArtMeshMouthOpen neutral pose deviates from PSD"])),"utf8")
+            self.assertEqual(playback.preview_source(app,"talk"),(root/"body.psd2live",root/"previews"/playback.MODEL/"talk"))
+            # Models made earlier, with their mouth pressed flat, keep the repaired copy.
+            report.write_text(json.dumps(dict(warnings=["Generated Model: ArtMeshMouth neutral pose deviates from PSD"])),"utf8")
+            self.assertTrue(playback.mouth_preview(root))
+
+    def test_an_opened_figure_gets_limbs_but_keeps_its_parts(self):
+        import studio
+        size,parts=figure()
+        app=studio.Studio.__new__(studio.Studio)
+        app.size,app.parts,app.seam_base,app.version,app.sealed_copy=size,parts,None,1,None
+        names=[p.name for p in parts]
+        self.assertIn("handwear left",[p.name for p in studio.Studio.rigged(app)])
+        self.assertEqual([p.name for p in app.parts],names)
+        app.seam_base=(1,parts,"Advanced")
+        self.assertIs(studio.Studio.rigged(app),app.parts)
+
+
+class PoseTests(unittest.TestCase):
+    def test_the_live_pose_matches_the_written_motion(self):
+        import motion_lab
+        params={"A":dict(id="A",min=-30,max=30,default=0),"B":dict(id="B",min=0,max=1,default=1)}
+        keys={0.:{},1.:{"A":20},2.:{"B":0}}
+        for mode in ("linear","smooth","hold"):
+            spec=motion_lab.interpolate(motion_lab.take("t",20,keys,params),mode)
+            for sample in spec["samples"]:
+                pose=motion_lab.pose_at(keys,params,mode,sample["time"])
+                for name,value in sample["values"].items():
+                    self.assertAlmostEqual(pose.get(name,params[name]["default"]),value,places=6)
+        self.assertEqual(motion_lab.pose_at({},params,"linear",1),{})
+
+
+class LimbTests(unittest.TestCase):
+    def names(self,size,parts):
+        import limbs
+        return [p.name for p in limbs.separate(size,parts)]
+
+    def test_arms_and_legs_get_sides_and_the_picture_stays(self):
+        import limbs
+        for hips in (False,True):
+            size,parts=figure(hips)
+            done=limbs.separate(size,parts)
+            # Joined legs leave the hips behind, so they can open.
+            self.assertEqual([p.name for p in done],["hips"]*hips+["legwear right","legwear left","footwear right","footwear left","topwear",
+                                                     "handwear right","handwear left","face"])
+            # The character's right side is on the left of the picture.
+            self.assertLess(done[hips].x,done[hips+1].x)
+            self.assertEqual(layers.render(size,done).tobytes(),layers.render(size,parts).tobytes())
+
+    def test_trousers_that_come_twice_become_one_pair_of_legs(self):
+        size,parts=figure(True)
+        again=layers.Part("bottomwear",parts[0].image.copy())
+        names=self.names(size,[parts[1],parts[0],again,*parts[2:]])
+        self.assertEqual(names[:5],["footwear right","footwear left","hips","legwear right","legwear left"])
+        self.assertNotIn("bottomwear",names)
+        # Legs move beneath a skirt, but not beneath a long one that hides them, nor out of shorts.
+        for bottom,shorts,wanted in ((62,False,"legwear left"),(90,False,"legwear"),(66,True,"legwear")):
+            skirt=Image.new("RGBA",size)
+            skirt.paste("blue",(22,50,42,bottom))
+            if shorts:
+                skirt.paste((0,0,0,0),(30,60,34,bottom))
+            names=self.names(size,[parts[1],parts[0],layers.Part("bottomwear",skirt),*parts[2:]])
+            self.assertIn(wanted,names)
+            self.assertIn("bottomwear",names)
+            self.assertNotIn("hips",names)
+            self.assertIn("handwear left",names)
+
+    def test_the_dark_line_between_the_legs_is_not_copied(self):
+        import limbs
+        from PIL import ImageDraw
+        size=(200,400)
+        image=Image.new("RGBA",size)
+        draw=ImageDraw.Draw(image)
+        draw.rectangle((60,150,140,380),fill="skyblue")
+        draw.rectangle((97,240,103,380),fill=(0,0,0,0))
+        draw.rectangle((99,205,101,240),fill="black")
+        legs=layers.Part("legwear",image)
+        line,top,crease=limbs.parting(legs,size)
+        self.assertAlmostEqual(top,240,delta=2)
+        self.assertAlmostEqual(crease,205,delta=2)
+        middle=limbs.hips(legs,size)
+        pixels=[c for n,c in middle.image.getcolors(100000) if c[3]>128]
+        self.assertGreater(min(c[2] for c in pixels),200)
+        left,right=limbs.split_legs(legs,size)
+        # Only above the line do both legs keep a strip.
+        self.assertFalse(((limbs.mask(left,size)>128)&(limbs.mask(right,size)>128))[210:].any())
+        self.assertTrue(((limbs.mask(left,size)>128)&(limbs.mask(right,size)>128))[180].any())
+
+    def test_a_hop_stays_on_the_canvas(self):
+        import limbs
+        bones={n+s:dict(head=[x,a],tail=[x,b]) for s,x in (("r",70),("l",130)) for n,a,b in (("leg_upper_",200,290),("leg_lower_",290,380))}
+        peak=max(v for _,v in limbs.ACTING["cheer"][3]["SkelHop"])
+        self.assertEqual(limbs.bounce(bones,(400,400),200),1)
+        self.assertEqual(limbs.bounce(bones,(400,400),8),0)
+        self.assertLessEqual(limbs.bounce(bones,(400,400),11)*.17*180*peak,3.01)
+        self.assertEqual(limbs.bounce({},(400,400),0),1)
+        hops=[max(k["value"] for c in limbs.gesture("cheer",None,h)["curves"] if c["parameter"]=="ParamSkelHop" for k in c["keys"]) for h in (1,.5)]
+        self.assertAlmostEqual(hops[0]/2,hops[1],3)
+
+    def test_limbs_take_back_what_the_ai_drew(self):
+        import limbs
+        size,raw=figure()
+        arms=raw[3].image.copy()
+        arms.paste("green",(20,30,30,60))  # Colour added under the jacket.
+        body=layers.Part("topwear",raw[2].image)
+        parts=[raw[0],raw[1],layers.Part("handwear",arms),body,raw[4]]
+        done=limbs.restore(size,parts,raw)
+        self.assertEqual(done[2].image.getchannel("A").crop((0,0,6,30)).getextrema(),(255,255))
+        self.assertLessEqual(done[2].x,14)
+        shown=Image.new("RGBA",size)
+        shown.paste(done[2].image,(done[2].x,done[2].y))
+        self.assertEqual(shown.getpixel((26,40))[3],0)
+        self.assertEqual(layers.render(size,done).getpixel((16,40)),layers.render(size,parts).getpixel((16,40)))
+        # A bust keeps every pixel.
+        bust=[p for p in parts if p.name not in ("legwear","footwear")]
+        self.assertTrue(all(a is b for a,b in zip(limbs.restore(size,bust,raw),bust)))
+
+    def test_other_poses_keep_their_layers(self):
+        for change in (dict(arms=((14,5,20,40),(44,30,50,60))),dict(arms=((14,30,50,36),)),dict(bottom=100,shoes=False)):
+            size,parts=figure(**change)
+            names=self.names(size,parts)
+            self.assertIn("legwear" if "bottom" in change else "handwear",names)
+        size,parts=figure()
+        bust=[p for p in parts if p.name not in ("legwear","footwear")]
+        self.assertEqual(self.names(size,bust),[p.name for p in bust])
+
+    def test_profiles_keep_limbs_apart(self):
+        import seams
+        size,parts=figure()
+        for profile,wanted in (("Simple",True),("Balanced",True),("Advanced",False)):
+            names=[p.name for p in seams.prepare(size,parts,profile)]
+            self.assertEqual("handwear left" in names and "legwear right" in names,wanted)
+
+    def test_clothes_do_not_grow_under_a_separate_arm(self):
+        import seams
+        def width(name):
+            body=layers.Part("topwear",Image.new("RGBA",(40,60),"red"),20,20)
+            arm=layers.Part(name,Image.new("RGBA",(30,60),"blue"),50,20)
+            return seams.pad_hidden((100,100),[body,arm],20)[0].image.width
+        self.assertGreater(width("neckwear"),width("handwear left"))
+
+    def test_a_detached_limb_is_noticed(self):
+        import limbs
+        body=Image.new("RGBA",(60,60))
+        body.paste("red",(5,5,30,50))
+        self.assertEqual(limbs.loose(body),0)
+        body.paste("red",(40,5,50,30))
+        self.assertGreater(limbs.loose(body),.1)
+
+    def test_own_motions_start_and_end_at_rest(self):
+        import limbs
+        for key in limbs.OWN:
+            clip=limbs.gesture(key)
+            for curve in clip["curves"]:
+                times=[k["time"] for k in curve["keys"]]
+                self.assertEqual(times,sorted(set(times)),(key,curve["parameter"]))
+                first,last=curve["keys"][0],curve["keys"][-1]
+                self.assertEqual((first["time"],last["time"]),(0,clip["duration"]))
+                self.assertAlmostEqual(first["value"],last["value"],3,(key,curve["parameter"]))
+                if not clip["loop"]:
+                    self.assertAlmostEqual(first["value"],float("Eye" in curve["parameter"] and "Open" in curve["parameter"]),3)
+        # A model gets only what it has.
+        few=limbs.gesture("wave",{"ParamAngleX","ParamEyeLOpen"})
+        self.assertEqual({c["parameter"] for c in few["curves"]},{"ParamAngleX","ParamEyeLOpen"})
+
+    def test_talking_blinks_moves_the_head_and_shuts_the_mouth(self):
+        import limbs
+        clip=limbs.gesture("talk")
+        self.assertFalse(clip["loop"])  # A repeating clip is exported as an idle motion.
+        lines={c["parameter"]:[k["value"] for k in c["keys"]] for c in clip["curves"]}
+        self.assertEqual(min(lines["ParamEyeLOpen"]),0)
+        self.assertGreater(max(lines["ParamAngleY"])-min(lines["ParamAngleY"]),4)
+        mouth=lines["ParamMouthOpenY"]
+        self.assertGreater(max(mouth),.7)
+        self.assertGreaterEqual(min(mouth),0)
+        self.assertGreater(sum(v<.1 for v in mouth),.1*len(mouth))
+
+    def test_a_sleeve_comes_apart_at_the_elbow(self):
+        import limbs
+        size=(200,300)
+        arm=layers.Part("handwear left",Image.new("RGBA",(40,200),"white"),80,50)
+        upper,fore=limbs.elbow(arm,size,dict(head=[100,60],tail=[100,150]))
+        self.assertEqual((upper.name,fore.name),("handwear left","forearm left"))
+        self.assertLess(upper.y+upper.image.height,165)
+        self.assertLess(fore.y,135)
+        self.assertEqual(layers.render(size,[upper,fore]).tobytes(),layers.render(size,[arm]).tobytes())
+        self.assertIsNone(limbs.elbow(arm,size,dict(head=[10,60],tail=[10,150])))
+
+    def test_failed_upgrade_keeps_the_model(self):
+        import json,limbs
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            cubism=folder/"Cubism"
+            cubism.mkdir()
+            (cubism/"nod.json").write_text(json.dumps(dict(Meta=dict(Duration=1),Curves=[1])),"utf8")
+            model=json.dumps(dict(FileReferences=dict(Motions=dict(Nod=[dict(File="nod.json")]))))
+            (cubism/"character.model3.json").write_text(model,"utf8")
+            size,parts=figure()
+            layers.save(folder/"character.psd",size,parts)
+            with patch.object(limbs,"project",side_effect=RuntimeError("failed")),self.assertRaises(RuntimeError):
+                limbs.extend(folder,folder/"character.psd",cubism,75,False)
+            self.assertEqual((cubism/"character.model3.json").read_text("utf8"),model)
+            self.assertEqual(limbs.project_for(folder),folder/"character.psd")
+
+    def test_new_models_get_eight_motions(self):
+        import limbs,motion
+        class Server:
+            """Remembers the clips of the project it saves."""
+            state,made=None,[]
+            def __init__(self,store):
+                self.clips=[]
+            def __enter__(self):
+                return self
+            def __exit__(self,*_):
+                pass
+            def refresh(self):
+                pass
+            def call(self,name,**request):
+                if name=="skeleton_get":
+                    return dict(spec=dict(bones=[dict(id=f"{b}_{s}",drawables=["x"],head=[0,0],tail=[0,1]) for b in ("arm_upper","leg_upper") for s in "lr"]))
+                return dict(entries=[],items=[])
+            def edit(self,name,**request):
+                if name=="motion_put":
+                    self.clips.append(request["clip"]["name"])
+                elif name=="project_save_as":
+                    Path(request["path"]).touch()
+                    Server.made=self.clips
+        names={v:k for k,v in {**limbs.BASIC,**limbs.NATIVE}.items()}
+        eight={"idle","nod","shake","talk","headtilt","shy","wave","cheer"}
+        self.assertEqual(eight,motion.CLIPS.keys()-set(motion.RETIRED))
+        with tempfile.TemporaryDirectory() as tmp,patch("rig_project.Server",Server):
+            size,parts=figure()
+            source=Path(tmp)/"character.psd"
+            layers.save(source,size,limbs.separate(size,parts))
+            limbs.project(source,Path(tmp)/"a.psd2live")
+            self.assertEqual({names[n] for n in Server.made},{"headtilt","shy","wave","cheer","talk"})
+            # A model made earlier can still play what it has.
+            self.assertEqual(limbs.project(source,Path(tmp)/"b.psd2live",wanted="crouch"),["crouch"])
+
+    def test_the_blink_motion_goes_but_eyes_still_blink(self):
+        import json,motion
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp)
+            for name in ("nod.json","blink.json"):
+                (tmp/name).write_text("{}","utf8")
+            groups=[dict(Target="Parameter",Name="EyeBlink",Ids=["ParamEyeLOpen"])]
+            (tmp/"character.model3.json").write_text(json.dumps(dict(Groups=groups,FileReferences=dict(Motions=dict(
+                Nod=[dict(File="nod.json")],Blink=[dict(File="blink.json")])))),"utf8")
+            (tmp/"character.vtube.json").write_text(json.dumps(dict(Hotkeys=[dict(File="nod.json"),dict(File="blink.json")])),"utf8")
+            for _ in range(2):
+                motion.drop_blink(tmp)
+                model=json.loads((tmp/"character.model3.json").read_text("utf8"))
+                self.assertEqual((list(model["FileReferences"]["Motions"]),model["Groups"]),(["Nod"],groups))
+                self.assertEqual(json.loads((tmp/"character.vtube.json").read_text("utf8"))["Hotkeys"],[dict(File="nod.json")])
+                self.assertEqual(((tmp/"nod.json").exists(),(tmp/"blink.json").exists()),(True,False))
+
+    def test_both_idle_motions_are_listed(self):
+        import json,motion
+        with tempfile.TemporaryDirectory() as tmp:
+            cubism=Path(tmp)/"Cubism"
+            cubism.mkdir()
+            for name in ("a.json","character.idleCute2.motion3.json"):
+                (cubism/name).write_text(json.dumps(dict(Meta=dict(Duration=2),Curves=[1])),"utf8")
+            (cubism/"character.model3.json").write_text(json.dumps(dict(FileReferences=dict(Motions=dict(
+                Idle=[dict(File="a.json"),dict(File="character.idleCute2.motion3.json")])))),"utf8")
+            self.assertEqual(motion.catalog(Path(tmp)),dict(idle=2.,idlecute=2.))
 
 
 if __name__ == "__main__":

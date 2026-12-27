@@ -61,16 +61,22 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
     closed=solid.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
     interior=joints.inside(closed,crack+1) if crack else Image.new("L",size)
     covered=Image.new("L",size)
+    # Without separate arms and legs. What grows under those shows when they lift.
+    still=Image.new("L",size)
     result=[]
     safe={"topwear","handwear","neck","face","ears","back hair","front hair","hood back",
           "legwear","bottomwear","neckwear","headwear","footwear"}
+    if any(p.name.strip().lower() in ("hood back","headwear hood") for p in parts):
+        safe.discard("back hair")  # The hood closes the gap. Hair below the collar would show beside it.
     for p in reversed(parts):
         result.append(p)
         if not p.visible or not p.opacity:
             continue
         alpha=p.image.getchannel("A")
-        key=p.name.strip().lower()
-        reach=max(radius if key in safe or every and key not in FEATURES else 0,0 if key in FEATURES else crack)
+        key=layers.kind(p.name)
+        # A limb of its own lifts, and added colour would show.
+        limb=key!=p.name.strip().lower()
+        reach=0 if limb else max(radius if key in safe or every and key not in FEATURES else 0,0 if key in FEATURES else crack)
         if reach and p.opacity==255:
             x,y=p.x-reach,p.y-reach
             box=x,y,p.x+p.image.width+reach,p.y+p.image.height+reach
@@ -81,7 +87,7 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
             data=np.array(ImageOps.expand(p.image,reach))
             ring=np.asarray(ImageOps.expand(alpha.point(lambda v:255 if v else 0),reach)
                             .filter(ImageFilter.MaxFilter(2*crack+1)))>0 if crack else np.zeros(cover.shape,bool)
-            cover&=(above>=250)|ring
+            cover&=(np.asarray(still.crop(box))>=250)|ring
             if cover.any():
                 filled=data[:,:,3]>192
                 soft=cover & filled & (data[:,:,3]<255)
@@ -113,11 +119,16 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
         effective=alpha if p.opacity==255 else alpha.point(lambda v:v*p.opacity//255)
         rect=(p.x,p.y,p.x+alpha.width,p.y+alpha.height)
         covered.paste(ImageChops.screen(covered.crop(rect),effective),(p.x,p.y))
+        if not limb:
+            still.paste(ImageChops.screen(still.crop(rect),effective),(p.x,p.y))
     return result[::-1]
 
 
 def prepare(size,parts,profile,settings=None,reference=None,return_pair=False):
     cfg=settings or joints.DEFAULT
+    if profile!="Advanced":
+        from limbs import separate
+        parts=separate(size,parts)  # Separate arms and legs do not merge into the clothes.
     # Close soft cuts first. Merging two layers would bake the thin line into one.
     grouped=group(pad_hidden(size,parts,0),profile)
     if profile=="Advanced":
@@ -172,13 +183,18 @@ def attenuate(template,percent):
 
 
 def render(source,clip,dest,percent,fps):
+    import limbs
     import rigging
+    source,dest=Path(source),Path(dest)
+    if source.suffix.lower()==".psd2live" or clip in limbs.OWN:
+        limbs.render(source,clip,dest,percent,fps)
+        return
     def run(*args):
         subprocess.run([rigging.JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
             "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt",*args,"--lang","en"],
-            cwd=rigging.ROOT,check=True)
+            cwd=rigging.ROOT,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
     if percent==100:
-        run("export",source,"--target","png-sequence","--output",dest,"--set","size=512",
+        run("export",source,"--target","png-sequence","--output",dest,"--set",f"size={rigging.PREVIEW}",
             "--set","fps="+str(fps),"--set","clip="+clip)
         return
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -189,7 +205,7 @@ def render(source,clip,dest,percent,fps):
         attenuate(template,percent)
         spec.write_text(json.dumps(template),"utf8")
         run("animation","apply-template",source,spec,project)
-        run("export",project,"--target","png-sequence","--output",dest,"--set","size=512",
+        run("export",project,"--target","png-sequence","--output",dest,"--set",f"size={rigging.PREVIEW}",
             "--set","fps="+str(fps),"--set","clip=AdjustedMotion")
 
 

@@ -49,6 +49,8 @@ from playback import Playback, write_clip
 from workspace import after, application, button, label, layout, pixmap, prompt, speak, stack
 from language import Raw, tr
 
+VERSION="2.1.1"
+
 
 class Studio(Playback,Creation,Q.QMainWindow):
     direct=direct
@@ -59,7 +61,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Image2Live.Live2D.Studio")
         self.setWindowIcon(QtGui.QIcon(str(Path(__file__).with_name("image2live.ico"))))
-        self.setWindowTitle("Image2Live for Live2D   /   0.5")
+        self.setWindowTitle("Image2Live for Live2D   /   "+VERSION)
         self.configs = external.settings()
         self.folder = Path.home()
         self.tool_pages = []
@@ -68,7 +70,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.joint_settings=joints.DEFAULT.copy()
         self.profile="Balanced"
         self.motion_percent=75
-        self.version=0
+        self.version=self.latest=0
+        self.rigs={}
         self.job = self.origin = self.project = self.phase = self.saving = None
         self.photo = self.drag_at = self.timer = None
         self.sprite = (0,0,0,0)
@@ -115,6 +118,17 @@ class Studio(Playback,Creation,Q.QMainWindow):
         # Names do not change the pixels.
         return [copy(q) if q.name==p.name else layers.Part(p.name,q.image,q.x,q.y,q.visible,q.opacity)
                 for p,q in zip(self.parts,self.sealed_copy[1])]
+
+    def rigged(self):
+        """What the model is made of. Arms and legs of an opened file come apart where the pose allows."""
+        if len(self.parts)<2 or self.seam_base and self.seam_base[0]==self.version:
+            return self.sealed()
+        import limbs
+        import seams
+        parts=limbs.separate(self.size,[copy(p) for p in self.parts])
+        if [p.name for p in parts]==[p.name for p in self.parts]:
+            return self.sealed()
+        return seams.seal(self.size,parts)
 
     def seal_soon(self):
         """Close the seams of the picture on screen without delaying the edit."""
@@ -163,22 +177,28 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.seal_soon()
         return image
 
+    def touch(self):
+        """Give the changed parts a version of their own. Undo returns to an earlier one."""
+        self.latest=max(self.latest,self.version)+1
+        self.version=self.latest
+
     def snapshot(self):
-        return [copy(p) for p in self.parts],self.idx,self.dirty
+        return [copy(p) for p in self.parts],self.idx,self.version,self.seam_base,self.joint_reference
 
     def record(self,visual=True):
-        if visual:
-            self.version+=1
         self.past.append(self.snapshot())
         self.past=self.past[-30:]
         self.future.clear()
+        if visual:
+            self.touch()
 
     def restore(self,src,dest):
         if src:
+            self.drag_at=None  # A drag that is still held must not move the restored part.
             dest.append(self.snapshot())
-            self.version+=1
-            self.parts,self.idx,self.dirty=src.pop()
+            self.parts,self.idx,self.version,self.seam_base,self.joint_reference=src.pop()
             self.dirty=True
+            self.return_to_rig()
             self.refresh()
 
     def undo(self):
@@ -218,7 +238,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.joint_reference=None
         self.plate=plate
         self.plate_cache=None
-        self.version+=1
+        self.touch()
+        self.rigs={}
         self.completed=self.rig_version=self.part_motion=self.motion_setup=None
         self.available={}
         if self.play:
@@ -390,7 +411,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.drag_at=x,y,a,b,True
             self.workflow()
         self.part.x,self.part.y=a+dx,b+dy
-        self.version+=1
+        self.touch()
         self.dirty=True
         self.draw()
 

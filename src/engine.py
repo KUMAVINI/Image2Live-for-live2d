@@ -26,7 +26,8 @@ MARK = BASE/"verified-v1.json"
 
 
 def run(*args,**kw):
-    subprocess.run([str(a) for a in args],check=True,**kw)
+    # The app has no console. Without the flag every tool would open a black window.
+    subprocess.run([str(a) for a in args],check=True,creationflags=subprocess.CREATE_NO_WINDOW,**kw)
 
 
 def progress(msg):

@@ -8,6 +8,7 @@ PSD 읽기¦Reading PSD¦PSDを読み込み中
 MOC3 출력¦Writing MOC3¦MOC3を出力中
 CMO3 저장¦Saving CMO3¦CMO3を保存中
 모델 검증 완료¦Model checked¦モデルの検証完了
+관절과 모션 추가¦Adding joints and motions¦関節とモーションを追加中
 작업 중단 중…¦Stopping…¦作業を中断中…
 작업 중단에 실패했어요. 다시 시도하세요.¦Could not stop the work. Please try again.¦作業を中断できませんでした。もう一度お試しください。
 제작을 중단했습니다. 완료되지 않은 결과는 적용하지 않았어요.¦Stopped. Unfinished results were not applied.¦制作を中断しました。未完成の結果は適用していません。
@@ -56,12 +57,7 @@ rigging.log 확인¦check rigging.log¦rigging.logを確認
 리깅에 실패했습니다. PSD와 LMS는 보존했습니다.\n파츠 조정 후 다시 리깅할 수 있어요.¦Rigging failed. The PSD and LMS were kept.\nAdjust the parts and rig again.¦リギングに失敗しました。PSDとLMSは残しています。\nパーツを調整して再リギングできます。
 \n\n결과 폴더를 열까요?¦Open the result folder?¦結果フォルダーを開きますか？
 PSD2Live 설치 완료   ·   자동 리깅을 사용할 수 있어요.¦PSD2Live installed   ·   Automatic rigging is ready.¦PSD2Liveのインストール完了   ·   自動リギングを使えます。
-입 모양¦mouth shapes¦口の形
-시선 연결¦eye tracking¦視線の連動
-그리기 순서¦drawing order¦描画順
-경고 {#}건¦{} warnings¦警告{}件
-경고 {#}건 {}¦{} warnings: {}¦警告{}件 {}
-CMO3 · MOC3 생성 완료¦CMO3 · MOC3 created¦CMO3 · MOC3の作成完了
+모델 완성¦Model ready¦モデル完成
 모델 저장 완료¦Model saved¦モデルの保存完了
 AI 설치¦AI Setup¦AIインストール
 캐릭터 한 명이 그려진 그림을 선택하세요¦Choose a picture of a single character¦キャラクターが1人だけの絵を選んでください
@@ -207,6 +203,7 @@ AI 배경 제거 실패 · 다른 모델이나 기본 모드로 다시 시도하
 새로 분리¦Separate Again¦新しく分離
 모델 파라미터 확인¦Checking model parameters¦モデルのパラメーターを確認
 파일 변환¦Converting files¦ファイル変換
+움직임 설정 적용¦Applying movement settings¦動きの設定を適用
 템플릿 저장¦Save Template¦テンプレート保存
 키프레임 기록¦Recording keyframes¦キーフレームを記録
 템플릿 적용¦Apply Template¦テンプレート適用
@@ -241,17 +238,12 @@ AI 준비 완료¦AI ready¦AIの準備完了
 모션 고르기¦Choose a Motion¦モーションを選ぶ
 모션 보관함¦Motion Library¦モーション保管庫
 모델을 만들면 PSD2Live가 제공하는 동작을 여기서 고를 수 있어요.\n\n① 원하는 모션 선택\n② 길이와 반복 조절\n③ GIF 저장¦Create a model to choose from the motions PSD2Live provides.\n\n① Choose a motion\n② Set the length and repeats\n③ Save a GIF¦モデルを作成すると、PSD2Liveが用意する動作をここで選べます。\n\n① モーションを選択\n② 長さと繰り返しを調整\n③ GIFを保存
-고개를 두 번 끄덕여 줘¦nod twice¦2回うなずいて
-모션 찾기¦Find Motion¦探す
 무한¦∞¦無限
 적용¦Apply¦適用
 길이(초)¦Length¦長さ(秒)
 반복¦Loops¦反復
 {#}초 ✓¦{}s ✓¦{}秒 ✓
 {#}초 ▶¦{}s ▶¦{}秒 ▶
-예시   2초 동안 고개를 두 번 끄덕여 줘¦Example   nod twice in 2 seconds¦例   2秒で2回うなずいて
-로컬 AI가 원본 모션을 찾고 있어요…¦The local AI is looking for a motion…¦ローカルAIが元のモーションを探しています…
-로컬 AI 서버와 포트를 확인하세요.¦Check the local AI server and port.¦ローカルAIサーバーとポートを確認してください。
 {}   ·   {#}초 × {#}회¦{}   ·   {}s × {}¦{}   ·   {}秒 × {}回
 한 번 {#}초  ×  {#}회   ·   총 {#}초¦{}s once  ×  {}   ·   {}s total¦1回{}秒  ×  {}回   ·   合計{}秒
 한 번 {#}초   ·   계속 반복¦{}s once   ·   repeats endlessly¦1回{}秒   ·   繰り返し続ける
@@ -269,13 +261,25 @@ AI 준비 완료¦AI ready¦AIの準備完了
 고개를 좌우로 흔들기¦Turn left and right¦頭を左右に振る
 말하기¦Talk¦話す
 입을 움직이며 대화¦Move the mouth¦口を動かして会話
-예시처럼 원하는 동작을 적어 주세요.¦Describe a motion, as in the example.¦例のように、したい動作を書いてください。
-원하는 동작만 짧게 적어 주세요.¦Describe only the motion you want, briefly.¦したい動作だけを短く書いてください。
-일치하는 원본 모션이 없어요. 목록을 확인하세요.¦No motion matches. Check the list.¦一致するモーションがありません。一覧を確認してください。
-한 번에 모션 하나만 선택해 주세요.¦Choose one motion at a time.¦一度に1つのモーションだけを選んでください。
-한 번에 0.2~60초, 반복은 1~20회로 지정하세요.¦Set 0.2–60 seconds per play and 1–20 repeats.¦1回0.2〜60秒、繰り返しは1〜20回で指定してください。
-모델 서버 응답을 확인하세요.¦Check the response of the model server.¦モデルサーバーの応答を確認してください。
-모델에서 일치하는 동작을 찾지 못했어요.¦The model did not find a matching motion.¦モデルが一致する動作を見つけられませんでした。
+갸웃¦Head tilt¦首かしげ
+고개를 옆으로 기울이기¦Tilt the head to the side¦頭を横に傾ける
+살랑살랑¦Sway¦ゆらゆら
+몸을 좌우로 흔들기¦Sway from side to side¦体を左右に揺らす
+귀여운 대기¦Cute idle¦かわいい待機
+몸을 가볍게 흔들며 대기¦Idle with a light sway¦軽く揺れながら待機
+수줍음¦Shy¦照れ
+수줍게 고개 숙이기¦Lower the head shyly¦照れてうつむく
+손 흔들기¦Wave¦手を振る
+한 손을 들어 인사¦Raise a hand and wave¦片手を上げて挨拶
+환호¦Cheer¦バンザイ
+두 손을 들고 기뻐하기¦Cheer with both hands up¦両手を上げて喜ぶ
+웅크리기¦Crouch¦しゃがむ
+무릎을 굽혔다 펴기¦Bend the knees and rise¦膝を曲げて伸ばす
+중심 이동¦Lean¦重心移動
+한쪽 다리에 기대기¦Shift the weight to one leg¦片足に重心を移す
+다리 차기¦Leg kick¦足を蹴る
+발끝으로 가볍게 차기¦Kick lightly with one foot¦つま先で軽く蹴る
+파일이 손상됐거나 읽을 수 없는 형식입니다.¦The file is damaged or in a format that cannot be read.¦ファイルが壊れているか、読み込めない形式です。
 {} ~ {} 범위의 숫자를 입력하세요. ({})¦Enter a number from {} to {}. ({})¦{}〜{}の範囲の数字を入力してください。({})
 모션 이름을 1~64자로 입력하세요.¦Enter a motion name of 1–64 characters.¦モーション名を1〜64文字で入力してください。
 0초와 0.2초 이후에 자세를 각각 추가하세요.¦Add one pose at 0 seconds and another at 0.2 seconds or later.¦0秒と0.2秒以降に、それぞれポーズを追加してください。
@@ -294,6 +298,31 @@ AI 준비 완료¦AI ready¦AIの準備完了
 입꼬리¦Mouth corners¦口角
 호흡¦Breath¦呼吸
 몸 좌우¦Body X¦体の左右
+왼눈 웃기¦Left eye smile¦左目の笑み
+오른눈 웃기¦Right eye smile¦右目の笑み
+왼눈썹 높이¦Left brow height¦左眉の高さ
+오른눈썹 높이¦Right brow height¦右眉の高さ
+왼눈썹 기울기¦Left brow tilt¦左眉の傾き
+오른눈썹 기울기¦Right brow tilt¦右眉の傾き
+볼 부풀리기¦Puffed cheeks¦頬をふくらませる
+몸 위아래¦Body up and down¦体の上下
+왼팔 위쪽¦Left arm¦左腕
+왼팔 아래쪽¦Left lower arm¦左前腕
+왼손¦Left hand¦左手
+오른팔 위쪽¦Right arm¦右腕
+오른팔 아래쪽¦Right lower arm¦右前腕
+오른손¦Right hand¦右手
+상체¦Torso¦上半身
+하체¦Hips¦下半身
+왼다리 위쪽¦Left thigh¦左もも
+왼다리 아래쪽¦Left shin¦左すね
+왼발¦Left foot¦左足
+오른다리 위쪽¦Right thigh¦右もも
+오른다리 아래쪽¦Right shin¦右すね
+오른발¦Right foot¦右足
+앉기¦Crouch¦しゃがむ
+체중 옮기기¦Weight shift¦重心移動
+뛰기¦Hop¦ジャンプ
 몸 기울기¦Body tilt¦体の傾き
 키프레임¦Keyframes¦キーフレーム
 조절할 수 있는 파라미터가 없습니다.¦There are no adjustable parameters.¦調整できるパラメーターがありません。
@@ -308,6 +337,11 @@ AI 준비 완료¦AI ready¦AIの準備完了
 직선¦Linear¦直線
 부드럽게¦Smooth¦なめらか
 유지 후 전환¦Hold, then switch¦保持してから切り替え
+자세 미리보기를 준비하고 있어요.¦Preparing the pose preview.¦ポーズのプレビューを準備しています。
+자세 미리보기를 열지 못했어요. 키 편집은 그대로 할 수 있어요.¦Could not open the pose preview. You can still edit the keys.¦ポーズのプレビューを開けませんでした。キーの編集はそのまま続けられます。
+키를 두 개 이상 추가하면 움직임을 볼 수 있어요.¦Add two or more keys to see the movement.¦キーを2つ以上追加すると動きを確認できます。
+▶ 움직임 보기¦▶ Show Movement¦▶ 動きを見る
+■ 정지¦■ Stop¦■ 停止
 키 사이 움직임¦Between keys¦キー間の動き
       {#} 초      ·    {#}개 변경¦{} s      ·    {} changed¦{} 秒      ·    {}個変更
 {#} 초      ·    {#}개 변경¦{} s      ·    {} changed¦{} 秒      ·    {}個変更
@@ -591,7 +625,6 @@ PSD2Live에서 {} 모션을 렌더링하고 있어요. 모델 파일은 이미 �
 {#}장¦{} frames¦{}枚
 미리보기 생성 실패 · ¦Could not create the preview¦プレビューの作成に失敗
 외부 도구¦External Tools¦外部ツール
-모션 검색¦Motion Search¦モーション検索
 라이선스¦License¦ライセンス
 환경 설정¦Settings¦環境設定
 설정¦Settings¦設定
@@ -649,9 +682,6 @@ See-through 저장소 폴더¦See-through repository folder¦See-throughリポ�
 선택¦Browse¦選択
 사용자 설치 모델¦Your own models¦自分で入れたモデル
 BF16은 그룹 오프로딩을 사용합니다.¦BF16 uses group offloading.¦BF16はグループオフロードを使います。
-로컬 AI 서버 포트  ·  선택 사항¦Local AI server port  ·  optional¦ローカルAIサーバーのポート  ·  任意
-예: 1234¦e.g. 1234¦例: 1234
-비워 두면 키워드로만 찾습니다. 입력한 요청은 키워드가 일치하지 않을 때만 127.0.0.1의 서버에 전달됩니다. 기존 모션 중에서만 선택합니다.¦If empty, only keywords are used. Your request goes to the server at 127.0.0.1 only when no keyword matches, and it only picks an existing motion.¦空の場合はキーワードだけで探します。入力した依頼は、キーワードが一致しないときだけ127.0.0.1のサーバーに送られます。既存のモーションからのみ選びます。
 자체 코드는 GPL-3.0-only에 따라 수정·재배포할 수 있으며 보증 없이 제공됩니다. 외부 도구와 모델에는 별도의 조건이 적용됩니다.¦This app's own code may be modified and redistributed under GPL-3.0-only and comes without warranty. External tools and models have their own terms.¦独自コードはGPL-3.0-onlyに従って改変·再配布でき、無保証で提供されます。外部ツールとモデルには別の条件が適用されます。
 고지문 열기¦Open notice¦告知文を開く
 GPL 전문¦Full GPL Text¦GPL全文
@@ -659,8 +689,6 @@ GPL 전문¦Full GPL Text¦GPL全文
 소스 저장소 ↗¦Source Repository ↗¦ソースリポジトリー ↗
 {} 조건¦{} terms¦{}の条件
 {} 조건 ↗¦{} terms ↗¦{}の条件 ↗
-포트 확인¦Check the port¦ポートを確認
-1~65535 사이의 포트 번호를 입력하세요.¦Enter a port number from 1 to 65535.¦1〜65535のポート番号を入力してください。
 설정을 저장했어요.¦Settings saved.¦設定を保存しました。
 저장¦Save¦保存
 설정에서 PSD2Live를 설치해 주세요.¦Install PSD2Live in the settings.¦設定でPSD2Liveをインストールしてください。

@@ -1,9 +1,13 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Model-aware keyframe authoring and PSD2Live project tools."""
+import base64
 import json
 import os
 import shutil
+import tempfile
+import threading
+import time as clock
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets as Q
@@ -11,7 +15,8 @@ from PySide6.QtCore import Qt
 import panels as mb
 
 import director
-import rigging
+import limbs
+import rig_project
 import themes as T
 from language import tr
 from workspace import (Dial, Radios, box, button, check, clear, entry, label, line_pen, row, spin, stack)
@@ -64,10 +69,30 @@ def interpolate(spec,curve):
     return dict(spec,samples=result)
 
 
+def pose_at(keys,params,mode,t):
+    """The pose between two keys, as interpolate() writes it."""
+    times=sorted(keys)
+    if not times:
+        return {}
+    before=max((k for k in times if k<=t),default=times[0])
+    after=min((k for k in times if k>t),default=before)
+    a,b=keys[before],keys[after]
+    u=max(0.,(t-before)/(after-before)) if after>before else 0.
+    u=u*u*(3-2*u) if mode=="smooth" else 0. if mode=="hold" else u
+    first=lambda pose,k:pose.get(k,params[k]["default"])
+    return {k:first(a,k)+(first(b,k)-first(a,k))*u for k in a.keys()|b.keys() if k in params}
+
+
 NAMES={"Angle X":"고개 좌우","Angle Y":"고개 위아래","Angle Z":"고개 기울기",
        "Cheek":"볼 홍조","Gloom":"그늘","Left Eye Open":"왼눈 뜨기","Right Eye Open":"오른눈 뜨기",
        "EyeBall X":"시선 좌우","EyeBall Y":"시선 위아래","Mouth Open":"입 벌리기",
-       "Mouth Form":"입꼬리","Breath":"호흡","Body Angle X":"몸 좌우","Body Angle Z":"몸 기울기"}
+       "Mouth Form":"입꼬리","Breath":"호흡","Body Angle X":"몸 좌우","Body Angle Z":"몸 기울기",
+       "Eye L Smile":"왼눈 웃기", "Eye R Smile":"오른눈 웃기", "Left Brow Y":"왼눈썹 높이", "Right Brow Y":"오른눈썹 높이",
+       "Brow L Angle":"왼눈썹 기울기", "Brow R Angle":"오른눈썹 기울기", "Cheek Puff":"볼 부풀리기", "Body Angle Y":"몸 위아래",
+       "Left Upper arm":"왼팔 위쪽", "Left Forearm":"왼팔 아래쪽", "Left Hand":"왼손", "Right Upper arm":"오른팔 위쪽",
+       "Right Forearm":"오른팔 아래쪽", "Right Hand":"오른손", "Upper body":"상체", "Lower body":"하체",
+       "Left Thigh":"왼다리 위쪽", "Left Shin":"왼다리 아래쪽", "Left Foot":"왼발", "Right Thigh":"오른다리 위쪽",
+       "Right Shin":"오른다리 아래쪽", "Right Foot":"오른발", "Crouch":"앉기", "Weight Shift":"체중 옮기기", "Hop":"뛰기"}
 
 
 def listing(items=()):
@@ -122,8 +147,79 @@ class Curve(Q.QWidget):
         p.end()
 
 
+class PoseView(Q.QWidget):
+    """The model in the pose being edited. PSD2Live draws it in the background."""
+    arrived=QtCore.Signal(bytes,str)
+
+    def __init__(self,page,source,size):
+        super().__init__()
+        self.page,self.source,self.size_=page,Path(source),size
+        self.picture=None
+        self.note="자세 미리보기를 준비하고 있어요."
+        self.wanted={}
+        self.changed=threading.Event()
+        self.changed.set()
+        self.setMinimumSize(200,200)
+        self.arrived.connect(self.receive)
+        threading.Thread(target=self.work,daemon=True).start()
+
+    def ask(self,pose):
+        """Only the newest pose is drawn, so dragging never queues up."""
+        self.wanted=dict(pose)
+        self.changed.set()
+
+    def work(self):
+        try:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,rig_project.Server(Path(tmp)/"store") as server:
+                server.refresh()
+                if self.source.suffix.lower()==".psd":
+                    server.edit("project_import_psd",path=str(self.source.resolve()))
+                else:
+                    server.edit("project_open",path=str(self.source.resolve()))
+                view=dict(mode="canvas_rect",left=0,top=0,width=self.size_[0],height=self.size_[1])
+                while not self.page.closed:
+                    if not self.changed.wait(.2):
+                        continue
+                    self.changed.clear()
+                    reply=server.rpc("tools/call",dict(name="view_render_model",arguments=dict(
+                        request=dict(parameters=self.wanted,viewport=view,target_long_edge=720))))
+                    data=next((c["data"] for c in reply["content"] if c["type"]=="image"),None)
+                    if data is None:
+                        raise RuntimeError("PSD2Live returned no picture")
+                    self.arrived.emit(base64.b64decode(data),"")
+        except Exception as err:
+            # The page may be gone. Keys can still be edited without the picture.
+            try:
+                self.arrived.emit(b"",str(err))
+            except RuntimeError:
+                pass
+
+    def receive(self,data,error):
+        if data:
+            self.picture=QtGui.QImage.fromData(data)
+        else:
+            print("Pose preview:",error,flush=True)
+            self.note="자세 미리보기를 열지 못했어요. 키 편집은 그대로 할 수 있어요."
+            self.picture=None
+        self.update()
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform)
+        p.fillRect(self.rect(),QtGui.QColor(T.STAGE))
+        if self.picture is None:
+            p.setPen(QtGui.QColor(T.DIM))
+            p.drawText(self.rect().adjusted(16,16,-16,-16),Qt.AlignmentFlag.AlignCenter|Qt.TextFlag.TextWordWrap,tr(self.note))
+        else:
+            size=self.picture.size().scaled(self.size(),Qt.AspectRatioMode.KeepAspectRatio)
+            p.drawImage(QtCore.QRect((self.width()-size.width())//2,(self.height()-size.height())//2,size.width(),size.height()),self.picture)
+        p.end()
+
+
 def compose(app,source,data):
-    params={p["id"]:p for p in data["parameters"] if p["min"]<p["max"]}
+    order={name:i for i,name in enumerate(NAMES)}
+    # Parameters people pose by hand come first.
+    params={p["id"]:p for p in sorted(data["parameters"],key=lambda p:order.get(p["name"],len(order))) if p["min"]<p["max"]}
     if not params:
         mb.showwarning("키프레임","조절할 수 있는 파라미터가 없습니다.",parent=app)
         return
@@ -150,6 +246,8 @@ def compose(app,source,data):
     body.addWidget(left)
     right=box()
     body.addWidget(right,1)
+    scene=PoseView(win,source,app.size)
+    body.addWidget(scene,1)
     time=spin(1.,0,60,.1,3)
     row(left.column,label("시간 (초)"),(time,1))
     timeline=listing()
@@ -166,6 +264,7 @@ def compose(app,source,data):
     value.setMinimumWidth(90)
     curve=Radios([("linear","직선"),("smooth","부드럽게"),("hold","유지 후 전환")],"linear",lambda:graph.update())
     row(top,label("키 사이 움직임","dim"),*curve.items.values(),None,spacing=12)
+    between=top.itemAt(top.count()-1).layout()
     status=label("","dim",elide=True)
 
     def pick(position):
@@ -174,6 +273,34 @@ def compose(app,source,data):
             times=sorted(keys)
             timeline.setCurrentRow(min(range(len(times)),key=lambda i:abs(times[i]-t)))
             load_pose()
+    started=None
+    ticker=QtCore.QTimer(win)
+    ticker.setInterval(40)
+    def step():
+        end=max(keys,default=0)
+        if end<=0:
+            play()
+            return
+        scene.ask(pose_at(keys,params,curve.get(),(clock.monotonic()-started)%end))
+    ticker.timeout.connect(step)
+    def play():
+        """Move through the keys without rendering anything first."""
+        nonlocal started
+        if ticker.isActive():
+            ticker.stop()
+            scene.ask(pose)
+        elif max(keys,default=0)>0:
+            started=clock.monotonic()
+            ticker.start()
+        else:
+            status.setText("키를 두 개 이상 추가하면 움직임을 볼 수 있어요.")
+        player.setText("■ 정지" if ticker.isActive() else "▶ 움직임 보기")
+    player=button("▶ 움직임 보기",play)
+    def show_pose():
+        if ticker.isActive():
+            play()
+        else:
+            scene.ask(pose)
     graph=Curve(lambda:(keys,params.get(current),curve.get()),pick)
     stack(top,graph,status)
 
@@ -201,6 +328,7 @@ def compose(app,source,data):
         else:
             pose[current]=v
         show(v)
+        show_pose()
         status.setText("현재 자세에서 변경한 값 "+str(len(pose))+"개    ·    키 추가로 확정하세요.")
 
     def select(*_):
@@ -250,6 +378,7 @@ def compose(app,source,data):
             time.setValue(t)
             pose.clear()
             pose.update(keys[t])
+            show_pose()
             select()
             status.setText("선택한 키를 수정하거나 시간을 바꿔 복사할 수 있어요.")
 
@@ -268,6 +397,7 @@ def compose(app,source,data):
 
     def reset_pose():
         pose.clear()
+        show_pose()
         select()
 
     def save(render):
@@ -311,6 +441,7 @@ def compose(app,source,data):
         load_pose()
         saved=document()
 
+    between.addWidget(player)
     row(right.column,(dial,1),value,button("자세 초기화",reset_pose))
     row(left.column,(button("＋ 키 추가 / 수정",add,True),1),button("삭제",remove))
     search.textChanged.connect(filter_tracks)
@@ -346,7 +477,7 @@ def project(app):
             data=json.loads(path.read_text("utf8"))
             return Path(data["project"]),data["clip"]
         return app.custom_folder/"motion.psd2live","Audio Lip Sync"
-    return rigging.source_for(app.completed),app.clip if app.clip and app.clip!="parts" else "idle"
+    return limbs.project_for(app.completed),app.clip if app.clip and app.clip!="parts" else "idle"
 
 
 def open_tool(app,page,source=None):
@@ -359,7 +490,7 @@ def open_tool(app,page,source=None):
     if not app.rigger(lambda:open_tool(app,page,source)):
         return
     if source is None:
-        source=rigging.source_for(app.completed) if page==compose else project(app)[0]
+        source=limbs.project_for(app.completed) if page==compose else project(app)[0]
     if not source.is_file():
         mb.showwarning("프로젝트 확인","원본 파일을 찾을 수 없어요.\n"+str(source),parent=app)
         return
@@ -554,7 +685,7 @@ def native_export(app):
             value=read()
             options[key]=str(value).lower() if isinstance(value,bool) else value
         if k in RASTER or k=="psd-pose":
-            options["clip"]=clip
+            options["clip"]=limbs.clip_name(source,clip)
         import setup_tools
         auto=False
         if k in MEDIA:

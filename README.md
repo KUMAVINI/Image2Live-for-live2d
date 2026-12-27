@@ -132,7 +132,6 @@ For a bright interface, choose **Monochrome Paper** and press **Save**.
 | **General** | Choose a theme card: Monochrome Noir, Monochrome Paper, Deep Emerald, Midnight Ocean, Obsidian Amber or Nebula Aurora. Choose the interface language and the preview backdrop, and open the result folder |
 | **AI Setup** | Check the GPU, driver and free space, install everything, install only the basic tools, repair the install |
 | **External Tools** | Use existing install paths, and choose NF4 or BF16 for models you installed yourself |
-| **Motion Search** | Set the port of an optional local AI server |
 | **License** | Read the copyright, full GPL text and terms of the external tools and default models |
 
 ## Create from a single image
@@ -187,7 +186,7 @@ In **Part Motion** at the top, choose which parts stay fixed and which ones move
 
 ## Make your own motion
 
-After rigging, press **Create Motion** on the right. The first time, PSD2Live needs a moment to read the model's parameters and ranges.
+After rigging, press **Create Motion** on the right. The first time, PSD2Live needs a moment to read the model's parameters and ranges. The pose you are adjusting is shown on the right, and **Show Movement** plays the movement between your keys right away.
 
 ### Load the example motion
 
@@ -299,10 +298,10 @@ The manual tools in the [part editor](src/part_editor.py) work without a model. 
   ![Recent work list with open, correct again and delete options](docs/history.png)
 
 - The [motion list](src/gallery.py) shows only supported motions found in the [PSD2Live output](src/motion.py). It stays available after you edit parts. Choosing a motion rigs the edited parts again.
-- Type something like “nod twice in 2 seconds” in **Find Motion**. Korean and Japanese also work. It searches by keyword by default. If you set a port, the sentence and candidates are sent to a local OpenAI-compatible server only when no keyword matches, and it picks an existing motion. It does not generate new movement.
+- Every model gets idle, nod, head shake, talk, head tilt and shy motions. For a full-body picture with lowered arms and both legs visible, the arms and legs are separated by side and get joints, which adds wave and cheer. If the pose or the separation does not suit, only the motions that work are added. If a check fails, the model stays as it was before. Advanced does not separate arms and legs.
 - When the border between hood and front hair is confirmed, the fur lining and front hair are made to overlap slightly. In the rigging copy, the hood is treated as a head accessory and the front hair's see-through effect is turned off.
 - If a picture's eyes are separated into two, the rigging copy connects the left and right eyes individually. To reduce large irises being cut off after a blink, the iris and eye white move together, only in normal motion previews and GIFs. The eyelids still move, but the pupil does not move on its own. The editable PSD and Cubism export keep independent irises.
-- If PSD2Live warns about default mouth shapes, idle, blink, nod and shake previews and GIFs use a separate PSD with the original mouth line drawn onto the face. This applies when there is one face and one mouth with no overlapping part between them. The editable original, Cubism model, talking and lip sync are unchanged.
+- If the mouth is drawn only as a closed line, that line is kept and an open mouth is made in the same place and color, shown only while talking. A mouth that is already open, or one made of several parts, is not changed. Models from earlier versions get this when you create them again.
 - **WAV Lip Sync** uses [PSD2Live's bake-lip](src/director.py). GIFs do not contain sound.
 - [Previews and GIFs](src/playback.py) use PSD2Live's PNG sequence. Changing length or repeats does not modify the Cubism model. The [progress panel](src/activity.py) shows the state of separation and rendering.
 

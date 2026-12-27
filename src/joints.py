@@ -84,7 +84,7 @@ def soften(size,parts,config,source=None):
             continue
         a=p.image.getchannel("A")
         rect=(p.x,p.y,p.x+a.width,p.y+a.height)
-        if p.opacity==255 and p.name.strip().lower() in SURFACES:
+        if p.opacity==255 and layers.kind(p.name) in SURFACES:
             # Soft inward falloff, including boundaries at cropped layer edges.
             opaque=a.point(lambda v:255 if v>208 else 0)
             edge=np.zeros((a.height,a.width),dtype=np.float32)

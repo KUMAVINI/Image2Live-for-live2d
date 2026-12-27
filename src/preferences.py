@@ -14,7 +14,7 @@ import themes as T
 from language import tr
 from workspace import Button, box, button, entry, label, line_pen, mark, row, scrolled, stack
 
-PAGES=("일반","AI 설치","외부 도구","모션 검색","라이선스")
+PAGES=("일반","AI 설치","외부 도구","라이선스")
 
 
 class ThemeCard(Button):
@@ -297,13 +297,6 @@ def open_settings(app, initial="일반"):
     setting(tools,"사용자 설치 모델","BF16은 그룹 오프로딩을 사용합니다.",precision)
     columns["외부 도구"].addStretch(1)
 
-    search=card("모션 검색")
-    search.addWidget(label("로컬 AI 서버 포트  ·  선택 사항"))
-    port=fields["selector_port"]=entry(app.configs.get("selector_port",""),"예: 1234")
-    search.addWidget(port)
-    search.addWidget(label("비워 두면 키워드로만 찾습니다. 입력한 요청은 키워드가 일치하지 않을 때만 127.0.0.1의 서버에 전달됩니다. 기존 모션 중에서만 선택합니다.","dim",wrap=True))
-    columns["모션 검색"].addStretch(1)
-
     legal=columns["라이선스"]
     stack(legal,label("Image2Live   ·   © 2026 KUMAVINI","mint",True),
           label("자체 코드는 GPL-3.0-only에 따라 수정·재배포할 수 있으며 보증 없이 제공됩니다. "
@@ -333,11 +326,6 @@ def open_settings(app, initial="일반"):
         read_terms(root/"LICENSE")
 
     def save():
-        raw=port.text().strip()
-        if raw and not (raw.isascii() and raw.isdigit() and len(raw)<=5 and 1<=int(raw)<=65535):
-            go("모션 검색")
-            messagebox.showerror("포트 확인","1~65535 사이의 포트 번호를 입력하세요.",parent=win)
-            return
         config=dict(app.configs,**{k:v.text().strip() for k,v in fields.items()})
         config.update(language=list(language.NAMES)[speech.currentIndex()],nf4=precision.currentText()=="NF4",backdrop=bg.currentIndex())
         external.configure(config)

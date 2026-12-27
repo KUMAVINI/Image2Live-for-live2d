@@ -6,7 +6,7 @@ import math
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageOps
 from psd_tools import PSDImage
 
 from language import tr
@@ -22,6 +22,15 @@ class Part:
     opacity: int = 255
 
 
+def kind(name):
+    """The name without its side: `handwear left` is handwear."""
+    name=name.strip().lower()
+    for side in (" left"," right"):
+        if name.startswith(("handwear","legwear","footwear")) and name.endswith(side):
+            return name[:-len(side)]
+    return name
+
+
 def demo():
     size,parts=read(Path(__file__).with_name("kuma.png"))
     parts[0].name=tr("쿠마")
@@ -29,6 +38,17 @@ def demo():
 
 
 def read(path):
+    """Canvas size and parts of a file. ValueError or OSError when it cannot be read."""
+    try:
+        return load(path)
+    except (ValueError, OSError, MemoryError):
+        raise
+    except Exception as exc:
+        # Damaged archives and layers raise all kinds of errors.
+        raise ValueError("파일이 손상됐거나 읽을 수 없는 형식입니다.") from exc
+
+
+def load(path):
     path = Path(path)
     if path.suffix.lower() == ".lms":
         with zipfile.ZipFile(path) as z:
@@ -51,6 +71,8 @@ def read(path):
                                   layer.is_visible(), layer.opacity))
     else:
         with Image.open(path) as im:
+            # Photos are often stored sideways with a note on how to turn them.
+            im = ImageOps.exif_transpose(im)
             size = im.size
             parts = [Part(path.stem, im.convert("RGBA"))]
     if not parts:
@@ -202,6 +224,8 @@ def preview_eyes(parts):
 def rig_parts(parts):
     """Translate the editable layers to PSD2Live's semantic names without moving pixels."""
     from dataclasses import replace
+    from mouth import pair
+    parts=pair(parts)
     names=[p.name.lower().strip() for p in parts]
     out=[replace(p,name="headwear hood") if p.name.strip().lower()=="hood back" else p for p in parts]
     required=("eyewhite","irides","eyelash")

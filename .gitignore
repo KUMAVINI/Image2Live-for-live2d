@@ -44,6 +44,9 @@
 !/src/gallery.py
 !/src/motion.py
 !/src/rigging.py
+!/src/rig_project.py
+!/src/limbs.py
+!/src/mouth.py
 !/src/preferences.py
 !/src/kuma.png
 !/docs/

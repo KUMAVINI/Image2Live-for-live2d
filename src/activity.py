@@ -29,7 +29,7 @@ def current_stage(path):
     return {"Reading PSD":"PSD 읽기","Semantic classification and left-right splitting":"좌우 파츠 분석",
             "Generating parameters and keyforms":"움직임과 변형 생성","Generating texture atlas":"텍스처 배치",
             "Exporting MOC3 file family":"MOC3 출력","Exporting CMO3 project":"CMO3 저장",
-            "Validation complete":"모델 검증 완료"}.get(detail.strip(),detail[:32]),int(value)
+            "Validation complete":"모델 검증 완료","Adding motions":"관절과 모션 추가"}.get(detail.strip(),detail[:32]),int(value)
 
 
 def stop_job(widget,proc,report):

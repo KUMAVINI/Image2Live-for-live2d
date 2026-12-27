@@ -5,30 +5,41 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import re
 
 import engine
 import layers
 
 CLIPS={
-    "idle":("대기","편안하게 숨 쉬며 대기","대기|숨|호흡|가만|쉬는|편안|차분|기본|idle|breath|\\brest|calm|待機|呼吸|息"),
-    "blink":("눈 깜빡임","두 눈을 감았다 뜨기","눈|깜[빡박]|blink|\\beyes?\\b|まばた|瞬き|目"),
-    "nod":("끄덕임","고개를 위아래로","끄덕|인사|긍정|위아래|동의|nod|\\byes\\b|\\bagree|うなず|頷|お辞儀|はい"),
-    "shake":("도리도리","고개를 좌우로 흔들기","도리|흔들|아니|싫|거절|부정|좌우|shake|no\\b|disagree|首を(?:横に)?振|首振|いいえ"),
-    "talk":("말하기","입을 움직이며 대화","말하|말해|대화|말한|입을|이야기|수다|talk|speak|話|喋|しゃべ|口を")
+    "idle":("대기","편안하게 숨 쉬며 대기"),
+    "blink":("눈 깜빡임","두 눈을 감았다 뜨기"),
+    "nod":("끄덕임","고개를 위아래로"),
+    "shake":("도리도리","고개를 좌우로 흔들기"),
+    "talk":("말하기","입을 움직이며 대화"),
+    "headtilt":("갸웃","고개를 옆으로 기울이기"),
+    "sway":("살랑살랑","몸을 좌우로 흔들기"),
+    "idlecute":("귀여운 대기","몸을 가볍게 흔들며 대기"),
+    "shy":("수줍음","수줍게 고개 숙이기"),
+    "wave":("손 흔들기","한 손을 들어 인사"),
+    "cheer":("환호","두 손을 들고 기뻐하기"),
+    "crouch":("웅크리기","무릎을 굽혔다 펴기"),
+    "weightshift":("중심 이동","한쪽 다리에 기대기"),
+    "legkick":("다리 차기","발끝으로 가볍게 차기"),
 }
+# New models no longer get these. Models made earlier keep and play them.
+RETIRED=("blink","sway","idlecute","crouch","weightshift","legkick")
 
 
-def catalog(folder):
-    model=folder/"Cubism"/"character.model3.json"
+def catalog(folder,name="Cubism"):
+    model=folder/name/"character.model3.json"
     result={}
     try:
         refs=json.loads(model.read_text("utf-8-sig"))["FileReferences"]["Motions"]
         for name,entries in refs.items():
-            key=name.lower()
-            if key not in CLIPS:
-                continue
             for entry in entries:
+                # PSD2Live lists both idle motions in one group.
+                key="idlecute" if ".idlecute" in entry["File"].lower() else name.lower()
+                if key not in CLIPS or key in result:
+                    continue
                 path=(model.parent/entry["File"]).resolve()
                 if not path.is_relative_to(model.parent.resolve()) or not path.is_file():
                     continue
@@ -37,33 +48,32 @@ def catalog(folder):
                     length=float(content["Meta"]["Duration"])
                     if content.get("Curves") and math.isfinite(length) and length>0:
                         result[key]=length
-                        break
                 except (OSError,ValueError,KeyError,TypeError):
                     continue
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
         return {}
-    return result
+    return {k:result[k] for k in CLIPS if k in result}
 
 
-def choose(text,available,forced=None):
-    words=text.strip().lower()
-    if not words:
-        raise ValueError("예시처럼 원하는 동작을 적어 주세요.")
-    if re.search(r"하지 마|말고|않[고게]|말아|제외|하지마|don.?t\b|\bnot\b|without|except|ないで|せずに|以外",words):
-        raise ValueError("원하는 동작만 짧게 적어 주세요.")
-    matches=[forced] if forced in available else [k for k in available if re.search(CLIPS[k][2],words)]
-    if not matches:
-        raise ValueError("일치하는 원본 모션이 없어요. 목록을 확인하세요.")
-    if len(matches)>1:
-        raise ValueError("한 번에 모션 하나만 선택해 주세요.")
-    secs=re.search(r"(\d+(?:\.\d+)?)\s*(?:초|sec|s\b|秒)",words)
-    reps=re.search(r"(\d+)\s*(?:번|회|times|x\b|×|回)",words)
-    n=int(reps[1]) if reps else 2 if re.search(r"두\s*번|twice|two times|二回",words) else 3 if re.search(r"세\s*번|three times|三回",words) else 1
-    key=matches[0]
-    length=float(secs[1]) if secs else available[key]*(1.5 if re.search("천천|slow|ゆっくり",words) else .75 if re.search("빠르|빨리|fast|quick|速く|早く",words) else 1)
-    if not .2<=length<=60 or not 1<=n<=20:
-        raise ValueError("한 번에 0.2~60초, 반복은 1~20회로 지정하세요.")
-    return key,round(length,2),n
+def drop_blink(folder):
+    """Take PSD2Live's blink motion out of written model files.
+
+    The project keeps it: without it PSD2Live leaves out the EyeBlink group, by which
+    other programs let the eyes blink on their own."""
+    for path in Path(folder).rglob("*.model3.json"):
+        model=json.loads(path.read_text("utf-8-sig"))
+        gone={e["File"] for e in model["FileReferences"].get("Motions",{}).pop("Blink",[])}
+        if not gone:
+            continue
+        path.write_text(json.dumps(model,ensure_ascii=False,indent=2),"utf8")
+        for settings in path.parent.glob("*.vtube.json"):
+            data=json.loads(settings.read_text("utf-8-sig"))
+            data["Hotkeys"]=[k for k in data.get("Hotkeys") or [] if k.get("File") not in gone]
+            settings.write_text(json.dumps(data,ensure_ascii=False,indent=2),"utf8")
+        for name in gone:
+            file=(path.parent/name).resolve()
+            if file.is_relative_to(path.parent.resolve()):
+                file.unlink(missing_ok=True)
 
 
 def signature(size,parts):
@@ -124,29 +134,3 @@ def recover(path,size,parts):
         except Exception:
             continue
     return None
-
-
-def local_choice(text,available,port):
-    """Ask a local OpenAI-compatible model for ONE existing clip identifier only."""
-    from http.client import HTTPConnection
-    options={k:CLIPS[k][:2] for k in available}
-    request=HTTPConnection("127.0.0.1",int(port),timeout=25)
-    def query(method,path,data=None):
-        request.request(method,path,None if data is None else json.dumps(data).encode(),
-                        {"Content-Type":"application/json"})
-        response=request.getresponse()
-        if response.status!=200:
-            raise ValueError("모델 서버 응답을 확인하세요.")
-        return json.loads(response.read(262144))
-    try:
-        model=query("GET","/v1/models")["data"][0]["id"]
-        prompt=("Select only one matching motion from these identifiers. If unsupported reply NONE. "
-                "Output only the ID, no explanation or code. "+json.dumps(options,ensure_ascii=False))
-        answer=query("POST","/v1/chat/completions",dict(model=model,temperature=0,max_tokens=64,
-            messages=[dict(role="system",content=prompt),dict(role="user",content=text[:500])]))
-        key=answer["choices"][0]["message"]["content"].strip().strip('"').lower()
-        if key not in available:
-            raise ValueError("모델에서 일치하는 동작을 찾지 못했어요.")
-        return choose(text,available,forced=key)
-    finally:
-        request.close()

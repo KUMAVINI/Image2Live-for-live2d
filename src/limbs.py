@@ -1,0 +1,783 @@
+# SPDX-FileCopyrightText: 2026 KUMAVINI
+# SPDX-License-Identifier: GPL-3.0-only
+"""More motions: separate arms and legs, give a full body a skeleton, add clips.
+
+Everything here is optional. When a check fails the model stays as it was made
+before, so a picture never ends up with less than before."""
+import json
+import math
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+import layers
+
+NAME="body.psd2live"
+# PSD2Live takes "skirt" for bottomwear, but not this.
+SKIRT="hip skirt"
+# PSD2Live's own motions, by the key used in this app.
+NATIVE={"headtilt":"HeadTilt","sway":"Sway","idlecute":"IdleCute","shy":"Shy",
+        "wave":"Wave","cheer":"Cheer","crouch":"Crouch","weightshift":"WeightShift","legkick":"LegKick"}
+BASIC={"idle":"Idle","blink":"Blink","nod":"Nod","shake":"Shake","talk":"Talk"}
+# Motions of this app. Its talking replaces the one of PSD2Live, in which only the mouth moves.
+OWN={**NATIVE,"talk":"Talk"}
+ARMS=("wave","cheer")
+LEGS=("crouch","weightshift","legkick")
+ANYONE=("headtilt","sway","idlecute","shy")
+
+
+# Seconds, whether it repeats, blinks, and key poses (time, value) for each parameter.
+# The eyes lead, the head follows, then the body and at last the arms. Small and never quite still.
+ACTING={
+    # Not marked as repeating, or PSD2Live files it with the idle motions.
+    "talk":(6.,False,(.9,2.75,4.7),dict(
+        # Two sentences. The mouth shuts between words, the head stresses some of them.
+        MouthOpenY=((.3,0),(.42,.6),(.55,.25),(.7,.8),(.85,.3),(1.,.6),(1.12,.05),(1.25,.05),(1.38,.7),(1.52,.35),(1.68,.75),(1.85,.2),(2.,.5),(2.2,0),
+                    (2.75,0),(2.88,.65),(3.02,.3),(3.18,.85),(3.35,.4),(3.5,.65),(3.65,.1),(3.8,.55),(3.95,.25),(4.1,.75),(4.25,.05),(4.4,.05),(4.55,.6),(4.7,.3),(4.88,.7),(5.1,.25),(5.35,0)),
+        MouthForm=((.2,0),(.45,.2),(.7,.5),(1.,-.1),(1.4,.4),(1.7,.1),(2.2,.45),(2.7,.4),(3.2,.1),(3.5,.5),(3.8,-.1),(4.1,.5),(4.6,.2),(5.3,.5),(5.9,0)),
+        AngleY=((.1,0),(.5,-3),(.75,2),(1.2,-1),(1.7,3),(2.2,-2),(2.7,0),(3.2,3.5),(3.6,-1),(4.1,2.5),(4.6,-2),(4.9,1.5),(5.4,-2.5),(5.9,0)),
+        AngleX=((.1,0),(.9,4),(1.9,2),(2.6,-1),(3.3,-5),(4.3,-3),(5.1,1),(5.9,0)),AngleZ=((.1,0),(1.,-2.5),(2.1,-1),(3.1,3),(4.2,2),(5.2,-1),(5.9,0)),
+        BodyAngleX=((.1,0),(1.1,1.8),(2.4,.3),(3.4,-2),(4.6,-1),(5.9,0)),BodyAngleZ=((.2,0),(1.2,-1),(3.3,1.3),(5.,.2),(5.9,0)),
+        EyeBallX=((.1,0),(.6,.1),(2.3,.05),(2.6,-.25),(3.2,-.15),(3.5,.05),(5.9,0)),EyeBallY=((2.2,0),(2.5,.15),(3.1,0)),
+        Brow=((.2,0),(.65,.35),(1.1,.1),(1.65,.3),(2.3,0),(3.1,.45),(3.7,.1),(4.1,.3),(5.2,0)),Smile=((.3,0),(1.9,.15),(2.5,.3),(3.2,.1),(4.8,.15),(5.3,.3),(5.9,0)),
+        ArmRA=((.2,0),(1.2,1.5),(3.,.5),(4.2,2),(5.9,0)),ArmLA=((.2,0),(1.3,1),(3.3,2),(5.9,0)))),
+    "headtilt":(3.2,False,(.32,2.3),dict(
+        EyeBallX=((.1,0),(.3,-.35),(1.9,-.3),(2.2,0)),EyeBallY=((.1,0),(.3,.12),(1.9,.1),(2.2,0)),
+        AngleZ=((.15,0),(.32,.8),(.9,-4.2),(1.2,-3.6),(1.95,-4),(2.65,.5),(3.,0)),
+        AngleX=((.15,0),(.85,-5),(1.95,-4),(2.7,0)),AngleY=((.15,0),(.4,-2.5),(.95,2),(1.95,1),(2.7,0)),
+        BodyAngleZ=((.3,0),(1.1,-4),(2.1,-4.2),(2.95,0)),BodyAngleX=((.3,0),(1.1,1.5),(2.1,1),(2.95,0)),
+        Smile=((.5,0),(1.,.45),(1.9,.45),(2.4,0)),MouthForm=((.5,0),(1.,.6),(1.95,.6),(2.6,0)),Brow=((.2,0),(.6,.35),(1.9,.25),(2.5,0)),
+        ArmLA=((.4,0),(1.3,3),(2.2,2.6),(3.,0)),ArmRA=((.4,0),(1.3,-1),(2.2,-.8),(3.,0)),SkelWeight=((.3,0),(1.2,-.3),(2.1,-.3),(3.,0)))),
+    "sway":(5.,False,(1.5,3.6),dict(
+        BodyAngleX=((.1,0),(.8,4),(1.9,-4),(3.,4),(4.1,-2.2),(4.8,0)),BodyAngleZ=((.1,0),(.95,-2.6),(2.05,2.6),(3.15,-2.6),(4.2,1.4),(4.9,0)),
+        AngleX=((0,0),(.65,5),(1.75,-5),(2.85,5),(3.95,-3),(4.7,0)),AngleZ=((.15,0),(1.05,4.5),(2.15,-4.5),(3.25,4.5),(4.3,-2),(4.95,0)),
+        AngleY=((.1,0),(.5,1.5),(1.3,-1),(1.7,1.5),(2.4,-1),(2.8,1.5),(3.5,-1),(4.6,0)),
+        EyeBallX=((0,0),(.55,.2),(1.6,-.2),(2.7,.2),(3.8,-.1),(4.6,0)),
+        Smile=((.2,0),(.8,.45),(3.9,.45),(4.6,0)),MouthForm=((.2,0),(.8,.6),(3.9,.6),(4.7,0)),
+        SkelWeight=((.1,0),(.85,.4),(1.95,-.4),(3.05,.4),(4.15,-.2),(4.9,0)),
+        ArmRA=((.2,0),(1.1,-1),(2.2,4.5),(3.3,-1),(4.3,2),(4.95,0)),ArmLA=((.2,0),(1.1,4.5),(2.2,-1),(3.3,4.5),(4.3,0),(4.95,0)),
+        ArmRB=((.3,0),(1.3,-1),(2.4,4),(3.5,-1),(4.95,0)),ArmLB=((.3,0),(1.3,4),(2.4,-1),(3.5,4),(4.95,0)))),
+    "shy":(4.4,False,(.45,1.95,3.4),dict(
+        # Looks away, peeks back once, then recovers.
+        EyeBallX=((.1,0),(.35,-.55),(1.8,-.5),(2.1,.15),(2.75,.15),(3.,-.3),(3.4,-.2),(3.7,0)),
+        EyeBallY=((.1,0),(.35,-.35),(1.8,-.3),(2.1,.2),(2.75,.2),(3.,-.3),(3.7,0)),
+        AngleX=((.15,0),(.8,-8),(1.85,-7),(2.45,-3),(2.8,-3),(3.2,-5),(4.1,0)),AngleY=((.15,0),(.8,-8),(1.85,-8.5),(2.45,-4.5),(2.8,-4.5),(3.2,-7),(4.1,0)),
+        AngleZ=((.15,0),(.95,-5),(1.9,-5.5),(2.5,-7),(2.9,-7),(3.3,-4),(4.2,0)),
+        BodyAngleX=((.3,0),(1.1,-2.5),(1.6,-1.2),(2.2,-2.5),(2.8,-1.5),(3.4,-2),(4.3,0)),BodyAngleZ=((.3,0),(1.1,2),(3.,2.2),(4.3,0)),
+        BodyAngleY=((.3,0),(1.1,-2),(3.,-1.8),(4.3,0)),Cheek=((.3,0),(1.,1),(3.2,1),(4.2,0)),
+        Smile=((.6,0),(1.2,.25),(2.2,.4),(3.2,.25),(3.9,0)),MouthForm=((.4,0),(.9,-.15),(1.8,-.1),(2.4,.6),(3.1,.5),(4.1,0)),
+        Brow=((.2,0),(.7,.3),(1.8,.25),(2.3,.5),(3.2,.2),(4.,0)),Lid=((.2,1),(.7,.78),(1.8,.8),(2.2,.95),(3.1,.8),(3.8,1)),
+        SkelKneesIn=((.4,0),(1.2,.22),(3.1,.25),(4.2,0)),
+        ArmRA=((.35,0),(1.2,5),(2.,4),(3.,5),(4.2,0)),ArmLA=((.35,0),(1.2,5),(2.,6),(3.,5),(4.2,0)),
+        ArmRB=((.45,0),(1.3,-8),(2.1,-6),(3.1,-8),(4.25,0)),ArmLB=((.45,0),(1.3,-8),(2.1,-9.5),(3.1,-8),(4.25,0)))),
+    "wave":(3.4,False,(.3,2.55),dict(
+        AngleZ=((.1,0),(.3,-1),(.85,6),(1.3,5),(1.8,6.5),(2.3,5.5),(3.1,0)),AngleX=((.1,0),(.8,-3),(2.3,-2.5),(3.,0)),
+        AngleY=((.1,0),(.35,-2),(.85,3),(1.3,1.5),(1.8,3),(2.3,2),(3.1,0)),
+        BodyAngleZ=((.2,0),(1.,1.8),(1.5,1.2),(2.,1.8),(2.4,1.5),(3.25,0)),BodyAngleX=((.2,0),(1.,-1.5),(2.4,-1.2),(3.25,0)),
+        Smile=((.3,0),(.8,.6),(2.3,.6),(2.9,0)),MouthForm=((.2,0),(.7,.9),(2.4,.8),(3.1,0)),MouthOpenY=((.5,0),(.8,.35),(1.9,.3),(2.3,0)),
+        Brow=((.1,0),(.5,.5),(2.2,.3),(2.9,0)),SkelWeight=((.1,0),(.9,.3),(2.3,.3),(3.2,0)),
+        # The elbow stays low and the forearm waves beside the face.
+        ArmRA=((.1,0),(.25,-2),(.8,27),(1.5,25),(2.35,27),(3.,-1),(3.3,0)),
+        ArmRB=((.15,0),(.3,6),(.9,146),(1.15,128),(1.4,147),(1.65,129),(1.9,146),(2.15,133),(2.4,138),(3.05,3),(3.35,0)),
+        HandR=((.2,0),(.55,-10),(1.,22),(1.25,0),(1.5,23),(1.75,1),(2.,21),(2.3,8),(2.7,-6),(3.3,0)),
+        ArmLA=((.3,0),(1.1,2),(2.4,1.5),(3.3,0)))),
+    "cheer":(3.,False,(.2,2.5),dict(
+        SkelCrouch=((.1,0),(.38,.22),(.58,0),(.86,.12),(1.06,0),(1.3,.1),(1.6,0)),SkelHop=((.5,0),(.68,.16),(.86,0),(1.,0),(1.16,.12),(1.32,0)),
+        SkelKneesIn=((.1,0),(.38,.45),(.58,0),(.86,.25),(1.06,0),(1.3,.25),(1.65,.12),(2.2,.12),(2.8,0)),
+        AngleY=((.1,0),(.38,-5),(.72,6),(.92,2.5),(1.2,5.5),(1.5,3),(2.1,3.5),(2.8,0)),AngleZ=((.3,0),(.85,-3.5),(1.35,3.5),(1.95,1.5),(2.7,0)),
+        BodyAngleY=((.1,0),(.42,-2),(.76,2),(1.,.5),(1.26,1.8),(2.1,1),(2.85,0)),BodyAngleZ=((.3,0),(.9,-1.2),(1.4,1.2),(2.1,.4),(2.8,0)),
+        Smile=((.3,0),(.65,.85),(2.,.8),(2.6,0)),MouthForm=((.2,0),(.6,1),(2.1,.9),(2.8,0)),MouthOpenY=((.4,0),(.68,.7),(1.3,.55),(1.9,.35),(2.3,0)),
+        Brow=((.1,0),(.4,-.1),(.7,.7),(2.,.4),(2.6,0)),
+        # Fists beside the shoulders, pumped twice.
+        ArmRA=((.1,0),(.38,3),(.75,32),(.95,25),(1.2,31),(1.45,26),(2.05,27),(2.65,-1),(2.9,0)),
+        ArmLA=((.12,0),(.4,3),(.78,33),(.98,25),(1.23,32),(1.48,26),(2.08,27),(2.68,-1),(2.92,0)),
+        ArmRB=((.1,0),(.38,10),(.8,146),(1.,134),(1.25,147),(1.5,137),(2.05,138),(2.7,4),(2.95,0)),
+        ArmLB=((.12,0),(.4,10),(.83,147),(1.03,134),(1.28,147),(1.53,137),(2.08,138),(2.73,4),(2.95,0)),
+        HandR=((.2,0),(.6,-8),(.95,24),(1.3,14),(2.,18),(2.4,-4),(2.95,0)),HandL=((.2,0),(.63,-8),(.98,24),(1.33,14),(2.,18),(2.43,-4),(2.95,0)))),
+    "crouch":(3.,False,(.5,2.1),dict(
+        # Knees together, or the legs bow outwards.
+        SkelCrouch=((.2,0),(.95,.34),(1.25,.29),(1.8,.31),(2.5,0)),SkelKneesIn=((.2,0),(.95,.75),(1.25,.65),(1.8,.68),(2.5,0)),
+        AngleY=((.1,0),(.8,-7),(1.3,-3),(1.8,-3.5),(2.3,3),(2.8,0)),AngleZ=((.2,0),(1.1,4),(1.8,4.5),(2.7,0)),AngleX=((.2,0),(1.,3),(1.8,3),(2.6,0)),
+        BodyAngleY=((.2,0),(.9,-2.5),(1.3,-1.6),(1.85,-1.8),(2.45,1.2),(2.9,0)),BodyAngleZ=((.3,0),(1.2,1),(1.9,1),(2.8,0)),
+        EyeBallY=((.05,0),(.35,-.3),(1.,.1),(1.8,.15),(2.4,0)),Smile=((.7,0),(1.2,.45),(1.8,.45),(2.3,0)),MouthForm=((.6,0),(1.2,.6),(1.9,.6),(2.6,0)),
+        ArmRA=((.25,0),(1.1,10),(1.4,8),(1.9,8.5),(2.75,0)),ArmLA=((.28,0),(1.13,10),(1.43,8),(1.93,8.5),(2.78,0)),
+        ArmRB=((.35,0),(1.2,-5),(1.9,-3),(2.6,3),(2.95,0)),ArmLB=((.38,0),(1.23,-5),(1.93,-3),(2.63,3),(2.95,0)))),
+    "weightshift":(5.,False,(1.3,3.1),dict(
+        SkelWeight=((.2,0),(1.2,.7),(2.2,.62),(3.4,-.55),(3.9,-.5),(4.8,0)),
+        BodyAngleZ=((.2,0),(1.25,-1.8),(2.2,-1.6),(3.4,1.8),(3.95,1.6),(4.85,0)),BodyAngleX=((.2,0),(1.2,2.2),(2.2,2),(3.4,-2.2),(3.95,-2),(4.85,0)),
+        AngleZ=((.3,0),(1.4,3.6),(2.3,3),(3.55,-3.6),(4.05,-3),(4.9,0)),AngleX=((.05,0),(.8,4),(2.1,2.5),(3.,-5),(3.9,-3.5),(4.7,0)),
+        AngleY=((.1,0),(.7,-2),(1.6,1.2),(2.6,-1.8),(3.7,1.2),(4.7,0)),EyeBallX=((0,0),(.3,.35),(1.2,.1),(2.3,.1),(2.5,-.4),(3.4,-.1),(4.3,0)),
+        MouthForm=((.5,0),(1.4,.35),(3.9,.35),(4.7,0)),Smile=((.8,0),(1.6,.2),(3.8,.2),(4.5,0)),
+        ArmRA=((.4,0),(1.5,-.5),(2.5,0),(3.7,4),(4.2,3.4),(4.95,0)),ArmLA=((.4,0),(1.5,4),(2.5,3.4),(3.7,-.5),(4.95,0)),
+        ArmRB=((.5,0),(1.7,-1),(2.7,0),(3.9,3),(4.95,0)),ArmLB=((.5,0),(1.7,3),(2.7,2),(3.9,-1),(4.95,0)))),
+    "legkick":(3.8,False,(.4,3.),dict(
+        # Taps the ground twice with one foot, looking at it.
+        LegRB=((.4,0),(.9,15),(1.15,8),(1.4,17),(1.7,8),(2.,16),(2.7,-1),(3.1,0)),LegRA=((.4,0),(.95,3),(2.05,3),(2.8,0)),
+        FootR=((.45,0),(.95,10),(1.2,2),(1.45,11),(1.75,2),(2.05,9),(2.8,0)),SkelWeight=((.1,0),(.7,.5),(2.3,.5),(3.4,0)),
+        EyeBallX=((.1,0),(.35,-.3),(2.,-.25),(2.4,.1),(3.,0)),EyeBallY=((.1,0),(.35,-.5),(2.,-.45),(2.4,.1),(3.,0)),
+        AngleY=((.15,0),(.8,-8),(1.4,-7),(2.,-8),(2.7,1),(3.4,0)),AngleX=((.15,0),(.8,-5),(2.,-4.5),(2.8,0)),AngleZ=((.2,0),(.95,4),(1.5,3),(2.1,4.5),(3.1,0)),
+        BodyAngleZ=((.2,0),(1.,1.8),(2.2,1.8),(3.3,0)),BodyAngleX=((.2,0),(1.,1.6),(2.2,1.5),(3.3,0)),
+        MouthForm=((.6,0),(1.2,.3),(2.2,.4),(3.2,0)),Lid=((.1,1),(.6,.8),(2.,.8),(2.5,1)),
+        ArmRA=((.3,0),(1.1,7),(1.6,5.5),(2.2,7),(3.4,0)),ArmLA=((.3,0),(1.1,9),(1.6,7.5),(2.2,9),(3.4,0)),
+        ArmRB=((.4,0),(1.3,3),(1.8,1),(2.4,3),(3.6,0)),ArmLB=((.4,0),(1.3,4),(1.8,2),(2.4,4),(3.6,0)))),
+}
+
+
+def ease(poses,seconds,times):
+    """A smooth line through key poses that slows down at every turn."""
+    first,last=poses[0][1],poses[-1][1]
+    poses=[(t,v) for t,v in poses if 0<t<seconds]
+    t,v=(np.array(a,float) for a in zip((0.,first),*poses,(float(seconds),last)))
+    step=np.diff(t)
+    slope=np.diff(v)/step
+    tangent=np.zeros(len(t))
+    for i in range(1,len(t)-1):
+        a,b=slope[i-1],slope[i]
+        if a*b>0:
+            w1,w2=2*step[i]+step[i-1],step[i]+2*step[i-1]
+            tangent[i]=(w1+w2)/(w1/a+w2/b)
+    i=np.clip(np.searchsorted(t,times,side="right")-1,0,len(step)-1)
+    h,u=step[i],(times-t[i])/step[i]
+    return ((1+2*u)*(1-u)**2*v[i]+u*(1-u)**2*h*tangent[i]+u*u*(3-2*u)*v[i+1]+u*u*(u-1)*h*tangent[i+1])
+
+
+def gesture(key,known=None,hop=1.):
+    """A motion clip of this app. `known` limits it to parameters the model has."""
+    if key=="idlecute":
+        # Repeats without a seam, so it is made of whole waves.
+        seconds,loop,blinks=9.,True,(1.8,5.1,5.42)
+        times=np.arange(round(seconds*20)+1)/20
+        def wave(size,turns=1,lag=0.):
+            return size*np.sin(2*np.pi*(turns*times/seconds-lag))
+        curves=dict(Breath=.5-.5*np.cos(6*np.pi*times/seconds),
+            AngleZ=2.+wave(4.,1,.08)+wave(1.2,3,.2),AngleX=wave(5.,1,.3)+wave(1.5,2),AngleY=wave(2.2,2,.1)+wave(1.,3,.45),
+            BodyAngleX=wave(3.,1,.02)+wave(.8,3,.3),BodyAngleZ=wave(2.4,1,.14),BodyAngleY=wave(1.,3,.25),
+            EyeBallX=wave(.22,1,.24)+wave(.08,2),EyeBallY=wave(.08,2,.3),Smile=.18+wave(.1,1,.2),MouthForm=.35+wave(.15,1,.2),
+            Brow=.1+wave(.08,2,.1),SkelWeight=wave(.35,1,.04),SkelUpperBody=wave(.8,1,.12),
+            ArmRA=2.5+wave(1.6,1,.2)+wave(.5,3,.35),ArmLA=2.5-wave(1.6,1,.24)+wave(.5,3,.38),
+            ArmRB=wave(1.6,1,.28)-1,ArmLB=-wave(1.6,1,.32)-1,HandR=wave(1.5,1,.34),HandL=-wave(1.5,1,.38))
+        lid=np.ones(len(times))
+    else:
+        seconds,loop,blinks,poses=ACTING[key]
+        times=np.arange(round(seconds*20)+1)/20
+        curves={name:ease(p,seconds,times) for name,p in poses.items()}
+        lid=curves.pop("Lid",np.ones(len(times)))
+        if "SkelHop" in curves:
+            curves["SkelHop"]=curves["SkelHop"]*hop
+        # Breathing and a trace of drift go on beneath the acting.
+        calm=np.minimum(1,np.minimum(times,seconds-times)/.6)
+        curves["Breath"]=(.5-.5*np.cos(2*np.pi*times*round(seconds/2.6)/seconds))
+        for name,size,rate,lag in (("AngleX",.7,.37,.1),("AngleZ",.6,.29,.4),("BodyAngleX",.5,.31,.7)):
+            curves[name]=curves.get(name,0)+calm*size*np.sin(2*np.pi*(rate*times+lag))
+    values={}
+    for name,line in curves.items():
+        for full in dict(Smile=("EyeLSmile","EyeRSmile"),Brow=("BrowLY","BrowRY")).get(name,(name,)):
+            values["Param"+full]=[(float(t),float(v)) for t,v in zip(times,line)]
+    for full,late in (("ParamEyeLOpen",0.),("ParamEyeROpen",.02)):
+        # Lids fall fast and rise slower.
+        points={round(float(t),3):float(v) for t,v in zip(times,lid)}
+        for b in blinks:
+            b+=late
+            points={t:v for t,v in points.items() if not b<t<b+.32}
+            level=float(np.interp(b,times,lid))
+            points.update({round(b+d,3):level*v for d,v in ((0.,1.),(.07,0.),(.12,0.),(.21,.75),(.32,1.))})
+        values[full]=sorted(points.items())
+    return dict(id="gesture_"+key,name=OWN[key],duration=seconds,fps=30,loop=loop,enabled=True,
+                curves=[dict(parameter=name,keys=[dict(time=round(t,4),value=round(v,4),interpolation="LINEAR") for t,v in line])
+                        for name,line in values.items() if known is None or name in known])
+
+
+def mask(part,size):
+    plane=Image.new("L",size)
+    plane.paste(part.image.getchannel("A"),(part.x,part.y))
+    return np.asarray(plane)
+
+
+def box(area):
+    ys,xs=np.nonzero(area)
+    return int(xs.min()),int(ys.min()),int(xs.max())+1,int(ys.max())+1
+
+
+def islands(solid):
+    """The two areas that make up nearly all of a layer, left one first."""
+    from tidy import regions
+    labels,sizes=regions(solid)
+    order=np.argsort(sizes)[::-1]
+    if len(order)<3 or sizes[order[1]]<.2*sizes[order[0]] or sizes[order[:2]].sum()<.93*sizes.sum():
+        return None
+    pair=[labels==i for i in order[:2]]
+    return sorted(pair,key=lambda a:np.nonzero(a)[1].mean())
+
+
+def cut(part,size,pair,overlap=None):
+    """Two parts from one. Soft edges and specks go to the nearer area."""
+    alpha=mask(part,size)
+    left,right=pair
+    near=np.zeros(alpha.shape,np.float32)
+    for radius in (3,12,48,192):
+        blur=ImageFilter.BoxBlur(radius)
+        a,b=(np.asarray(Image.fromarray(v).convert("L").filter(blur),np.float32) for v in pair)
+        near=np.where(near==0,a-b,near)
+    side=np.where(left,True,np.where(right,False,near>=0))
+    result=[]
+    # Sides are the character's own, as PSD2Live reads them.
+    for keep,word in ((side,"right"),(~side,"left")):
+        if overlap is not None:
+            keep=keep|overlap
+        image=Image.new("RGBA",size)
+        image.paste(part.image,(part.x,part.y))
+        image.putalpha(Image.fromarray(np.where(keep,alpha,0).astype(np.uint8)))
+        rect=image.getchannel("A").getbbox()
+        if not rect:
+            return None
+        result.append(layers.Part(part.name.strip()+" "+word,image.crop(rect),rect[0],rect[1],part.visible,part.opacity))
+    return result
+
+
+def parting(part,size):
+    """Where joined legs come apart: a column for each row, the top of the gap, and the top of
+    the dark line that is drawn above it. None when they are not clearly apart."""
+    solid=mask(part,size)>128
+    l,t,r,b=box(solid)
+    width,height=r-l,b-t
+    # Follow the gap between the legs upwards from the feet.
+    gap={}
+    middle=None
+    for y in range(b-1,t-1,-1):
+        line=np.flatnonzero(np.diff(np.concatenate(([0],solid[y].astype(np.int8),[0]))))
+        runs=[(s,e) for s,e in zip(line[::2].tolist(),line[1::2].tolist()) if e-s>=max(3,.04*width)]
+        spaces=[(a[1],c[0]) for a,c in zip(runs,runs[1:])]
+        if not spaces:
+            if middle is None and y>b-1-.15*height:
+                continue  # One foot reaches lower than the other.
+            break
+        # The first gap is the widest, later rows continue the same one.
+        space=max(spaces,key=lambda v:v[1]-v[0]) if middle is None else min(spaces,key=lambda v:abs(sum(v)/2-middle))
+        if middle is not None and abs(sum(space)/2-middle)>.06*width+3:
+            break
+        middle=sum(space)/2
+        gap[y]=middle
+    if len(gap)<.45*height or not .25*width<middle-l<.75*width:
+        return None
+    column=np.arange(size[0])[None,:]
+    line=np.full(size[1],middle)
+    top=min(gap)
+    for y in range(size[1]):
+        line[y]=gap.get(y,middle if y<top else gap[max(gap)])
+    # Above the gap the legs often touch along a dark line, which belongs to neither one.
+    strip=seam(size)
+    plane=Image.new("RGBA",size)
+    plane.paste(part.image,(part.x,part.y))
+    light=np.asarray(plane.convert("L").filter(ImageFilter.BoxBlur(1)),np.float32)
+    crease,missed=top,0
+    for y in range(top-1,max(t,top-round(.35*height)),-1):
+        near=round(line[crease])
+        l1,r1=max(l,near-strip),min(r,near+strip+1)
+        dark=l1+int(light[y,l1:r1].argmin())
+        beside=min(light[y,max(l,dark-4*strip):max(l,dark-2*strip)+1].max(),light[y,min(r-1,dark+2*strip):dark+4*strip+1].max())
+        if beside-light[y,dark]<40:
+            missed+=1
+            if missed>strip//2:
+                break
+            continue
+        missed=0
+        line[y:crease]=dark+.5
+        crease=y
+    line[:crease]=line[crease]
+    return line,top,crease
+
+
+def seam(size):
+    """Half the strip that both legs keep where they are cut apart."""
+    return max(3,round(8*max(size)/1024))
+
+
+def split_legs(part,size):
+    """Two legs, also when they join at the hips. None when they are not clearly apart."""
+    solid=mask(part,size)>128
+    if not solid.any():
+        return None
+    pair=islands(solid)
+    if pair:
+        return cut(part,size,pair)
+    found=parting(part,size)
+    if found is None:
+        return None
+    line,_,crease=found
+    off=np.arange(size[0])[None,:]-line[:,None]
+    left=solid&(off<0)
+    # Both legs keep a strip across the cut, so bending does not open it.
+    overlap=(np.abs(off)<seam(size))&(np.arange(size[1])[:,None]<=crease)
+    return cut(part,size,(left,solid&~left),overlap)
+
+
+def hips(part,size):
+    """What stays between two legs that were cut apart, so they can open. None when they never touched."""
+    if islands(mask(part,size)>128):
+        return None
+    line,gap,crease=parting(part,size)
+    # Just past the point where the legs meet; lower down it would hang between them.
+    bottom=min(gap,crease+2*seam(size))
+    alpha=mask(part,size)
+    top=box(alpha>128)[1]
+    middle=float(np.median(line[top:bottom+1]))
+    rows=np.arange(size[1])[:,None]
+    off=np.arange(size[0])[None,:]-middle
+    down=np.clip((rows-top)/max(1,bottom-top),0,1)
+    keep=(rows<bottom)&(np.abs(off)<.21*part.image.width*np.sqrt(1-down**2.5))
+    image=Image.new("RGBA",size)
+    image.paste(part.image,(part.x,part.y))
+    if crease<bottom:
+        # The dark line between the legs would stay behind on the hips. Cloth goes there instead.
+        wide=4*seam(size)
+        colour=np.array(image)
+        soft=np.asarray(image.filter(ImageFilter.BoxBlur(seam(size)//2)),np.float32)
+        for y in range(max(top,crease-wide),bottom):
+            l,r=max(0,round(line[y])-wide),min(size[0]-1,round(line[y])+wide)
+            if alpha[y,l]>128 and alpha[y,r]>128:
+                share=np.linspace(0,1,r-l+1)[:,None]
+                cloth=soft[y,l,:3]*(1-share)+soft[y,r,:3]*share
+                # Fades in above the line and at both sides.
+                mix=np.minimum(1,4*np.minimum(share,1-share))*min(1,(y-crease+wide)/wide)
+                colour[y,l:r+1,:3]=colour[y,l:r+1,:3]*(1-mix)+cloth*mix
+                alpha=alpha if alpha.flags.writeable else alpha.copy()
+                alpha[y,l:r+1]=255
+        image=Image.fromarray(colour)
+    image.putalpha(Image.fromarray(np.where(keep,alpha,0).astype(np.uint8)))
+    rect=image.getchannel("A").getbbox()
+    return layers.Part("hips",image.crop(rect),rect[0],rect[1]) if rect else None
+
+
+def shorts(part,size):
+    """Whether a garment has two legs of its own. Those would have to move along."""
+    solid=mask(part,size)>128
+    if not solid.any():
+        return False
+    l,t,r,b=box(solid)
+    for share in (.75,.88):
+        line=np.flatnonzero(np.diff(np.concatenate(([0],solid[round(t+share*(b-t)-.5)].astype(np.int8),[0]))))
+        if sum(e-s>=.2*(r-l) for s,e in zip(line[::2].tolist(),line[1::2].tolist()))>1:
+            return True
+    return False
+
+
+def trousers(size,parts):
+    """Trousers often arrive twice, as bottomwear and as legwear. One layer has to bend.
+
+    None when a long skirt hides the legs."""
+    names=[p.name.strip().lower() for p in parts]
+    if names.count("bottomwear")!=1 or names.count("legwear")!=1:
+        return list(parts)
+    low,legs=parts[names.index("bottomwear")],parts[names.index("legwear")]
+    if not low.visible or low.opacity!=255 or not legs.visible or legs.opacity!=255:
+        return list(parts)
+    a,b=mask(low,size)>128,mask(legs,size)>128
+    if not a.any() or not b.any():
+        return list(parts)
+    top,bottom=box(b)[1],box(b)[3]
+    if box(a)[3]<top+.55*(bottom-top):
+        return list(parts)
+    if split_legs(low,size) is None:
+        return None
+    from part_editor import merge_parts
+    first,second=sorted((parts.index(low),parts.index(legs)))
+    if second!=first+1:
+        # Another layer lies between them, so the hidden one goes.
+        return [p for p in parts if p is not legs] if (b&~a).sum()<.1*b.sum() else None
+    merged,_=merge_parts(list(parts),parts.index(legs),[first,second])
+    return merged
+
+
+def restore(size,parts,raw):
+    """Take back what the AI drew under the clothes, for limbs that will move on their own.
+
+    The colour added to close seams is only good while it stays hidden."""
+    if [p.name for p in separate(size,parts)]==[p.name for p in parts]:
+        return list(parts)
+    first={}
+    for p in raw:
+        first.setdefault(p.name.strip().lower(),[]).append(p)
+    covered=np.zeros((size[1],size[0]),np.uint8)
+    near=2*max(1,round(3*max(size)/1024))+1
+    result=[]
+    for p in reversed(parts):
+        old=first.get(p.name.strip().lower(),[])
+        if p.name.strip().lower() in ("handwear","legwear","bottomwear","footwear") and len(old)==1 and p.visible and p.opacity==255:
+            planes=[]
+            for q in (p,old[0]):
+                plane=Image.new("RGBA",size)
+                plane.paste(q.image,(q.x,q.y))
+                planes.append(np.array(plane))
+            now,drawn=planes
+            hidden=covered>8
+            # The outline of the clothes above also ended up on the limb.
+            edge=np.asarray(Image.fromarray(hidden).convert("L").filter(ImageFilter.MaxFilter(near)))>0
+            colour=edge&(drawn[:,:,3]>128)
+            now[colour,:3]=drawn[colour,:3]
+            now[hidden,3]=np.where(drawn[hidden,3]>16,drawn[hidden,3],0)
+            image=Image.fromarray(now)
+            rect=image.getchannel("A").getbbox()
+            if rect:
+                p=layers.Part(p.name,image.crop(rect),rect[0],rect[1])
+        result.append(p)
+        if p.visible:
+            covered=np.maximum(covered,(mask(p,size).astype(np.int32)*p.opacity//255).astype(np.uint8))
+    return result[::-1]
+
+
+def separate(size,parts):
+    """Give each arm and leg its own layer where the pose allows joints to bend.
+
+    Raised, folded or cropped limbs stay as they are."""
+    given=list(parts)
+    joined=trousers(size,given)
+    parts=given if joined is None else joined
+    names=[p.name.strip().lower() for p in parts]
+    def only(name):
+        return parts[names.index(name)] if names.count(name)==1 else None
+    body=only("topwear")
+    legs,arms,feet=only("legwear"),only("handwear"),only("footwear")
+    if body is None or legs is None:
+        return given
+    for p in (body,legs):
+        if not p.visible or p.opacity!=255 or not (mask(p,size)>128).any():
+            return given
+    w,h=size
+    torso=box(mask(body,size)>128)
+    center=(torso[0]+torso[2])/2
+    def fits(pair,low):
+        a,b=pair
+        ends=[(p.x,p.y,p.x+p.image.width,p.y+p.image.height) for p in pair]
+        return ((a.x+a.image.width/2)<center<(b.x+b.image.width/2) and
+                all(y1<h-3 and y1-y0>=low*(x1-x0) for x0,y0,x1,y1 in ends) and
+                .5<(ends[0][3]-ends[0][1])/(ends[1][3]-ends[1][1])<2)
+    change={}
+    skirt="bottomwear" in names
+    pair=split_legs(legs,size) if joined is not None and not (skirt and shorts(parts[names.index("bottomwear")],size)) else None
+    if pair and fits(pair,1.6):
+        change[id(legs)]=pair
+        if feet is not None:
+            # A shoe that stays behind would come off its leg.
+            two=islands(mask(feet,size)>128)
+            shoes=cut(feet,size,two) if two and feet.visible and feet.opacity==255 else None
+            if shoes and all(abs(s.x+s.image.width/2-(p.x+p.image.width/2))<.3*w for s,p in zip(shoes,pair)):
+                change[id(feet)]=shoes
+            else:
+                change.clear()
+    if id(legs) not in change and len(parts)!=len(given):
+        parts=given
+    if id(legs) in change:
+        middle=None if skirt else hips(legs,size)
+        if middle:
+            change[id(legs)]=[middle,*pair]
+    if arms is not None and arms.visible and arms.opacity==255:
+        two=islands(mask(arms,size)>128)
+        pair=cut(arms,size,two) if two else None
+        # Hands below the shoulders, arms along the body.
+        if pair and fits(pair,1.) and all(p.y>=torso[1]-.03*h for p in pair):
+            change[id(arms)]=pair
+    result=[]
+    for p in parts:
+        result.extend(change.get(id(p),[p]))
+    return result
+
+
+def sided(names):
+    """Whether arms and legs have a left and a right layer."""
+    known={n.strip().lower() for n in names}
+    return tuple({k+" left",k+" right"}<=known or {k+"-l",k+"-r"}<=known for k in ("handwear","legwear"))
+
+
+def bounce(bones,size,top):
+    """How much of the hop fits, so the head stays below the edge of the canvas."""
+    # A full hop lifts the body by about a sixth of the legs.
+    lift=max((.17*(bones["leg_lower_"+s]["tail"][1]-bones["leg_upper_"+s]["head"][1])
+              for s in "lr" if {"leg_lower_"+s,"leg_upper_"+s}<=bones.keys()),default=0)
+    peak=lift*max(v for _,v in ACTING["cheer"][3]["SkelHop"])
+    return max(0.,min(1.,(top-.02*size[1])/peak)) if peak>0 else 1.
+
+
+def elbow(part,size,bone):
+    """The upper arm and the forearm, which share a round piece at the joint.
+
+    A sleeve that folds as one layer tears on the inside of the elbow. None when the joint
+    lies outside the arm."""
+    alpha=mask(part,size)
+    start,joint=np.array(bone["head"],float),np.array(bone["tail"],float)
+    length=np.hypot(*(joint-start))
+    if length<4:
+        return None
+    way=(joint-start)/length
+    ys,xs=np.mgrid[:size[1],:size[0]]
+    along=(xs-joint[0])*way[0]+(ys-joint[1])*way[1]
+    across=(ys-joint[1])*way[0]-(xs-joint[0])*way[1]
+    row=across[(alpha>128)&(np.abs(along)<1)]
+    if not len(row) or row.min()>-1 or row.max()<1:
+        return None
+    radius=max(-row.min(),row.max())+1
+    if radius>length:
+        return None
+    away=np.hypot(along,across)
+    image=Image.new("RGBA",size)
+    image.paste(part.image,(part.x,part.y))
+    result=[]
+    # The upper arm needs little of it. What bends with the joint would fray.
+    for keep,name in ((along<=0)|(away<=.4*radius),part.name),((along>=0)|(away<=radius),part.name.lower().replace("handwear","forearm")):
+        piece=image.copy()
+        piece.putalpha(Image.fromarray(np.where(keep,alpha,0).astype(np.uint8)))
+        rect=piece.getchannel("A").getbbox()
+        if not rect:
+            return None
+        result.append(layers.Part(name,piece.crop(rect),rect[0],rect[1]))
+    return result
+
+
+def begin(server,source,percent,hood):
+    """Import a PSD with the settings of the finished model."""
+    server.refresh()
+    server.edit("project_import_psd",path=str(Path(source).resolve()),modifiers="custom",
+                preset=dict(headStrength=percent/100,bodyStrength=percent/100))
+    if hood:
+        for entry in server.call("modifier_stack")["entries"]:
+            if entry["type"] in ("eye.see-through","brow.see-through") and entry["enabled"]:
+                server.edit("modifier_enable",id=entry["id"],enabled=False)
+
+
+def parameters(server):
+    """The parameters this model has."""
+    known,offset=set(),0
+    while offset is not None:
+        page=server.call("workspace_inspect",scope="parameters",offset=offset,limit=64)
+        known.update(p["id"] for p in page["items"])
+        offset=page.get("next")
+    return known
+
+
+def cloth(server,settings):
+    """Let the renamed skirt swing as PSD2Live had set it up."""
+    mesh=server.call("object_find",find=SKIRT,kinds=["mesh"])["matches"][0]["id"]
+    for config in settings:
+        config=json.loads(json.dumps(config).replace(config["targets"][0],mesh))
+        server.edit("modifier_add",type="simulation",config=config,targets=[dict(kind="mesh",id=mesh)])
+
+
+def project(source,target,percent=100,hood=False,wanted=None,skip=()):
+    """A PSD2Live project with more motions, and joints for separate limbs. Returns the motions."""
+    from motion import RETIRED
+    from rig_project import Server
+    if wanted is None:
+        skip=(*skip,*RETIRED)
+    size,parts=layers.read(source)
+    names=[p.name.strip().lower() for p in parts]
+    arms,legs=sided(names)
+    moves=legs and "bottomwear" in names
+    folds=arms and (not wanted or wanted in ARMS) and all(n in names for n in ("handwear left","handwear right"))
+    target=Path(target)
+    # The server may still hold its store for a moment after it ends.
+    with tempfile.TemporaryDirectory(dir=target.parent,ignore_cleanup_errors=True) as tmp:
+        tmp=Path(tmp)
+        settings,bones=[],{}
+        if moves or folds:
+            # PSD2Live ties the legs to any bottomwear and the feet stay behind. Under another
+            # name they are free, and the swing of the skirt is carried over.
+            try:
+                with Server(tmp/"first") as server:
+                    begin(server,source,percent,hood)
+                    if folds:
+                        server.edit("skeleton_auto")
+                        bones={b["id"]:b for b in server.call("skeleton_get")["spec"]["bones"]}
+                    settings=[] if not moves else [e["config"] for e in server.call("modifier_stack")["entries"] if e["type"]=="simulation" and e["enabled"]
+                              and {k.get("object_name","").strip().lower() for k in e["owned_keyforms"]}=={"bottomwear"}]
+            except (RuntimeError,LookupError) as exc:
+                print("Could not prepare the limbs:",exc,flush=True)
+                moves=folds=False
+        halves={n:elbow(parts[names.index(n)],size,bones["arm_upper_"+n[9]]) for n in ("handwear left","handwear right")
+                if folds and "arm_upper_"+n[9] in bones}
+        # Joints of the whole arm. PSD2Live would look for new ones in the upper half.
+        joints=bones if len(halves)==2 and all(halves.values()) else None
+        for joints in (joints,None) if joints else (None,):
+            if not moves and not joints:
+                break
+            free=tmp/"character.psd"
+            changed=[]
+            for n,p in zip(names,parts):
+                if n=="bottomwear" and moves:
+                    p=layers.Part(SKIRT,p.image,p.x,p.y,p.visible,p.opacity)
+                changed.extend(halves[n] if joints and n in halves else [p])
+            layers.save(free,size,changed)
+            try:
+                return build(Server,tmp,free,target,size,parts,percent,hood,wanted,skip,arms,legs and (moves or "bottomwear" not in names),settings,joints)
+            except (RuntimeError,LookupError) as exc:
+                print("Arms bend as one piece:" if joints else "Legs stay still under the skirt:",exc,flush=True)
+        return build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs and "bottomwear" not in names)
+
+
+def build(Server,tmp,source,target,size,parts,percent,hood,wanted,skip,arms,legs,settings=(),joints=None):
+    top=min((p.y for p in parts if p.visible),default=0)
+    added=[]
+    saved=tmp/NAME
+    with Server(tmp/("store-bent" if joints else "store")) as server:
+        begin(server,source,percent,hood)
+        server.edit("settings_update",changes=dict(atlasSize=2048))
+        bones={}
+        if arms or legs:
+            server.edit("skeleton_auto")
+            spec=server.call("skeleton_get")["spec"]
+            if joints:
+                for b in spec["bones"]:
+                    if b["id"] in joints:
+                        b.update(head=joints[b["id"]]["head"],tail=joints[b["id"]]["tail"])
+                    if b["id"] in ("arm_fore_l","arm_fore_r"):
+                        side="left" if b["id"][-1]=="l" else "right"
+                        b["drawables"]=[server.call("object_find",find="forearm "+side,kinds=["mesh"])["matches"][0]["id"]]
+                server.edit("skeleton_put",spec=spec)
+            bones={b["id"]:b for b in spec["bones"]}
+            bound={k for k,b in bones.items() if b["drawables"]}
+            arms=arms and {"arm_upper_l","arm_upper_r"}<=bound
+            legs=legs and {"leg_upper_l","leg_upper_r"}<=bound
+        if settings:
+            cloth(server,settings)
+        known=parameters(server)
+        for key,name in OWN.items():
+            if wanted and key!=wanted or key in skip or key in ARMS and not arms or key in LEGS and not legs:
+                continue
+            try:
+                clip=gesture(key,known,bounce(bones,size,top))
+                if key in BASIC:
+                    # Takes the place of the one with that name.
+                    clip["id"]=next((c["id"] for c in server.call("motion_list").get("clips",[]) if c["name"]==name),clip["id"])
+                server.edit("motion_put",clip=clip)
+                added.append(key)
+            except RuntimeError as exc:
+                print("Motion not available:",name,exc,flush=True)
+        server.edit("project_save_as",path=str(saved.resolve()))
+    saved.replace(target)
+    return added
+
+
+def command(*args):
+    import rigging
+    subprocess.run([str(rigging.JAVA),"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
+        "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt",*map(str,args),"--lang","en"],
+        cwd=rigging.ROOT,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def resting(source,clip,folder):
+    """The first frame of a motion."""
+    command("export",source,"--target","png-sequence","--output",folder,"--name","character",
+            "--set","size=512","--set","fps=1","--set","clip="+clip)
+    with Image.open(sorted(Path(folder).rglob("*.png"))[0]) as im:
+        return im.convert("RGBA")
+
+
+def loose(image):
+    """Share of the picture that is not connected to the body."""
+    from tidy import regions
+    sizes=regions(np.asarray(image.getchannel("A"))>128)[1]
+    return 1-sizes.max()/max(1,sizes.sum())
+
+
+def holds(made,clip,folder,rest):
+    """False when a limb comes off the body during a motion."""
+    command("export",made,"--target","png-sequence","--output",folder,"--name","character",
+            "--set","size=256","--set","fps=5","--set","clip="+NATIVE[clip])
+    for path in Path(folder).rglob("*.png"):
+        with Image.open(path) as im:
+            if loose(im.convert("RGBA"))>rest+.01:
+                return False
+    return True
+
+
+def difference(picture,wanted):
+    a,b=(np.asarray(im.convert("RGBA"),np.float32) for im in (picture,wanted.resize(picture.size,Image.Resampling.BOX)))
+    a,b=a[:,:,:3]*a[:,:,3:]/255,b[:,:,:3]*b[:,:,3:]/255
+    return float(np.abs(a-b).mean())
+
+
+def extend(folder,source,cubism,percent,hood):
+    """Replace the finished model by one with more motions, if nothing is lost."""
+    import motion
+    import mouth
+    import rigging
+    folder=Path(folder)
+    size,parts=layers.read(source)
+    before=motion.catalog(cubism.parent,cubism.name)
+    with tempfile.TemporaryDirectory(dir=folder,ignore_cleanup_errors=True) as tmp:
+        tmp=Path(tmp)
+        made=tmp/NAME
+        added=project(source,made,percent,hood)
+        # At rest the mouth is shut.
+        picture=layers.render(size,[p for p in parts if p.name!=mouth.OPEN])
+        out=tmp/"Cubism"
+        clip=next(k for k in ("nod","shake","blink","idle") if k in before)
+        from concurrent.futures import ThreadPoolExecutor
+        out.mkdir()
+        with ThreadPoolExecutor(2) as pool:
+            rest=loose(picture)
+            tests={k:pool.submit(holds,made,k,tmp/k,rest) for k in added if k in ARMS+LEGS+("shy",) and any(sided([p.name for p in parts]))}
+            broken=[k for k,task in tests.items() if not task.result()]
+            if broken:
+                print("Left out, a limb comes off:",", ".join(broken),flush=True)
+                added=project(source,made,percent,hood,skip=broken)
+            files=[pool.submit(command,"export",made,"--target",t,"--output",out,"--name","character") for t in ("cmo3","moc3")]
+            poses=[pool.submit(resting,s,c,tmp/n) for s,c,n in ((source,clip,"old"),(made,BASIC[clip],"new"))]
+            for task in files:
+                task.result()
+            old,new=(task.result() for task in poses)
+        rigging.validate(out,"character")
+        after=motion.catalog(tmp,out.name)
+        lost=before.keys()-after.keys()
+        if lost or not added:
+            raise ValueError("motions lost: "+", ".join(sorted(lost)) if lost else "no new motion")
+        old,new=difference(old,picture),difference(new,picture)
+        print(f"Resting pose difference: {old:.2f} before, {new:.2f} after",flush=True)
+        if new>old*1.15+.25:
+            raise ValueError("the resting pose changed")
+        report=cubism/"character.psd2live.json"
+        if report.is_file():
+            shutil.copyfile(report,out/report.name)
+        spare=tmp/"plain"
+        cubism.rename(spare)
+        try:
+            out.rename(cubism)
+        except OSError:
+            spare.rename(cubism)
+            raise
+        made.replace(folder/NAME)
+    print("Added motions:",", ".join(added),flush=True)
+
+
+def project_for(folder):
+    """What exports and new motions start from."""
+    import rigging
+    made=Path(folder)/NAME
+    return made if made.is_file() else rigging.source_for(folder)
+
+
+def clip_name(source,clip):
+    """A project lists its motions by name, a PSD by key."""
+    return {**BASIC,**NATIVE}.get(clip,clip) if Path(source).suffix.lower()==".psd2live" else clip
+
+
+def render(source,clip,dest,percent,fps):
+    """Frames of a motion from the finished project, or from a PSD for a motion of this app."""
+    from rig_project import changes
+    from rigging import PREVIEW
+    source=Path(source)
+    if source.suffix.lower()==".psd2live":
+        command("export",source,"--target","png-sequence","--output",dest,"--name","character",
+                "--set",f"size={PREVIEW}","--set",f"fps={fps}","--set","clip="+clip_name(source,clip))
+        return
+    made=source.parent/f"{Path(NAME).stem}-{clip}-{percent}.psd2live"
+    if not made.is_file() or made.stat().st_mtime<source.stat().st_mtime:
+        hood="seeThroughEyes" in changes(source.parent,source)
+        if clip not in project(source,made,percent,hood,clip):
+            made.unlink()
+            raise ValueError("Motion not available: "+clip)
+    command("export",made,"--target","png-sequence","--output",dest,"--name","character",
+            "--set",f"size={PREVIEW}","--set",f"fps={fps}","--set","clip="+OWN[clip])
+

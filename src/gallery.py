@@ -6,8 +6,8 @@ from PySide6.QtCore import Qt
 
 import themes as T
 from language import tr
-from motion import CLIPS,choose,local_choice
-from workspace import Button,box,button,entry,label,mark,row,spin
+from motion import CLIPS
+from workspace import Button,box,button,label,mark,row,scrolled,spin
 
 
 class Card(Button):
@@ -17,7 +17,7 @@ class Card(Button):
         line=Q.QHBoxLayout(self)
         line.setContentsMargins(12,0,10,0)
         self.title=label()
-        self.title.setFixedWidth(74)
+        self.title.setFixedWidth(82)
         self.detail=label("","dim",elide=True)
         self.time=label()
         for widget,stretch in ((self.title,0),(self.detail,1),(self.time,0)):
@@ -43,19 +43,15 @@ class Gallery:
         self.library=button("모션 보관함",lambda:app.with_model(lambda:open_tool(app,library)),small=True)
         row(side,(app.preview_title,1),self.library)
         self.area=box(spacing=4)
-        side.addWidget(self.area)
+        self.view=scrolled(self.area)
+        side.addWidget(self.view)
         self.cards=[Card(lambda i=i:self.select(i)) for i in range(len(CLIPS))]
         for card in self.cards:
             self.area.column.addWidget(card)
         self.empty=label("모델을 만들면 PSD2Live가 제공하는 동작을 여기서 고를 수 있어요.\n\n① 원하는 모션 선택\n② 길이와 반복 조절\n③ GIF 저장","dim",wrap=True)
         self.area.column.addWidget(self.empty)
-        self.entry=entry("","고개를 두 번 끄덕여 줘")
-        self.entry.returnPressed.connect(self.search)
-        self.search_btn=button("모션 찾기",self.search)
-        row(side,(self.entry,1),self.search_btn)
         self.hint=label("","dim",wrap=True)
         side.addWidget(self.hint)
-        self.pending=False
         self.seconds=spin(1.2,.2,60,.1,2)
         self.repeat=spin(1,0,20)
         self.repeat.setSpecialValueText(tr("무한"))
@@ -68,17 +64,22 @@ class Gallery:
     def tell(self,text,role="dim"):
         mark(self.hint,role=role)
         self.hint.setText(text)
+        self.hint.setVisible(bool(text))
 
     def draw(self):
         a=self.app
-        colors=dict(idle=T.MINT,blink="#d7b1ff",nod="#ffcf93",shake="#9ecaff",talk="#ffa6c5")
+        colors=dict(idle=T.MINT,blink="#d7b1ff",nod="#ffcf93",shake="#9ecaff",talk="#ffa6c5",headtilt="#ffcf93",sway="#9ecaff",
+                    idlecute=T.MINT,shy="#ffa6c5",wave="#d7b1ff",cheer="#ffcf93",crouch="#9ecaff",weightshift=T.MINT,legkick="#ffa6c5")
         for i,card in enumerate(self.cards):
             card.setVisible(i<len(self.order))
             if i<len(self.order):
                 key=self.order[i]
-                name,desc,_=CLIPS[key]
+                name,desc=CLIPS[key]
                 card.fill(name,desc,f"{a.available[key]:g}초 "+("✓" if key==a.clip else "▶"),T.tint(colors[key]),key==a.clip)
         self.empty.setVisible(not self.order)
+        # Eight cards at a time. The rest scrolls.
+        count=min(8,len(self.order))
+        self.view.setFixedHeight(count*38+(12 if len(self.order)>8 else 0) if count else self.empty.heightForWidth(max(200,self.view.width()))+8)
 
     def update(self,valid):
         a=self.app
@@ -87,9 +88,9 @@ class Gallery:
             self.cache=key
             self.order=list(a.available) if valid else []
             self.prompted=None
-            self.tell("예시   2초 동안 고개를 두 번 끄덕여 줘")
+            self.tell("")
         enabled=bool(valid and self.order and not a.job)
-        for widget in (self.entry,self.search_btn,*self.cards):
+        for widget in self.cards:
             widget.setEnabled(enabled)
         for widget in (self.apply,self.seconds,self.repeat):
             widget.setEnabled(bool(a.frames and not a.job))
@@ -100,48 +101,6 @@ class Gallery:
         if i<len(self.order) and not self.app.job:
             self.prompted=None
             self.app.show_clip(self.order[i])
-
-    def search(self):
-        a=self.app
-        if a.job or not self.order or self.pending:
-            return
-        text=self.entry.text().strip()
-        try:
-            self.play_choice(*choose(text,a.available))
-        except ValueError as exc:
-            if not (text and a.configs.get("selector_port") and "일치하는" in str(exc)):
-                self.tell(str(exc),"warn")
-                return
-            from concurrent.futures import ThreadPoolExecutor
-            pool=ThreadPoolExecutor(1)
-            version=a.version
-            task=pool.submit(local_choice,text,a.available,a.configs["selector_port"])
-            pool.shutdown(wait=False)
-            self.pending=True
-            self.tell("로컬 AI가 원본 모션을 찾고 있어요…","accent")
-            def check():
-                if a.gallery is not self:
-                    return  # The window was rebuilt in another language.
-                if not task.done():
-                    a.after(120,check)
-                    return
-                self.pending=False
-                if version!=a.version or a.job or self.entry.text().strip()!=text:
-                    return
-                try:
-                    choice=task.result()
-                except ValueError as error:
-                    self.tell(str(error),"warn")
-                except Exception:
-                    self.tell("로컬 AI 서버와 포트를 확인하세요.","warn")
-                else:
-                    self.play_choice(*choice)
-            a.after(120,check)
-
-    def play_choice(self,key,seconds,repeat):
-        self.prompted=(key,seconds,repeat)
-        self.tell(f"{CLIPS[key][0]}   ·   {seconds:g}초 × {repeat}회","mint")
-        self.app.show_clip(key)
 
     def loaded(self,key,length):
         settings=self.prompted

@@ -7,21 +7,43 @@ import subprocess
 import sys
 import tempfile
 import wave
+import limbs
 import rigging
 
 
 def run(source,folder):
     spec=json.loads((folder/"sequence.json").read_text("utf8"))
+    convert(source,folder,spec)
+    if spec.get("mode")=="export":
+        import motion
+        # Models made earlier still have this motion, and so do their exports.
+        if "blink" not in motion.catalog(folder.parent):
+            motion.drop_blink(spec["output"])
+
+
+def convert(source,folder,spec):
     project=folder/"motion.psd2live"
     cmd=[str(rigging.JAVA),"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
          "-cp",str(rigging.ROOT/"app/*"),"io.github.psd2live.MainKt"]
     def execute(title,*args,capture=False):
         (folder/"stage.txt").write_text(title,"utf8")
         result=subprocess.run(cmd+list(map(str,args))+["--lang","en"],cwd=rigging.ROOT,check=True,
-                              stdout=subprocess.PIPE if capture else None)
+                              stdout=subprocess.PIPE if capture else None,
+                              creationflags=subprocess.CREATE_NO_WINDOW)
         if capture:
             return json.loads(result.stdout.decode("utf-8-sig"))
     mode=spec.get("mode","wav")
+    if source.suffix.lower()==".psd":
+        import rig_project
+        if mode=="export":
+            wanted=rig_project.changes(folder.parent,source)
+            if wanted:
+                (folder/"stage.txt").write_text("파일 변환","utf8")
+                rig_project.export(source,wanted,spec["target"],spec["output"],"character",spec["settings"])
+                return
+        else:
+            (folder/"stage.txt").write_text("움직임 설정 적용","utf8")
+            source=rig_project.adjusted(folder.parent,source)
     if mode=="inspect":
         data=execute("모델 파라미터 확인","animation","list",source,capture=True)
         (folder/"model.json").write_text(json.dumps(data),"utf8")
@@ -61,7 +83,7 @@ def run(source,folder):
     (folder/"selected.json").write_text(json.dumps(dict(clip=clip,name=name,project=str(project),baked=mode=="physics" or spec.get("baked",False))),"utf8")
     physics=["--set","physics=false"] if mode=="physics" or spec.get("baked") else []
     execute("미리보기 렌더링","export",project,"--target","png-sequence","--output",folder/"frames",
-            "--set","clip="+clip,"--set","fps="+str(spec["fps"]),"--set","size=512",*physics)
+            "--set","clip="+clip,"--set","fps="+str(spec["fps"]),"--set",f"size={rigging.PREVIEW}",*physics)
     import seams
     config=seams.repair_settings(folder.parent)
     if config:
@@ -73,7 +95,7 @@ def create(app,spec,source=None,callback=None,destination=None):
     import panels as mb  # Worker processes import this module without the GUI.
     if app.job:
         return
-    source=source or rigging.source_for(app.completed)
+    source=source or limbs.project_for(app.completed)
     folder=Path(tempfile.mkdtemp(prefix="motion-",dir=app.completed))
     if destination:
         spec["output"]=str(Path(tempfile.mkdtemp(prefix=spec["target"]+"-",dir=destination)).resolve())

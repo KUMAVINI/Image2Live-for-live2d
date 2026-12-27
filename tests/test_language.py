@@ -1,16 +1,14 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 import ast
-import re
 import unittest
 from unittest.mock import patch
 
 from test_studio import SRC,open_studio,settle
 import language
-import motion
 
-# Part names, search keywords and font names that stay as they are.
-KEEP=("입","코","눈썹","속눈썹","얼굴","일치하는","맑은 고딕","오션 블루","라벤더","벚꽃","민트 포레스트")
+# Part names and font names that stay as they are.
+KEEP=("입","코","눈썹","속눈썹","얼굴","맑은 고딕","오션 블루","라벤더","벚꽃","민트 포레스트")
 FILES=[p for p in sorted(SRC.glob("*.py")) if p.name not in ("sample.py","language.py")]
 
 
@@ -44,7 +42,7 @@ class LanguageTests(unittest.TestCase):
         for path in FILES:
             # A joined value may be empty, so each text is read with and without one.
             for (line,text),(_,short) in zip(korean(path,"7"),korean(path,"")):
-                if text in KEEP or path.name=="motion.py" and re.search(r"[|\\]",text):
+                if text in KEEP:
                     continue
                 for column in (0,1):
                     if all(language.HANGUL.search(language.convert(t,column)) for t in (text,short)):
@@ -60,16 +58,6 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(language.tr("2/3  움직임 만들기  ·  3/10"),"2/3  Creating movement  ·  3/10")
         language.use("ko")
         self.assertEqual(language.tr("회전"),"회전")
-
-    def test_motion_requests(self):
-        clips=dict(idle=4.,blink=1.2,nod=1.6,shake=1.6,talk=2.)
-        for text,wanted in (("2초 동안 고개를 두 번 끄덕여 줘",("nod",2,2)),("nod twice in 2 seconds",("nod",2,2)),
-                            ("2秒で2回うなずいて",("nod",2,2)),("close both eyes 3 times",("blink",1.2,3)),
-                            ("首を横に振って",("shake",1.6,1)),("talk slowly",("talk",3,1))):
-            self.assertEqual(motion.choose(text,clips),wanted)
-        for text in ("don't nod","うなずかないで"):
-            with self.assertRaises(ValueError):
-                motion.choose(text,clips)
 
     def test_window_changes_language_and_keeps_the_work(self):
         from PySide6 import QtWidgets as Q

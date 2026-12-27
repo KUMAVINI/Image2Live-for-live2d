@@ -338,7 +338,7 @@ class Review:
             if path:
                 try:
                     with Image.open(path) as im:
-                        self.plate=ImageOps.fit(im.convert("RGBA"),self.original.size)
+                        self.plate=ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"),self.original.size)
                         self.generated=False
                 except OSError:
                     self.say("배경 이미지를 열지 못했어요. 다른 파일을 선택하세요.")
