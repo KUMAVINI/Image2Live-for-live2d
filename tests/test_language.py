@@ -49,6 +49,15 @@ class LanguageTests(unittest.TestCase):
                         missing.append(f"{path.name}:{line} {text!r}")
         self.assertEqual(missing,[])
 
+    def test_translations_take_the_same_values(self):
+        import re
+        for line in (SRC/"texts.txt").read_text("utf8").splitlines():
+            if "{" in line and not line.startswith("#"):
+                key,*texts=line.split("¦")
+                for text in texts:
+                    # {#} and {=} belong to the Korean text only.
+                    self.assertEqual(re.findall(r"\{.?\}",text),["{}"]*len(re.findall(r"\{[#=]?\}",key)),line)
+
     def test_joined_messages_and_names(self):
         language.use("en")
         path="C:"+"\\그림\\저장.png"

@@ -357,13 +357,11 @@ def options(app):
             ref=merge_reference(app)
         def load_ref():
             nonlocal ref
-            from PIL import ImageOps
             import cutout
             path=open_file(win,"분리 전 같은 구도의 원본",app.folder)
             if path:
                 try:
-                    with Image.open(path) as im:
-                        ref=cutout.align(ImageOps.exif_transpose(im).convert("RGBA"),app.size)
+                    ref=cutout.align(layers.picture(path),app.size)
                 except OSError:
                     status.setText("원본을 열 수 없어요. 다른 파일을 선택하세요.")
                     return
@@ -438,8 +436,7 @@ def background(app):
         if not path:
             return
         try:
-            with Image.open(path) as im:
-                bg=ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"),app.size,method=Image.Resampling.LANCZOS)
+            bg=ImageOps.fit(layers.picture(path),app.size,method=Image.Resampling.LANCZOS)
         except (ValueError,OSError):
             note.setText("배경 이미지를 읽을 수 없어요. 다른 파일을 선택하세요.")
             return

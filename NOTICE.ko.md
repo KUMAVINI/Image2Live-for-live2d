@@ -36,9 +36,10 @@ Image2Live for Live2D의 자체 소스와 예제 코드는 GNU General Public Li
 - [ZhengPeng7 BiRefNet HR-Matting](https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting/tree/235c7cfcaf922db398d9ef61365f7709dea159f0) · MIT. 가중치, 모델 구현과 설정 파일, [timm](https://github.com/huggingface/pytorch-image-models/tree/v1.0.22)을 선택 설치합니다. 두 배경 모델의 외부 코드 및 가중치는 소스 ZIP에 포함하지 않습니다.
 - [LaMa](https://github.com/advimman/lama) · [원본 코드 Apache-2.0](https://github.com/advimman/lama/blob/main/LICENSE). 캐릭터로 가려진 배경을 추정하기 위해 [Sanster가 배포한 Big-LaMa TorchScript 파일](https://github.com/Sanster/models/releases/tag/add_big_lama)을 선택 설치합니다. 모델 파일은 소스 ZIP에 포함하지 않습니다.
 - [OpenCV 4.13.0](https://opencv.org/license/) · Apache-2.0. 기본 이미지 엔진의 OpenCV를 사용해 GrabCut으로 전경을 분리하고, 캐릭터에 가려진 배경은 주변 픽셀로 채웁니다. Python 배포 패키지와 포함된 구성 요소의 조건은 [opencv-python 고지](https://github.com/opencv/opencv-python#licensing)를 참조하세요.
-- [Meta SAM 2.1 Hiera Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5) · 체크포인트에 [Apache-2.0](https://github.com/facebookresearch/sam2/blob/main/LICENSE)이 적용됩니다. [Meta의 라이선스 안내](https://github.com/facebookresearch/sam2#license)와 [모델 카드](https://huggingface.co/facebook/sam2.1-hiera-tiny)를 확인하세요. 선택 설치 시 설정 파일과 model.safetensors를 내려받습니다. Meta 데모 UI나 데모 자산은 포함하지 않습니다.
+- [Meta SAM 2.1 Hiera Tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5) · 체크포인트에 [Apache-2.0](https://github.com/facebookresearch/sam2/blob/main/LICENSE)이 적용됩니다. [Meta의 라이선스 안내](https://github.com/facebookresearch/sam2#license)와 [모델 카드](https://huggingface.co/facebook/sam2.1-hiera-tiny)를 확인하세요. AI를 설치할 때 설정 파일과 model.safetensors를 내려받습니다. Meta 데모 UI나 데모 자산은 포함하지 않습니다.
 - [Hugging Face Transformers 5.0.0](https://github.com/huggingface/transformers/blob/v5.0.0/LICENSE) · Apache-2.0. SAM의 점과 사각형 입력을 처리하고 선택 마스크를 생성합니다. 모델을 설치한 뒤에는 이미지를 로컬 프로세스에서 처리합니다.
-- 위 구성 요소와 가중치는 앱의 소스 ZIP에 포함되지 않습니다. 별도로 묶어 배포할 경우 각 구성 요소의 라이선스, 저작권 표시, 변경 내역 및 해당하는 NOTICE를 확인하세요.
+- [lbpcascade_animeface](https://github.com/nagadomi/lbpcascade_animeface/blob/4433ab1ae1166ea75acfe99eb0f18709dac329a0/lbpcascade_animeface.xml) · MIT, Copyright (C) 2011 nagadomi. OpenCV로 애니 얼굴을 찾아 그림 속 캐릭터 수를 셀 때 사용합니다. 내용을 바꾸지 않고 [src/animeface.xml](src/animeface.xml)로 포함했으며, 라이선스 전문은 파일 안에 있습니다.
+- animeface.xml을 제외한 위 구성 요소와 가중치는 앱의 소스 ZIP에 포함되지 않습니다. 별도로 묶어 배포할 경우 각 구성 요소의 라이선스, 저작권 표시, 변경 내역 및 해당하는 NOTICE를 확인하세요.
 
 ## 기본 NF4 모델의 이용 조건
 

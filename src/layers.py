@@ -32,6 +32,25 @@ def kind(name):
     return name
 
 
+# Pillow opens no larger picture. An LMS file above it could be saved but not opened again.
+LIMIT=2*Image.MAX_IMAGE_PIXELS
+
+
+def picture(path):
+    """A picture file as RGBA, turned upright. OSError when it cannot be opened."""
+    try:
+        with Image.open(path) as im:
+            # Photos are often stored sideways with a note on how to turn them.
+            im=ImageOps.exif_transpose(im)
+            if im.mode.startswith("I;16"):
+                # Pillow would cut 16-bit grey off at 255 instead of scaling it.
+                import numpy as np
+                im=Image.fromarray((np.asarray(im)>>8).astype(np.uint8))
+            return im.convert("RGBA")
+    except Image.DecompressionBombError as exc:
+        raise OSError("그림이 너무 커서 열 수 없어요. 약 1억 7,800만 픽셀(예: 13,300 × 13,300)까지 열 수 있어요.") from exc
+
+
 def demo():
     size,parts=read(Path(__file__).with_name("kuma.png"))
     parts[0].name=tr("쿠마")
@@ -59,7 +78,7 @@ def load(path):
         with zipfile.ZipFile(path) as z:
             data = json.loads(z.read("scene.json"))
             size = tuple(data["size"])
-            if len(size) != 2 or not all(type(x) is int and x > 0 for x in size) or math.prod(size) > 64000000:
+            if len(size) != 2 or not all(type(x) is int and x > 0 for x in size) or math.prod(size) > LIMIT:
                 raise ValueError("캔버스 크기를 확인하세요.")
             parts = [Part(image=Image.open(io.BytesIO(z.read(f"{i}.png"))).convert("RGBA"), **settings(spec))
                      for i, spec in enumerate(data["parts"])]
@@ -75,11 +94,9 @@ def load(path):
                 parts.append(Part(layer.name, im.convert("RGBA"), layer.left, layer.top,
                                   layer.is_visible(), layer.opacity))
     else:
-        with Image.open(path) as im:
-            # Photos are often stored sideways with a note on how to turn them.
-            im = ImageOps.exif_transpose(im)
-            size = im.size
-            parts = [Part(path.stem, im.convert("RGBA"))]
+        image = picture(path)
+        size = image.size
+        parts = [Part(path.stem, image)]
     if not parts:
         raise ValueError("읽을 수 있는 이미지 레이어가 없습니다.")
     return size, parts

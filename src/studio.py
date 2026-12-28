@@ -49,7 +49,7 @@ from playback import Playback, write_clip
 from workspace import after, application, button, label, layout, pixmap, prompt, speak, stack
 from language import Raw, tr
 
-VERSION="2.3"
+VERSION="2.4"
 
 
 class Studio(Playback,Creation,Q.QMainWindow):
@@ -111,13 +111,13 @@ class Studio(Playback,Creation,Q.QMainWindow):
         The editable parts stay as they are. Parts prepared by the AI step are already closed."""
         if len(self.parts)<2 or self.seam_base and self.seam_base[0]==self.version:
             return self.parts
-        if not (self.sealed_copy and self.same(self.sealed_copy[0])):
+        parts,saved=self.parts,self.sealed_copy
+        if not (saved and self.same(saved[0])):
             import seams
-            key=self.arrangement()
-            self.sealed_copy=key,seams.seal(self.size,[copy(p) for p in self.parts])
+            saved=self.sealed_copy=self.arrangement(),seams.seal(self.size,[copy(p) for p in parts])
         # Names do not change the pixels.
         return [copy(q) if q.name==p.name else layers.Part(p.name,q.image,q.x,q.y,q.visible,q.opacity)
-                for p,q in zip(self.parts,self.sealed_copy[1])]
+                for p,q in zip(parts,saved[1])]
 
     rigged_copy=None
     def rigged(self):
@@ -375,7 +375,17 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return
         ratio=c.devicePixelRatioF()
         self.scale=min((w-38)/self.size[0],(h-38)/self.size[1])
-        im=self.clip_image((w-38)*ratio,(h-38)*ratio) if self.frames else self.still(self.scale*ratio)
+        if self.frames:
+            try:
+                im=self.clip_image((w-38)*ratio,(h-38)*ratio)
+            except OSError:
+                # The frames were deleted or moved while they played.
+                self.frames=()
+                self.edit_view()
+                self.note("모션 파일을 읽을 수 없어 재생을 멈췄어요. 모션을 다시 고르거나 새로 만들어 주세요.")
+                return
+        else:
+            im=self.still(self.scale*ratio)
         if self.plate is not None:
             if self.plate_cache is None or self.plate_cache.size!=im.size:
                 self.plate_cache=self.plate.resize(im.size,Image.Resampling.LANCZOS)
@@ -506,7 +516,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
                 page.done=done
                 return
         if self.saving:
-            self.note("GIF 저장이 끝나면 창을 닫을 수 있어요.")
+            self.note("저장이 끝나면 창을 닫을 수 있어요.")
             return
         if self.discard() and (not self.job or prompt(self,"작업 진행 중","진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?",accept="닫기")):
             self.shutdown()
@@ -572,6 +582,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return
         if kind=="gif" and not self.gallery.timing():
             return
+        if kind=="lms" and max(w*h for w,h in (self.size,*(p.image.size for p in self.parts)))>layers.LIMIT:
+            mb.showwarning("프로젝트 저장","그림이 너무 커서 LMS로 저장하면 다시 열 수 없어요. PSD로 저장하세요.",parent=self)
+            return
         known=self.project or self.origin
         stem=Path(known).stem if known else "character"
         if kind!="lms" and self.origin and self.origin.suffix.lower()=="."+kind and stem==self.origin.stem:
@@ -598,20 +611,50 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.note("GIF 만드는 중…")
             self.after(100,self.check_export,dest)
             return
-        parts=self.sealed() if kind=="png" else self.parts
-        if self.plate is not None and kind in ("png","psd"):
-            parts=[layers.Part("background",self.plate),*parts]
+        size,parts,plate,version=self.size,self.parts,self.plate,self.version
+        def write():
+            rows=self.sealed() if kind=="png" else parts
+            if plate is not None and kind in ("png","psd"):
+                rows=[layers.Part("background",plate),*rows]
+            self.write_file(dest,size,rows,plate if kind=="lms" else None)
         try:
-            self.write_file(dest,self.size,parts,self.plate if kind=="lms" else None)
+            self.hold("파일 저장","큰 그림은 몇 초 걸릴 수 있어요",write)
         except OSError as exc:
             mb.showerror("저장하지 못했어요",f"{dest}\n{exc}",parent=self)
             return
         self.folder = dest.parent
-        if kind=="lms":
+        if kind=="lms" and self.version==version:
             self.dirty = False
             self.project = dest
             self.show_title(dest.name)
         self.note("저장 완료   ·   "+str(dest))
+
+    def hold(self,title,text,work):
+        """Do work in a thread and wait for it. Returns its result.
+
+        The window keeps drawing but takes no input, so nothing is edited meanwhile."""
+        from concurrent.futures import ThreadPoolExecutor
+        from PySide6.QtCore import QEventLoop
+        pool=ThreadPoolExecutor(1)
+        self.saving=task=pool.submit(work)
+        pool.shutdown(wait=False)
+        since=time.monotonic()
+        loop=QEventLoop()
+        def check():
+            if task.done():
+                loop.quit()
+                return
+            # Quick work would only make the effect flicker.
+            if not self.job and not self.activity.active and time.monotonic()-since>.3:
+                self.activity.show(title,text)
+            self.after(10,check)
+        self.after(0,check)
+        loop.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        self.saving=None
+        if not self.job:
+            self.activity.hide()
+        self.workflow()
+        return task.result()
 
     @staticmethod
     def write_file(dest,size,parts,plate=None):

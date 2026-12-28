@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Interactive foreground and accessory review before See-through inference."""
+import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -13,7 +14,10 @@ import engine
 import background_ai as ai
 import panels as messagebox
 import layers
+import people
+import segment
 import themes as T
+from language import tr
 from activity import Activity, stop_job
 from workspace import Dial, Radios, View, box, button, check, label, line_pen, pixmap, prompt, row, scrolled, stack
 
@@ -101,6 +105,9 @@ class Review:
         self.busy=False
         self.auto=False
         self.tried=False  # Removing the background was started on this page.
+        self.looked=False  # Whether there is more than one person is settled.
+        self.people=None  # The person of every pixel, for a click on the picture.
+        self.kind=""
         self.last=self.anchor=self.photo=self.mouse=None
         self.path_points=[]
         self.strokes=[]
@@ -119,6 +126,7 @@ class Review:
         self.edge.changed.connect(self.edge_changed)
         self.soft=button("원래 경계",lambda:self.edge.set(0,False),small=True)
         self.plate_bar=box()
+        self.other_bar=box()
         self.fast=check("간편 채우기",False,self.change_fill)
         self.alone=check("배경만 보기",False,self.draw)
         self.scene_save=button("배경 PNG 저장",self.save_scene,small=True)
@@ -149,7 +157,8 @@ class Review:
 
         side=win.side
         panel=box("panel",(0,4,8,4),6)
-        side.column.addWidget(scrolled(panel),1)
+        self.scroll=scrolled(panel)
+        side.column.addWidget(self.scroll,1)
         c=panel.column
         c.addWidget(label("01    배경",big=True))
         self.mode=Radios([("remove","투명하게 제거"),("keep","원래 배경 유지 · AI로 빈자리 채우기"),
@@ -175,6 +184,18 @@ class Review:
         self.check=check("파츠 분리만 · 자동 리깅 끄기",parts_only,lambda:None if self.busy else self.refresh_scene())
         self.hint=label("","dim",wrap=True)
         stack(c,self.headwear,self.guard,self.check,self.hint)
+        c.addSpacing(6)
+        c.addWidget(label("03    다른 사람",big=True))
+        self.find=button("자동으로 찾기",self.look,small=True)
+        self.pick=button("직접 고르기",self.choose_other,small=True)
+        row(c,(self.find,1),(self.pick,1),spacing=4)
+        c.addWidget(self.other_bar)
+        self.stay=check("그림에 그대로 남기기",True)
+        self.stay.setToolTip("끄면 다른 사람을 그림에서 뺍니다. 가려져 있던 부분은 새로 그리지 않습니다.")
+        self.front=check("캐릭터보다 앞에 있음")
+        self.front.setToolTip("움직일 때 겹치는 순서입니다. 제작한 뒤 파츠 목록에서도 바꿀 수 있어요.")
+        stack(self.other_bar.column,self.stay,self.front,button("모두 한 캐릭터예요",self.join,small=True))
+        self.other_bar.hide()
         c.addStretch(1)
         foot=box("panel",spacing=6)
         side.column.addWidget(foot)
@@ -183,7 +204,8 @@ class Review:
             foot.column.addWidget(button("기존 파츠에 배경만 적용",self.apply_only))
         self.accept_btn=button("이대로 AI 제작",self.accept,True)
         foot.column.addWidget(self.accept_btn)
-        self.locked_controls=[self.edge,self.soft,self.fast,self.alone,self.accept_btn,*self.mode.items.values()]
+        self.locked_controls=[self.edge,self.soft,self.fast,self.alone,self.accept_btn,*self.mode.items.values(),
+                              self.find,self.pick,self.other_bar]
         self.transparent=not framed(self.alpha)
         self.choose(2)
         self.say("기존 투명 영역을 유지합니다. 필요하면 경계를 다듬으세요." if self.transparent else
@@ -218,14 +240,17 @@ class Review:
 
     def fetch(self,key,name,then):
         """Download a model, then go on with what needed it."""
+        sam=key=="sam"
+        ready=segment.ready if sam else lambda:ai.ready(key)
         self.say(name+" 설치 중…")
         try:
-            proc=subprocess.Popen([engine.PY,ai.__file__,key],creationflags=subprocess.CREATE_NO_WINDOW)
+            proc=subprocess.Popen([engine.PY,segment.__file__ if sam else ai.__file__,"install" if sam else key],
+                                  creationflags=subprocess.CREATE_NO_WINDOW)
         except OSError:
             self.say("AI 환경의 Python 실행 경로를 확인하세요.")
             return
         self.lock(True)
-        self.activity.show("배경 제거 모델 설치",name)
+        self.activity.show("SAM 2.1 Tiny 설치" if sam else "배경 제거 모델 설치",name)
         def wait():
             if proc.poll() is None:
                 self.win.after(250,wait)
@@ -233,10 +258,11 @@ class Review:
             self.lock(False)
             self.refresh_scene()
             self.activity.hide()
-            if proc.returncode or not ai.ready(key):
+            if proc.returncode or not ready():
                 self.say("모델 설치 실패 · 인터넷 연결과 저장 공간을 확인하고 다시 선택하세요.")
                 return
-            self.use(key)
+            if not sam:
+                self.use(key)
             then()
         wait()
 
@@ -251,6 +277,148 @@ class Review:
         elif answer:
             self.use("mask")
         return answer!="basic"
+
+    def others(self):
+        """Where the people are who will not move, or None."""
+        area=self.marks.point(lambda x:255 if x==5 else 0)
+        return area if area.getbbox() else None
+
+    def set_others(self,area):
+        """Mark these people. What was erased by hand stays erased."""
+        self.marks=self.marks.point(lambda x:0 if x==5 else x)
+        area=ImageChops.multiply(area,self.foreground().getchannel("A").point(lambda x:255 if x else 0))
+        self.marks.paste(5,mask=ImageChops.multiply(area,self.marks.point(lambda x:0 if x==2 else 255)))
+        self.order()
+        self.draw()
+        # The choices about them may lie below the visible part of a small window.
+        self.win.after(0,self.scroll.ensureWidgetVisible,self.other_bar)
+
+    def order(self):
+        solid=np.asarray(self.foreground().getchannel("A"))>128
+        other=np.asarray(self.marks)==5
+        self.front.setChecked(people.in_front(solid&~other,solid&other))
+
+    def labelled(self,chosen):
+        return Image.fromarray(np.isin(self.people,chosen).astype(np.uint8)*255)
+
+    def look(self,then=None):
+        """Find out whether other people are in the picture, in the background. True when that has started.
+
+        It goes on with `then` when there is only one, or waits for a choice."""
+        if self.busy:
+            return False
+        if not engine.has("cv2","numpy","PIL"):
+            if not then:
+                self.say("환경 설정 → AI 설치에서 기본 환경을 먼저 설치하세요.")
+            return False
+        if framed(self.foreground().getchannel("A")):
+            self.say("배경 자동으로 지우기를 누르거나, 지우기와 올가미로 직접 지우세요.")
+            return False
+        self.original.save(self.path/"source.png")
+        self.foreground().getchannel("A").save(self.path/"mask.png")
+        for name in ("people.json","people.png"):
+            (self.path/name).unlink(missing_ok=True)
+        try:
+            with (self.path/"people.log").open("wb") as log:
+                proc=subprocess.Popen([engine.PY,"-X","utf8",people.__file__,self.path],
+                                      stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            return False
+        self.lock(True)
+        self.proc=proc
+        self.say("그림에 다른 사람이 있는지 확인하고 있어요…")
+        self.activity.show("인물 확인","캐릭터가 몇 명인지 찾는 중")
+        def wait():
+            if proc.poll() is None:
+                self.win.after(100,wait)
+                return
+            self.proc=None
+            self.activity.hide()
+            self.lock(False)
+            self.refresh_scene()
+            if getattr(proc,"stop_requested",False):
+                self.say("인물 확인을 중단했어요. 제작 버튼을 다시 누르면 처음부터 확인합니다.")
+                return
+            self.looked=True
+            try:
+                found=json.loads((self.path/"people.json").read_text("ascii"))
+                with Image.open(self.path/"people.png") as im:
+                    label=np.array(im.convert("L"))
+            except (OSError,ValueError):
+                found=dict(kind="failed",count=0)
+            self.found(found["kind"],found["count"],label if found["kind"] in ("people","piece") else None,then)
+        wait()
+        return True
+
+    def found(self,kind,count,label,then):
+        """Show who was found. The choice is up to the user."""
+        if kind=="model":
+            answer=messagebox.ask("여러 명이 있는 그림",f"캐릭터를 {count}명 찾았어요. 한 명씩 나누려면 SAM 2.1 Tiny(156 MB)가 필요합니다. 한 번만 받으면 됩니다.",
+                                  [("받고 계속","get"),("나누지 않고 계속" if then else "닫기","go")],self.win)
+            if answer=="get":
+                self.fetch("sam","SAM 2.1 Tiny (156 MB)",lambda:self.look(then))
+            elif answer and then:
+                then()
+            return
+        if label is None:
+            if then:
+                then()
+            else:
+                self.say("인물 확인 실패 · 직접 고르기로 표시하세요." if kind=="failed" else
+                         "다른 사람을 찾지 못했어요. 있다면 직접 고르기로 표시하세요.")
+            return
+        edited=self.edited
+        self.remember(False)
+        self.edited=edited
+        self.kind,self.people=kind,label
+        # The largest one is most likely the character to move.
+        main=int(np.bincount(label[label>0]).argmax())
+        self.overlay.setChecked(False)
+        self.choose(5)
+        self.set_others(self.labelled([i for i in range(1,label.max()+1) if i!=main]))
+        self.say(f"캐릭터를 {count}명 찾았어요. 움직일 캐릭터를 클릭한 뒤 제작 버튼을 누르세요. 분홍색은 움직이지 않습니다." if kind=="people" else
+                 "분홍색 부분은 다른 사람으로 보여요. 맞으면 제작 버튼을, 같은 캐릭터라면 분홍색을 클릭하세요.")
+
+    def choose_person(self,x,y):
+        """A click on a person who was found."""
+        who=int(self.people[y,x])
+        if not who:
+            return
+        if self.kind=="people":
+            chosen=[i for i in range(1,self.people.max()+1) if i!=who]
+        else:
+            if who==1:
+                return
+            chosen=[i for i in range(2,self.people.max()+1)
+                    if (np.asarray(self.marks)[self.people==i]==5).any()!=(i==who)]
+        self.remember(False)
+        self.set_others(self.labelled(chosen))
+
+    def choose_other(self):
+        """Mark somebody by hand with SAM, the lasso or a brush."""
+        if self.busy or self.last:
+            return
+        from part_editor import Editor
+        def accept(area):
+            self.remember(False)
+            self.people=None
+            self.looked=True
+            self.choose(2)
+            self.set_others(area)
+            self.say("분홍색으로 표시한 사람은 움직이지 않습니다. 이대로 제작하거나 다시 고르세요.")
+        Editor(self.app,selection=dict(name=tr("다른 사람 고르기"),image=self.foreground(),
+                                       mask=self.others() or Image.new("L",self.mask.size),accept=accept))
+
+    def join(self):
+        """Everything belongs to one character."""
+        if self.busy:
+            return
+        self.remember(False)
+        self.people=None
+        self.looked=True
+        self.choose(2)
+        self.set_others(Image.new("L",self.mask.size))
+        self.say("그림 전체를 한 캐릭터로 제작합니다.")
 
     def use(self,key):
         self.backend=key
@@ -282,7 +450,7 @@ class Review:
         self.tool=k
         for i,b in enumerate(self.buttons,1):
             b.set(selected=i==k)
-        self.hint.setText({1:"빠진 머리카락이나 옷을 칠해 복원하세요.",
+        self.hint.setText({5:"움직일 캐릭터를 그림에서 클릭하세요. 분홍색은 움직이지 않습니다.",1:"빠진 머리카락이나 옷을 칠해 복원하세요.",
             2:"지우려는 곳만 칠하세요. 실수한 부분은 복원 브러시로 되돌릴 수 있어요.",
             4:"지울 영역을 둘러 그린 뒤 놓으세요. 시작점과 끝점을 연결해 안쪽만 지웁니다.",
             3:"모자나 소품의 보이는 면을 칠하세요. 표시한 부분은 맨 위에 별도 파츠로 추가됩니다."}[k])
@@ -354,9 +522,8 @@ class Review:
             path=messagebox.open_file(self.win,"고정 배경",self.app.folder)
             if path:
                 try:
-                    with Image.open(path) as im:
-                        self.plate=ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"),self.original.size)
-                        self.generated=False
+                    self.plate=ImageOps.fit(layers.picture(path),self.original.size)
+                    self.generated=False
                 except OSError:
                     self.say("배경 이미지를 열지 못했어요. 다른 파일을 선택하세요.")
                     if self.plate is None:
@@ -381,8 +548,7 @@ class Review:
                 self.say("원래 배경을 채우려면 배경이 있는 같은 구도의 원본 그림이 필요합니다.")
                 return
             try:
-                with Image.open(path) as f:
-                    scene=ImageOps.exif_transpose(f).convert("RGBA")
+                scene=layers.picture(path)
             except OSError:
                 self.say("원본을 열지 못했어요. PNG, JPG 또는 WEBP 파일을 확인하세요.")
                 return
@@ -476,6 +642,8 @@ class Review:
         pixels=tuple(max(1,round(v*density)) for v in size)
         def tile(image,method=Image.Resampling.BILINEAR):
             return image.resize(pixels,method,box=area)
+        other=self.others()
+        self.other_bar.setVisible(other is not None)
         im=tile(self.original)
         method=Image.Resampling.NEAREST if self.edge.value() and self.scale>=1 else Image.Resampling.BILINEAR
         mask=tile(self.effective_mask(),method)
@@ -495,6 +663,8 @@ class Review:
             back.alpha_composite(im)
             tint=tile(self.marks,Image.Resampling.NEAREST).point(lambda x:100 if x==3 else 0)
             back.paste(T.ACC,(0,0,*pixels),tint)
+            if other:
+                back.paste("#ff3d9a",(0,0,*pixels),tile(other).point(lambda x:x*120//255))
         self.photo=pixmap(back,density)
         self.view.update()
 
@@ -509,7 +679,7 @@ class Review:
             if self.last and len(self.path_points)>1:
                 p.setPen(line_pen(T.FG,1,[4,3]))
                 p.drawLine(QtCore.QPointF(*self.path_points[-1]),QtCore.QPointF(*self.path_points[0]))
-        elif self.mouse and not self.busy and not self.last:
+        elif self.mouse and self.tool!=5 and not self.busy and not self.last:
             r=self.width.value()/2
             p.setBrush(Qt.BrushStyle.NoBrush)
             for pad,color in ((1,"#161620"),(0,"#ffffff")):
@@ -520,9 +690,11 @@ class Review:
         for item,saved in zip(self.history_buttons,(self.history,self.future)):
             item.setEnabled(bool(saved))
 
-    def remember(self):
+    def remember(self,outline=True):
+        """Keep this state for undo. Marking people leaves the outline and so the filled background."""
         self.edited=True
-        self.invalidate_plate()
+        if outline:
+            self.invalidate_plate()
         self.future.clear()
         self.history.append((self.mask.copy(),self.marks.copy()))
         self.history=self.history[-max(1,min(14,48000000//(self.mask.width*self.mask.height))):]
@@ -555,7 +727,11 @@ class Review:
             return self.say(title+"할 편집이 없어요.")
         self.invalidate_plate()
         target.append((self.mask,self.marks))
+        before=self.others()
         self.mask,self.marks=source.pop()
+        after=self.others()
+        if after and (not before or after.tobytes()!=before.tobytes()):
+            self.order()
         self.alone.setChecked(False)
         self.update_history()
         self.view.setFocus()
@@ -567,6 +743,10 @@ class Review:
             return
         self.remember()
         self.overlay.setChecked(False)
+        self.people=None
+        self.looked=False
+        if self.tool==5:
+            self.choose(2)
         self.mask.paste(255,(0,0,*self.mask.size))
         self.marks.paste(0,(0,0,*self.mask.size))
         self.draw()
@@ -576,6 +756,11 @@ class Review:
             return
         if not (self.x<=e.x<self.x+self.mask.width*self.scale and
                 self.y<=e.y<self.y+self.mask.height*self.scale):
+            return
+        if self.tool==5:
+            if self.people is not None:
+                self.choose_person(*(min(limit-1,int(v/self.scale)) for v,limit in
+                                     zip((e.x-self.x,e.y-self.y),self.mask.size)))
             return
         self.last=e
         if self.tool==4:
@@ -708,8 +893,9 @@ class Review:
             self.edited=edited  # Only work by hand is worth a question before leaving.
             with Image.open(self.path/"auto.png") as im:
                 self.mask=im.convert("L")
-            self.mask.paste(255,mask=self.marks.point(lambda x:255 if x in (1,3) else 0))
+            self.mask.paste(255,mask=self.marks.point(lambda x:255 if x in (1,3,5) else 0))
             self.mask.paste(0,mask=self.marks.point(lambda x:255 if x==2 else 0))
+            self.looked=self.others() is not None  # There is a new outline to look at.
             self.overlay.setChecked(False)
             self.draw()
             if fill:
@@ -745,7 +931,10 @@ class Review:
             if self.app.origin and Path(dest).resolve()==Path(self.app.origin).resolve():
                 self.say("원본을 보존하려면 다른 이름을 선택하세요.")
                 return
-            self.foreground().save(dest)
+            fg=self.foreground()
+            if self.others():
+                fg=people.part(fg,self.others(),self.front.isChecked(),False)[0]
+            fg.save(dest)
             self.edited=False
             self.say("투명 PNG를 저장했어요.")
 
@@ -770,6 +959,15 @@ class Review:
                 self.run("mask",auto=True)
             if choice!="keep":
                 return
+            self.looked=True  # People cannot be told from the background.
+        others=self.others()
+        if not others and not self.looked and self.look(self.accept):
+            return
+        if others:
+            fg,other=people.part(fg,others,self.front.isChecked(),self.stay.isChecked())
+            if not fg.getbbox():
+                self.say("움직일 캐릭터가 남지 않았어요. 다른 사람 표시를 다시 고르세요.")
+                return
         import rigging
         painted=bool(self.marks.histogram()[3])
         if not rigging.ready() and not (self.headwear.isChecked() or self.guard.isChecked() or self.check.isChecked() or painted):
@@ -785,4 +983,5 @@ class Review:
         headwear=self.headwear.isChecked() or painted
         pause=headwear or self.check.isChecked() or hat is not None
         self.close()
-        self.app.start_separation(fg,plate,hat,pause,headwear)
+        self.app.start_separation(fg,plate,hat,pause,headwear,
+                                  (other,self.front.isChecked()) if others else None)

@@ -93,7 +93,7 @@ This is a **separate editing example** using the same Kuma picture. It is not ne
 - **Settings** → **License** shows the full GPL text, third-party notices and the terms of the default NF4 models you installed.
 - **Image2Live's own code** is distributed under [GPL-3.0-only](LICENSE). Please also read the [third-party notices](NOTICE.md) and [sources and how they are used](#credits).
 - **The Kuma example** is an illustration made with an OpenAI image generation tool. It is used for the app icon, screenshots and GIF. Before distributing results made from another picture, check the terms of that picture and of the models you used.
-- **SAM 2.1 Tiny** uses [Meta's Apache-2.0 checkpoint](https://github.com/facebookresearch/sam2#license). The [model file](https://huggingface.co/facebook/sam2.1-hiera-tiny) is an optional install and is not included in the source ZIP. The See-through weights have separate [base model terms](#see-through-code-and-models).
+- **SAM 2.1 Tiny** uses [Meta's Apache-2.0 checkpoint](https://github.com/facebookresearch/sam2#license). The [model file](https://huggingface.co/facebook/sam2.1-hiera-tiny) is downloaded with the AI install and is not included in the source ZIP. The See-through weights have separate [base model terms](#see-through-code-and-models).
 - **Live2D®** is a registered trademark of Live2D Inc. Image2Live is an independent project and is not affiliated with Live2D Inc. [Trademark guidelines](https://www.live2d.jp/en/brand/)
 
 ## Getting started
@@ -114,7 +114,7 @@ This is a **separate editing example** using the same Kuma picture. It is not ne
    - During background processing, AI separation, rigging or motion generation, **Stop** stops the work before the next step. Finished files are kept, and temporary files from the interrupted step may remain.
    - With an NVIDIA GPU, the installer first checks the CUDA driver and then tests a PyTorch calculation. It never changes the driver. Update it through the NVIDIA link in the settings if needed. At least 25 GB of free space is recommended on the install drive for the first setup. The install stops before downloading if the drive clearly cannot hold it. If Windows lacks the Visual C++ runtime, the copy that came with the app is used. A GPU with 8 GB of memory or more is recommended. Tested on an RTX 5070 12 GB.
    - **Install Basic Tools Only** prepares PSD2Live and FFmpeg. Even without an NVIDIA GPU, you can open a layered PSD, rig it and export it.
-   - The Anime model that removes backgrounds (204 MB) is installed together with the AI. BiRefNet, Big-LaMa and SAM are installed separately the first time you use those features.
+   - The Anime model that removes backgrounds (204 MB) and SAM 2.1 Tiny (156 MB), which tells people and parts apart, are installed together with the AI. BiRefNet and Big-LaMa are installed separately the first time you use those features.
 4. If the install is interrupted, choose **Try Again**. Valid files are reused. If the problem continues, **Repair Install** reinstalls the AI packages and rigging tool and checks the model files. If the GUI does not open, run **install.cmd** and read the error message.
 
 ## Settings
@@ -137,7 +137,7 @@ For a bright interface, choose **Monochrome Paper** and press **Save**.
 ## Create from a single image
 
 1. Check the required items in **Settings** → **AI Setup**. The full AI install prepares Python 3.12, PyTorch for CUDA 12.8, inference packages, PSD2Live 3.15.0, See-through, two NF4 models and the scheduler settings. The models alone are about 5.7 GB, and at least 25 GB of free space is recommended to allow for install caches. You need an NVIDIA GPU with a compatible driver, Windows' curl.exe and an internet connection. Read each model's terms before installing.
-2. Press **Open File** and choose a PNG, JPG or WEBP of a single character. For a file that is already open, choose **Remove Background and Create** or **Fix Background**. Once installed, the default engine is set up to run offline. Front-facing illustrations with a simple background and little overlap work best. The AI estimates the body, face and depth and creates a PSD. The program corrects the separation, rigs it with PSD2Live and plays the idle motion. Depending on the complexity of the picture, parts may be missing or colors may change.
+2. Press **Open File** and choose a PNG, JPG or WEBP of a character. Pictures with [other people](#pictures-with-other-people) work too. For a file that is already open, choose **Remove Background and Create** or **Fix Background**. Once installed, the default engine is set up to run offline. Front-facing illustrations with a simple background and little overlap work best. The AI estimates the body, face and depth and creates a PSD. The program corrects the separation, rigs it with PSD2Live and plays the idle motion. Depending on the complexity of the picture, parts may be missing or colors may change.
 3. **Fine-tuning**
    Select a part in the list or picture and drag it. The eye icon shows or hides it, and the arrows change its order. Double-click a name to rename it. To move parts from the rigged preview, press **Back to Part Editing**. After editing, choosing a motion rigs the character again into a new result folder and plays that motion. Find the new files with **Result Folder**. Ctrl+Z and Ctrl+Y undo and redo recent edits.
 4. **Saving and sharing**
@@ -244,6 +244,16 @@ Models marked with ↓ can be installed from their button after the default AI e
 - **Apply Background to Current Parts** · Replaces or removes the background image in a separated project. No new rigging is needed. Save the LMS with Ctrl+S afterwards.
 
 The fixed background is included in the preview, GIF, PNG and exported PSD. It is stored separately in the LMS and is not included in the Cubism model. The [separation page](src/cutout.py) and [local background processing](src/matte.py) use OpenCV and NumPy from the installed image engine. No additional model is required to separate a background.
+
+### Pictures with other people
+
+See-through separates one character at a time. Before it starts, the app looks for other people in the picture. This takes a few seconds. If there is only one character, creation goes on by itself. Otherwise only the character you chose is separated, enlarged to the full working size, and then put back in its place.
+
+- **Two or more characters** · Click the one to move, then press the start button. The others are tinted pink and stay as they are. To animate another one, open the same picture again and click that character.
+- **Only a hand, an arm or part of a body** · What reaches in from the edge of the picture is tinted pink. If it is right, press the start button. If it belongs to the character, click it.
+- **Not found or not exact** · Under **03 Other People**, mark the person yourself with **Select by Hand** (SAM, lasso, brush). This is needed when both wear the same clothes and touch, or when a hand does not reach the edge of the picture. If everything is one character, press **It Is All One Character**.
+- **Keep them in the picture** · The others are added as a separate part called `other person`, which stays still while the character moves. Turn it off to take them out. What they covered is not drawn anew.
+- **In front of the character** · The app estimates the order, and you can change it here or later in the part list. Whoever is behind is extended a little beneath the one in front, so that no gap opens in motion.
 
 ## If gaps show between parts
 

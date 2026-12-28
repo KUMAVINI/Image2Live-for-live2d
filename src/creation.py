@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Single-image workflow and optional installation UI."""
+import json
 import os
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ import engine
 import external
 import layers
 import cutout
+import people
 import rigging
 import setup_tools
 from language import tr
@@ -149,6 +151,48 @@ def over_crown(garment,face):
     return bool(alpha.shape[1]) and (alpha>128).any(axis=0).mean()>.8
 
 
+def open_hood(original,parts,cloth,face):
+    """The garment with an empty hood. See-through may fill the opening with one plain colour,
+    and that would show beside the hair as soon as the head moves."""
+    import numpy as np
+    from PIL import Image,ImageFilter
+    import pixels
+    from tidy import regions
+    garment=parts[cloth]
+    x,y=parts[face].x-garment.x,parts[face].y-garment.y
+    w,h=parts[face].image.size
+    if x<0 or x+w>garment.image.width or not over_crown(garment,parts[face]):
+        return garment
+    data=np.array(garment.image)
+    middle=data[y+h//4:y+3*h//4,x+w//4:x+3*w//4].astype(int)
+    if not middle.size or (middle[:,:,3]<200).mean()>.05:
+        return garment
+    plain=np.median(middle[:,:,:3],axis=(0,1))
+    if np.abs(middle[:,:,:3]-plain).max(axis=2).mean()>10:
+        return garment
+    labels=regions((data[:,:,3]>8)&(np.abs(data[:,:,:3]-plain).max(axis=2)<=36))[0]
+    label=labels[y+h//2,x+w//2]
+    hole=labels==label
+    if not label:
+        return garment
+    # A colour that the picture shows between the locks is the real lining.
+    box=(garment.x,garment.y,garment.x+garment.image.width,garment.y+garment.image.height)
+    above=np.asarray(layers.render(original.size,[p for i,p in enumerate(parts) if i!=cloth]).crop(box).getchannel("A"))
+    ref=np.asarray(original.crop(box)).astype(int)
+    seen=hole&(above<8)&(ref[:,:,3]>240)&(np.abs(ref[:,:,:3]-data[:,:,:3]).max(axis=2)<24)
+    if seen.sum()>.01*hole.sum():
+        return garment
+    # The filling may hold a copy of a small hair ornament.
+    for p in parts:
+        if p.name.strip().lower()=="headwear" and max(p.image.size)<=.24*min(garment.image.size):
+            pin=np.asarray(layers.render(original.size,[p]).crop(box)).astype(int)
+            copy=(pin[:,:,3]>128)&(np.abs(pin[:,:,:3]-data[:,:,:3]).max(axis=2)<80)
+            hole|=pixels.wider(copy,3)&pixels.wider(pin[:,:,3]>8,3)
+    soft=Image.fromarray(hole.astype("uint8")*255).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1))
+    data[:,:,3]=np.minimum(data[:,:,3],255-np.asarray(soft))
+    return layers.Part(garment.name,Image.fromarray(data),garment.x,garment.y,garment.visible,garment.opacity)
+
+
 def split_hood(original,parts):
     """A hood can be behind hair while the collar must cover the neck."""
     import numpy as np
@@ -157,12 +201,18 @@ def split_hood(original,parts):
     if any(names.count(name)!=1 for name in ("topwear","neck","back hair","face")):
         return parts
     cloth,neck,hair,face=(names.index(k) for k in ("topwear","neck","back hair","face"))
-    if max(neck,hair)>=cloth or face<=cloth:
+    if hair>=cloth or face<=cloth:
         return parts
     garment=parts[cloth]
     chin=parts[face].y+parts[face].image.height
     if garment.y>=parts[neck].y or chin>=garment.y+garment.image.height:
         return parts
+    given=parts
+    garment=open_hood(original,parts,cloth,face)
+    opened=garment is not parts[cloth]
+    if neck>cloth and not opened:
+        return given
+    parts=[*parts[:cloth],garment,*parts[cloth+1:]]
     # Compare the two possible draw orders only where they visibly differ.
     behind=[p for i,p in enumerate(parts) if i!=cloth]
     behind.insert(min(neck,hair),garment)
@@ -185,19 +235,19 @@ def split_hood(original,parts):
     valid=(best>100*radius)&(best-scores[-1]>50*radius)
     start=scores.argmax(axis=0)+1
     needed=max(6,w//30)
-    clean=valid.sum()<needed
+    clean=opened or valid.sum()<needed
     if clean:
         # The separation already left the inside of the hood empty, so the order shows
         # nothing above the collar. Its shape shows the hood, and the collar begins below the opening.
         if not over_crown(garment,parts[face]):
-            return parts
+            return given
         middle=int(parts[face].y+parts[face].image.height*.6-y)
         solid=np.asarray(garment.image.getchannel("A"))[max(0,middle):]>128
         # Towards the sides the opening ends at the hood's own rim.
         aside=np.abs(np.arange(w)+x-parts[face].x-parts[face].image.width/2)
         valid=~solid[0]&solid.any(axis=0)&(aside<parts[face].image.width*.46)
         if middle<0 or valid.sum()<needed:
-            return parts
+            return given
         start=middle+solid.argmax(axis=0)
     col=np.arange(w)
     seam=np.interp(col,col[valid],start[valid])
@@ -206,7 +256,7 @@ def split_hood(original,parts):
     seam=follow_collar(seam,valid,ref,parts[face].image.height,np.asarray(garment.image,dtype=np.int16))
     front=np.arange(h)[:,None]>=seam
     if not clean and gain[~front].sum()<max(5000,w*h*.03):
-        return parts
+        return given
     def piece(name,keep):
         image=garment.image.copy()
         image.putalpha(Image.fromarray(np.where(keep,np.asarray(image.getchannel("A")),0).astype("uint8")))
@@ -229,7 +279,7 @@ def split_hood(original,parts):
     hood=piece("hood back",extension>0)
     collar=piece(garment.name,front)
     if not hood or not collar:
-        return parts
+        return given
     # Keep the fine neck/collar edge from the reference where neither face nor
     # front hair is visible. Do not print a second copy of the face on the hood.
     a=np.asarray(garment.image.getchannel("A"))
@@ -697,6 +747,39 @@ def output(folder,garment=True):
     return size,parts
 
 
+def around(folder,size,parts):
+    """Put a character that was sent alone back into its picture, together with the people beside it.
+
+    Returns the canvas, the parts, the picture at rest and how other pictures fit on the canvas."""
+    from dataclasses import replace
+    try:
+        info=json.loads((folder/"other.json").read_text("ascii"))
+    except OSError:
+        return size,parts,None,lambda image:cutout.align(image,size)
+    canvas,(dx,dy),area=people.outward(size,info["size"],info["box"])
+    def fit(image):
+        return image.resize(canvas,Image.Resampling.LANCZOS,box=area)
+    def moved(p):
+        x,y=p.x+dx,p.y+dy
+        box=max(0,-x),max(0,-y),min(p.image.width,canvas[0]-x),min(p.image.height,canvas[1]-y)
+        return replace(p,image=p.image.crop(box),x=x+box[0],y=y+box[1]) if box[0]<box[2] and box[1]<box[3] else None
+    parts=[p for p in map(moved,parts) if p]
+    rest=[]
+    if (folder/"input/src_img.png").is_file():
+        with Image.open(folder/"input/src_img.png") as im:
+            if im.size==size:
+                rest=[moved(layers.Part("",im.convert("RGBA")))]
+    if (folder/"other.png").is_file():
+        with Image.open(folder/"other.png") as im:
+            image=fit(im.convert("RGBA"))
+        box=image.getbbox()
+        if box:
+            other=layers.Part(people.NAME,image.crop(box),*box[:2])
+            parts=[*parts,other] if info["front"] else [other,*parts]
+            rest=rest and ([*rest,other] if info["front"] else [other,*rest])
+    return canvas,parts,layers.render(canvas,rest) if rest else None,fit
+
+
 def progress(folder):
     try:
         with (folder/"run.log").open("rb") as log:
@@ -845,7 +928,6 @@ class Creation:
             _,base,profile=self.seam_base
             (folder/"profile.txt").write_text(profile,"ascii")
             if profile!="Advanced":
-                import json
                 (folder/"joints.json").write_text(json.dumps(self.joint_settings),"utf8")
             if self.joint_reference is not None:
                 self.joint_reference.save(folder/"seam-reference.png")
@@ -903,7 +985,7 @@ class Creation:
             self.setup("AI 설치")
             return
         if not current:
-            path=mb.open_file(self,"캐릭터 한 명이 그려진 그림을 선택하세요",self.folder)
+            path=mb.open_file(self,"캐릭터 그림을 선택하세요",self.folder)
             if not path or not self.discard():
                 return
             try:
@@ -928,7 +1010,8 @@ class Creation:
             return
         cutout.Review(self,auto=auto,refine=refine,parts_only=parts_only)
 
-    def start_separation(self,fg,plate,hat,pause,headwear=False):
+    def start_separation(self,fg,plate,hat,pause,headwear=False,other=None):
+        """`other` holds the people who stay as they are, None when they were taken out, and whether they are in front."""
         if self.job:
             return
         if not self.managed and not self.custom:
@@ -942,15 +1025,23 @@ class Creation:
         fg.paste((0,0,0,0),mask=fg.getchannel("A").point(lambda a:255 if not a else 0))
         # With a background the picture keeps its size.
         above=headroom(fg) if plate is None else 0
+        if other and other[0] and (other[0].getbbox() or (0,0))[1]<=2:
+            above=0  # The picture cuts this person off. The cut would float in the open.
         def raised(image):
             canvas=Image.new(image.mode,(image.width,image.height+above))
             canvas.paste(image,(0,above))
             return canvas
-        raised(fg).save(source)
+        sent=raised(fg)
+        box=people.closeup(sent) if other else (0,0,*sent.size)
+        sent.crop(box).save(source)
         if plate is not None:
             plate.save(self.result/"scene.png")
         if hat is not None:
-            raised(hat).save(self.result/"accessory.png")
+            raised(hat).crop(box).save(self.result/"accessory.png")
+        if other and (other[0] or plate is not None):
+            (self.result/"other.json").write_text(json.dumps(dict(size=sent.size,box=box,front=other[1])),"ascii")
+            if other[0]:
+                raised(other[0]).save(self.result/"other.png")
         self.pending_profile=self.profile
         self.pending_strength=self.motion_percent
         self.review_parts=pause
@@ -966,6 +1057,9 @@ class Creation:
         self.after(1000,self.poll)
 
     def poll(self):
+        # A queued timer can outlive a cancelled or completed job.
+        if self.job is None:
+            return
         code=self.job.poll()
         if code is None:
             if self.installing:
@@ -1037,14 +1131,15 @@ class Creation:
             size,original=output(folder)
             if profile!="Advanced":
                 original=limbs.restore(size,original,layers.read(separated(folder))[1])
-            reference=joints.reference(folder,size)
+            size,original,rest,fit=around(folder,size,original)
+            reference=joints.reference(folder,size) or rest
             parts,used=seams.prepare(size,original,profile,settings,reference),profile
             if len(parts)<2:
                 parts,used=original,"Advanced"
             plate=None
             if (folder/"scene.png").is_file():
                 with Image.open(folder/"scene.png") as im:
-                    plate=cutout.align(im.convert("RGBA"),size)
+                    plate=fit(im.convert("RGBA"))
             if not reuse:
                 if used!="Advanced":
                     self.write_file(folder/"unmerged.lms",size,original,plate)

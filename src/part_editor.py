@@ -124,8 +124,8 @@ class Editor:
         side.addSpacing(6)
         if selection is not None:
             self.mask=selection["mask"].copy()
-            side.addWidget(label("02    인물 영역 확인",big=True))
-            side.addWidget(label("다른 사람은 오른쪽 클릭으로 제외하세요. 팔이나 손만 보이면 보이는 부분만 선택하세요. 겹친 픽셀은 마지막으로 선택한 인물에게 배정됩니다.","dim",wrap=True))
+            side.addWidget(label("02    다른 사람 영역 확인",big=True))
+            side.addWidget(label("움직일 캐릭터가 아닌 사람을 고르세요. 왼쪽 클릭은 포함, 오른쪽 클릭은 제외입니다. 팔이나 손만 보이면 그 부분만 고르면 됩니다.","dim",wrap=True))
             accept,cancel="이 영역으로 지정","선택 취소"
         else:
             side.addWidget(label("02    선택 영역 보내기",big=True))

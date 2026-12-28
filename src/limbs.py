@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 import layers
+import people
 
 NAME="body.psd2live"
 # PSD2Live takes "skirt" for bottomwear, but not this.
@@ -540,13 +541,45 @@ def elbow(part,size,bone):
 
 def begin(server,source,percent,hood):
     """Import a PSD with the settings of the finished model, in place of what the server had loaded."""
-    server.refresh()
-    server.edit("project_import_psd",path=str(Path(source).resolve()),modifiers="custom",
-                preset=dict(headStrength=percent/100,bodyStrength=percent/100),discard_unsaved=True)
+    source=Path(source).resolve()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        parts=[]
+        if any(row[0]==people.NAME for row in layers.outline(source)[1]):
+            size,parts=layers.read(source)
+            source=Path(tmp)/source.name
+            layers.save(source,size,[p for p in parts if p.name!=people.NAME])
+        server.refresh()
+        server.edit("project_import_psd",path=str(source),modifiers="custom",
+                    preset=dict(headStrength=percent/100,bodyStrength=percent/100),discard_unsaved=True)
+        still(server,parts,Path(tmp)/"other.png")
     if hood:
         for entry in server.call("modifier_stack")["entries"]:
             if entry["type"] in ("eye.see-through","brow.see-through") and entry["enabled"]:
                 server.edit("modifier_enable",id=entry["id"],enabled=False)
+
+
+def still(server,parts,file):
+    """Add the other people as pictures of their own, outside the rig.
+
+    As a layer of the PSD they would hang on the head and swing far around it."""
+    for i,p in enumerate(parts):
+        if p.name!=people.NAME or not p.visible:
+            continue
+        image=p.image.copy()
+        image.putalpha(image.getchannel("A").point(lambda v:v*p.opacity//255))
+        # PSD2Live trims a clear margin before it places the middle.
+        box=image.getbbox()
+        if not box:
+            continue
+        image.crop(box).save(file)
+        # Next to the closest layer that made it into the model, first below and then above.
+        for near,front in [(q,True) for q in parts[:i][::-1]]+[(q,False) for q in parts[i+1:]]:
+            found=[m["layerId"] for m in server.call("workspace_inspect",scope="objects",query=near.name)["items"]
+                   if m.get("name")==near.name and m.get("layerId")]
+            if found:
+                server.edit("layer_import_images",paths=[str(file.resolve())],anchor_layer_id=found[0],in_front=front,
+                            at=[p.x+(box[0]+box[2])/2,p.y+(box[1]+box[3])/2])
+                break
 
 
 def parameters(server):

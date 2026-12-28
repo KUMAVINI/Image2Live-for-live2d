@@ -15,6 +15,7 @@ import background_ai
 import engine
 import paths
 import rigging
+import segment
 
 ROOT=engine.BASE.parent
 MEDIA=ROOT/"ffmpeg-9.0.2"
@@ -153,6 +154,9 @@ def setup(mode):
                 engine.progress("배경 제거 모델 준비")
                 for key in have or ["anime"]:
                     background_ai.install(key)
+            if not segment.ready() or mode=="repair":
+                engine.progress("SAM 2.1 Tiny 설치")
+                segment.install()
         engine.progress("설치 완료")
     except Exception as exc:
         stage=(engine.BASE/"status.txt").read_text("utf8") if (engine.BASE/"status.txt").exists() else "설치 준비"

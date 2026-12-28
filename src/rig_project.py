@@ -96,7 +96,7 @@ class Server:
             raise RuntimeError(f"PSD2Live {method} failed: {reply['error'].get('message')}")
         return reply["result"]
 
-    def call(self,name,**request):
+    def call(self,name,/,**request):
         """Run one operation and wait for its job."""
         result=self.rpc("tools/call",dict(name=name,arguments=dict(request=request)))
         body=result.get("structuredContent") or json.loads(result["content"][0]["text"])
@@ -104,7 +104,7 @@ class Server:
             raise RuntimeError(f"PSD2Live {name} failed: {json.dumps(body.get('error'))[:300]}")
         return body["data"]
 
-    def edit(self,name,**request):
+    def edit(self,name,/,**request):
         data=self.call(name,project_id=self.project,state=self.state,request_id=uuid.uuid4().hex,**request)
         while "terminal" in data and not data["terminal"]:
             data=self.call("job_wait",id=data["id"])

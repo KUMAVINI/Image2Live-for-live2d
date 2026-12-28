@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
+import numpy as np
 from PIL import Image
 SRC = Path(__file__).resolve().parents[1] / 'src'
 sys.path.insert(0, str(SRC))
@@ -59,15 +60,18 @@ class InstallerTests(unittest.TestCase):
                 patch.object(s,"ERROR",Path(d)/"error"),patch.object(s,"gpu_check",return_value=(True,"GPU")), \
                 patch.object(s,"ensure_ffmpeg") as ff,patch.object(s.rigging,"install") as rig, \
                 patch.object(s.engine,"install") as ai,patch.object(s.background_ai,"install") as cut, \
-                patch.object(s.background_ai,"ready",return_value=False) as have:
+                patch.object(s.background_ai,"ready",return_value=False) as have, \
+                patch.object(s.segment,"ready",side_effect=[False,True]),patch.object(s.segment,"install") as sam:
             s.setup("ai")
             ai.assert_called_once_with(repair=False)
+            sam.assert_called_once()
             cut.assert_called_once_with("anime")
             rig.assert_not_called()
             ff.assert_not_called()
             have.side_effect=lambda key:key=="biref"  # One model is enough.
             s.setup("ai")
             cut.assert_called_once()
+            sam.assert_called_once()
 
     def test_cancel_before_next_stage(self):
         from unittest.mock import Mock
@@ -183,7 +187,9 @@ class BackgroundTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root=Path(temp.name)
         self.runs=[]
-        self.code=0
+        self.looks=self.code=0
+        self.kind=""
+        self.label=np.zeros(self.SIZE[::-1],np.uint8)
         self.cut=Image.new("L",self.SIZE)
         self.cut.paste(255,(45,10,75,60))
         self.cut.paste(255,(20,60,100,150))
@@ -202,6 +208,12 @@ class BackgroundTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def model(self,args,**_):
+        if Path(args[-2]).name=="people.py":
+            import json
+            self.looks+=1
+            Image.fromarray(self.label).save(Path(args[-1])/"people.png")
+            (Path(args[-1])/"people.json").write_text(json.dumps(dict(kind=self.kind,count=2)),"ascii")
+            return Mock(stop_requested=False,returncode=0,**{"poll.return_value":0})
         self.runs.append(args[-1])
         if len(args)>3:  # Otherwise it is the download of a model.
             self.cut.save(Path(args[2])/"auto.png")
@@ -283,6 +295,79 @@ class BackgroundTests(unittest.TestCase):
                 page.reset()
         page.close()
 
+    def test_a_second_person_is_not_separated_with_the_character(self):
+        self.label[:,:70],self.label[:,70:]=1,2
+        def click(page,x,y):
+            from types import SimpleNamespace
+            page.draw()
+            page.begin(SimpleNamespace(x=page.x+x*page.scale,y=page.y+y*page.scale))
+        for kind,who in (("people","분홍색은"),("piece","분홍색 부분은")):
+            with self.subTest(kind=kind):
+                self.kind=kind
+                self.picture(True)
+                self.app.quick.click()
+                settle()
+                page=self.app.review
+                self.assertFalse(self.sent.called or page.closed)  # Who moves is up to the user.
+                self.assertIn(who,page.status.text())
+                page.findChildren(type(self.app.quick))[-1].click()
+                self.sent.assert_called_once()
+                fg,*_,other=self.sent.call_args.args
+                self.assertEqual((fg.getpixel((40,100))[3],fg.getpixel((95,100))[3]),(255,0))
+                self.assertEqual((other[0].getpixel((40,100))[3],other[0].getpixel((95,100))[3]),(0,255))
+        import cutout
+        kept=[]
+        class Review(cutout.Review):
+            def __init__(page,*args,**more):
+                super().__init__(*args,**more)
+                kept.append(page)
+        for kind,point,left in (("people",(95,100),(0,255)),("piece",(95,100),(255,255))):
+            with self.subTest(click=kind),patch.object(cutout,"Review",Review):
+                self.kind=kind
+                self.picture(True)
+                self.app.quick.click()
+                settle()
+                page=kept[-1]
+                click(page,*point)
+                looks=self.looks
+                page.accept()
+                self.assertEqual(self.looks,looks)  # The question was answered.
+                fg,*_,other=self.sent.call_args.args
+                self.assertEqual((fg.getpixel((40,100))[3],fg.getpixel((95,100))[3]),left)
+                self.assertEqual(other is None,kind=="piece")
+        with self.subTest("left out"):
+            self.kind="people"
+            self.picture(True)
+            page=self.page()
+            page.look()
+            settle()
+            page.stay.setChecked(False)
+            page.accept()
+            fg,*_,other=self.sent.call_args.args
+            self.assertEqual((fg.getpixel((95,100))[3],other[0]),(0,None))
+        with self.subTest("one character"):
+            self.picture(True)
+            page=self.page()
+            page.look()
+            settle()
+            page.join()
+            page.accept()
+            self.assertIsNone(self.sent.call_args.args[-1])
+            self.assertEqual(self.sent.call_args.args[0].getpixel((95,100))[3],255)
+
+    def test_several_people_offer_the_model_that_divides_them(self):
+        import cutout
+        import panels
+        self.kind="model"
+        for answer in ("get","go",None):
+            with self.subTest(answer=answer),patch.object(panels,"ask",return_value=answer),patch.object(cutout.Review,"fetch") as fetch:
+                self.picture(True)
+                self.app.quick.click()
+                settle()
+                self.assertEqual((fetch.called,self.sent.called),(answer=="get",answer=="go"))
+                if not self.app.review.closed:
+                    self.app.review.dismiss()
+
     def test_uncertain_results_are_shown_and_not_used(self):
         self.picture()
         for area in ((0,0,*self.SIZE),(0,0,3,3)):
@@ -351,6 +436,132 @@ class BackgroundTests(unittest.TestCase):
                 with patch("creation.mb.askyesno",return_value=False):
                     app.poll()
                 self.assertEqual(app.still(1).getpixel((2,2))[3],255)
+
+
+class PeopleTests(unittest.TestCase):
+    def test_who_is_in_front_and_the_picture_at_rest(self):
+        import people
+        from PIL import ImageDraw
+        def disc(x,y,r):
+            image=Image.new("L",(300,300))
+            ImageDraw.Draw(image).ellipse((x-r,y-r,x+r,y+r),fill=255)
+            return np.asarray(image)>0
+        a,b=disc(110,150,75),disc(200,160,60)
+        for front in (True,False):
+            main,other=(a&~b,b) if front else (a,b&~a)
+            self.assertEqual(people.in_front(main,other),front)
+            data=np.zeros((300,300,4),np.uint8)
+            data[main],data[other]=(200,80,20,255),(20,90,210,255)
+            figure=Image.fromarray(data)
+            two=people.part(figure,Image.fromarray(other.astype(np.uint8)*255),front)
+            stack=[layers.Part("",p) for p in (two if front else two[::-1])]
+            self.assertEqual(layers.render(figure.size,stack).tobytes(),figure.tobytes())
+            # The one behind goes on below the other, but only a little.
+            below=np.asarray(two[0 if front else 1])[:,:,3]>0
+            more=below&~(main if front else other)
+            self.assertTrue(more.any())
+            self.assertFalse((more&~(other if front else main)).any())
+            self.assertLess(more.sum(),.2*below.sum())
+        self.assertFalse(people.in_front(disc(60,60,30),disc(230,230,30)))
+        # Neither a soft outline nor a slightly wrong border leaves the other's colour with the character.
+        data=np.zeros((300,300,4),np.uint8)
+        data[b]=(20,90,210,255)
+        soft=disc(200,160,63)&~b
+        data[soft]=(20,90,210,90)
+        data[a&~b]=(200,80,20,255)
+        figure,area=Image.fromarray(data),Image.fromarray((disc(200,160,59)*255).astype(np.uint8))
+        main,other=people.part(figure,area,True)
+        self.assertEqual(layers.render(figure.size,[layers.Part("",main),layers.Part("",other)]).tobytes(),figure.tobytes())
+        for keep in (True,False):
+            own=np.asarray(people.part(figure,area,True,keep)[0])
+            self.assertFalse((own[own[:,:,3]>0][:,2]>100).any())
+        inside=disc(110,150,20)
+        self.assertTrue(people.in_front(a&~inside,inside))
+
+    def test_the_character_is_sent_large_and_put_back_in_place(self):
+        import creation,people,studio
+        from PIL import ImageDraw
+        def shape(box,colour):
+            image=Image.new("RGBA",(600,300))
+            ImageDraw.Draw(image).ellipse(box,fill=colour)
+            return image
+        main,other=shape((60,40,220,299),"red"),shape((200,30,420,299),"blue")
+        plate=Image.new("RGBA",(600,300),"green")
+        for front in (True,False):
+            for back in (None,plate):
+                with self.subTest(front=front,back=back is not None),tempfile.TemporaryDirectory() as tmp:
+                    app=Mock(job=None,managed=True,custom=False)
+                    with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
+                         patch.object(creation.external,"separate"):
+                        studio.Studio.start_separation(app,main,back,None,False,other=(other,front))
+                    folder=app.result
+                    with Image.open(folder/"input.png") as im:
+                        sent=im.convert("RGBA")
+                    self.assertLess(sent.width,330)
+                    (folder/"input").mkdir()
+                    square=creation.cutout.align(sent,(512,512))
+                    square.save(folder/"input/src_img.png")
+                    box=square.getbbox()
+                    size,parts,rest,fit=creation.around(folder,(512,512),[layers.Part("topwear",square.crop(box),*box[:2])])
+                    self.assertEqual([p.name for p in parts],["topwear",people.NAME] if front else [people.NAME,"topwear"])
+                    self.assertGreater(size[0],600)  # The rest of the picture grew with the character.
+                    if back:
+                        self.assertEqual(fit(back).getextrema()[3],(255,255))
+                    whole=fit(layers.render((600,300),[layers.Part("",p) for p in ((main,other) if front else (other,main))]))
+                    # The same picture but for the outermost pixels, which were scaled on their own.
+                    for shown in (layers.render(size,parts),rest):
+                        off=np.abs(np.asarray(shown).astype(int)-np.asarray(whole)).max(2)>60
+                        self.assertLess(off.mean(),.004)
+
+    def test_a_small_character_does_not_blow_up_the_picture(self):
+        import people
+        figure=Image.new("RGBA",(3000,1000))
+        figure.paste("red",(100,600,300,1000))
+        box=people.closeup(figure)
+        self.assertLessEqual(max(people.outward((1024,1024),figure.size,box)[0]),2048)
+        with tempfile.TemporaryDirectory() as tmp:
+            import creation
+            parts=[layers.Part("face",Image.new("RGBA",(40,40),"red"),10,10)]
+            size,same,rest,_=creation.around(Path(tmp),(100,100),parts)  # A single character stays as it was.
+            self.assertEqual((size,rest),((100,100),None))
+            self.assertIs(same,parts)
+
+    def test_the_others_stay_outside_the_rig(self):
+        import limbs,people
+        parts=[layers.Part(n,Image.new("RGBA",(40,40),"red"),10,10) for n in ("topwear","face")]
+        other=layers.Part(people.NAME,Image.new("RGBA",(28,64)),62,30)
+        other.image.paste("blue",(8,0,28,60))  # With a clear margin, as after an edit.
+        for stack,near,front in (([*parts,other],"face",True),([other,*parts],"topwear",False),(parts,None,None)):
+            with tempfile.TemporaryDirectory() as tmp:
+                source=Path(tmp)/"character.psd"
+                layers.save(source,(100,100),stack)
+                done=[]
+                def edit(name,**request):
+                    if name=="project_import_psd":
+                        self.assertEqual(Path(request["path"]).name,source.name)
+                        done.append([p.name for p in layers.read(request["path"])[1]])
+                    else:
+                        with Image.open(request["paths"][0]) as im:
+                            done.append((name,im.size,request["anchor_layer_id"],request["in_front"],request["at"]))
+                server=Mock(edit=edit,call=lambda _,scope,query:dict(items=[dict(name=query,layerId=query+"#0")]))
+                limbs.begin(server,source,100,False)
+                self.assertEqual(done,[["topwear","face"]]+([("layer_import_images",(20,60),near+"#0",front,[80,60])] if near else []))
+
+    def test_no_room_above_a_person_the_picture_cuts_off(self):
+        import creation,studio
+        figure=Image.new("RGBA",(200,300))
+        figure.paste("red",(50,6,150,300))
+        figure.paste("red",(96,0,104,6))
+        for top,height in ((0,300),(40,318)):
+            other=Image.new("RGBA",(200,300))
+            other.paste("blue",(150,top,200,300))
+            with tempfile.TemporaryDirectory() as tmp:
+                app=Mock(job=None,managed=True,custom=False)
+                with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
+                     patch.object(creation.external,"separate"):
+                    studio.Studio.start_separation(app,figure,None,None,False,other=(other,True))
+                with Image.open(app.result/"other.png") as saved:
+                    self.assertEqual(saved.size,(200,height))
 
 
 class DriveTests(unittest.TestCase):
@@ -1459,6 +1670,77 @@ class PreviewTests(unittest.TestCase):
             app.reset(self.size,self.parts,"another")
             self.assertEqual(orders[-1],"closed")
 
+    def test_pictures_and_projects_open_as_they_were_saved(self):
+        # Pillow alone turns all but the darkest 16-bit greys white.
+        grey=np.array([[0,64*257,128*257,65535]],np.uint16)
+        Image.fromarray(grey).save(self.root/"grey.png")
+        size,(part,)=layers.read(self.root/"grey.png")
+        self.assertEqual((size,np.asarray(part.image)[0].tolist()),((4,1),[[v,v,v,255] for v in (0,64,128,255)]))
+        # Only the canvas is large here. It was saved but refused afterwards.
+        layers.save(self.root/"large.lms",(8192,8192),self.parts)
+        self.assertEqual(layers.read(self.root/"large.lms")[0],(8192,8192))
+        with patch.object(Image,"MAX_IMAGE_PIXELS",1),self.assertRaisesRegex(OSError,"너무 커서"):
+            layers.read(self.root/"grey.png")
+
+    def test_saving_keeps_the_window_alive(self):
+        import time
+        from PySide6.QtCore import QTimer
+        import studio
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        app.reset(self.size,self.parts,"test")
+        app.dirty=True
+        ticks,shown=[],[]
+        timer=QTimer()
+        timer.timeout.connect(lambda:(ticks.append(1),shown.append(app.activity.active)))
+        timer.start(10)
+        write=app.write_file
+        def slow(*args):
+            time.sleep(.6)
+            write(*args)
+        target=self.root/"saved.lms"
+        with patch.object(studio.mb,"save_file",return_value=str(target)),patch.object(app,"write_file",slow):
+            app.export("lms")
+            self.assertGreater(len(ticks),10)
+            self.assertTrue(any(shown))
+            self.assertEqual((app.dirty,app.project,app.saving,app.activity.active),(False,target,None,False))
+            self.assertEqual(layers.read(target)[0],self.size)
+        # Another picture that arrives meanwhile does not take over this file.
+        app.dirty=True
+        def replaced(*args):
+            app.version+=1
+        with patch.object(studio.mb,"save_file",return_value=str(self.root/"other.lms")),patch.object(app,"write_file",replaced):
+            app.export("lms")
+        self.assertEqual((app.dirty,app.project),(True,target))
+        with patch.object(studio.mb,"save_file",return_value=str(target)),patch.object(studio.mb,"showerror") as error, \
+                patch.object(app,"write_file",side_effect=OSError("full")):
+            app.export("lms")
+        self.assertEqual((error.call_count,app.dirty,app.saving),(1,True,None))
+        # A file that could not be opened again is not written.
+        with patch.object(layers,"LIMIT",1),patch.object(studio.mb,"showwarning") as warning,patch.object(studio.mb,"save_file") as ask:
+            app.export("lms")
+        self.assertEqual((warning.call_count,ask.call_count),(1,0))
+
+    def test_playback_stops_when_its_frames_are_gone(self):
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        app.reset(self.size,self.parts,"test")
+        frames=[]
+        for i in range(4):
+            frames.append(self.root/f"character_{i:04d}.png")
+            Image.new("RGBA",self.size,"red").save(frames[-1])
+        app.available,app.rig_note={"idle":.4},""
+        app.use_clip("idle",frames)
+        app.repeat=0
+        self.assertTrue(app.play)
+        for path in frames:
+            path.unlink()
+        until(lambda:not app.play)
+        self.assertEqual((app.frames,app.clip),((),None))
+        self.assertIn("미리보기",app.player.text())
+        self.assertIn("재생을 멈췄어요",app.status.full)
+        app.draw()
+
     def test_slow_work_leaves_the_window_alive(self):
         import time
         from activity import stop_job
@@ -1615,6 +1897,22 @@ class QualityTests(unittest.TestCase):
         self.assertLess(done[0].y,face.y)
         self.assertAlmostEqual(done[3].y,240,delta=12)
         self.assertEqual(done[3].y+done[3].image.height,400)
+        # The separation may paint the opening grey, and put the neck in front.
+        picture=layers.render(size,parts)
+        grey=Image.new("RGBA",size)
+        grey.paste((144,157,170,255),(115,65,286,240))
+        grey.alpha_composite(hooded.image,(hooded.x,hooded.y))
+        filled=layers.Part("topwear",grey.crop(grey.getbbox()),*grey.getbbox()[:2])
+        for parts,names in (([*rest,filled,face],["hood back","back hair","neck","topwear","face"]),
+                            ([rest[0],filled,rest[1],face],["hood back","back hair","topwear","neck","face"])):
+            done=creation.split_hood(picture,parts)
+            self.assertEqual([p.name for p in done],names)
+            hood=layers.render(size,done[:1])
+            self.assertEqual(hood.getpixel((200,150))[3],0)
+            self.assertEqual(hood.getpixel((200,50)),(255,165,0,255))
+        # A lining that the picture shows beside the hair stays.
+        parts=[*rest,filled,face]
+        self.assertIs(creation.open_hood(layers.render(size,[filled,*rest,face]),parts,2,3),filled)
         # A shirt stays whole, also with an arm raised beside the head.
         for boxes in (((60,240,340,399),),((60,240,340,399),(60,30,110,260))):
             parts=[*rest,part("topwear","orange",*boxes),face]

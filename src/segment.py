@@ -23,14 +23,19 @@ def install():
         get(f"https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/{REV}/{name}",MODEL/name,digest,size)
 
 
-def serve(folder):
+def load():
     os.environ.update(HF_HUB_OFFLINE="1",HF_HUB_DISABLE_TELEMETRY="1")
     import torch
-    from PIL import Image
     from transformers import Sam2Model, Sam2Processor
     device="cuda" if torch.cuda.is_available() else "cpu"
     processor=Sam2Processor.from_pretrained(str(MODEL),local_files_only=True)
-    model=Sam2Model.from_pretrained(str(MODEL),local_files_only=True).to(device).eval()
+    return device,processor,Sam2Model.from_pretrained(str(MODEL),local_files_only=True).to(device).eval()
+
+
+def serve(folder):
+    import torch
+    from PIL import Image
+    device,processor,model=load()
     with Image.open(folder/"source.png") as f:
         source=f.convert("RGBA")
     last=None

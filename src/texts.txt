@@ -60,7 +60,7 @@ PSD2Live 설치 완료   ·   자동 리깅을 사용할 수 있어요.¦PSD2Liv
 모델 완성¦Model ready¦モデル完成
 모델 저장 완료¦Model saved¦モデルの保存完了
 AI 설치¦AI Setup¦AIインストール
-캐릭터 한 명이 그려진 그림을 선택하세요¦Choose a picture of a single character¦キャラクターが1人だけの絵を選んでください
+캐릭터 그림을 선택하세요¦Choose a picture of a character¦キャラクターの絵を選んでください
 파일을 열 수 없어요¦Could not open the file¦ファイルを開けません
 진행 중인 작업이 끝나면 배경을 편집할 수 있어요.¦You can edit the background when the current work finishes.¦進行中の作業が終わると背景を編集できます。
 AI 파츠 분리¦AI part separation¦AIパーツ分離
@@ -253,6 +253,7 @@ AI 준비 완료¦AI ready¦AIの準備完了
 한 번 {#}초   ·   계속 반복¦{}s once   ·   repeats endlessly¦1回{}秒   ·   繰り返し続ける
 쿠마¦Kuma¦クマ
 캔버스 크기를 확인하세요.¦Check the canvas size.¦キャンバスのサイズを確認してください。
+그림이 너무 커서 열 수 없어요. 약 1억 7,800만 픽셀(예: 13,300 × 13,300)까지 열 수 있어요.¦The picture is too large to open. The limit is about 178 million pixels (13,300 × 13,300, for example).¦絵が大きすぎて開けません。約1億7,800万ピクセル（例: 13,300 × 13,300）まで開けます。
 읽을 수 있는 이미지 레이어가 없습니다.¦There are no readable image layers.¦読み込める画像レイヤーがありません。
 지원하지 않는 형식입니다.¦This format is not supported.¦対応していない形式です。
 대기¦Idle¦待機
@@ -503,8 +504,32 @@ SAM 클릭¦SAM Click¦SAM
 취소 Ctrl+Z¦Undo Ctrl+Z¦戻す Ctrl+Z
 다시 Ctrl+Y¦Redo Ctrl+Y¦再実行 Ctrl+Y
 초기화¦Clear¦初期化
-02    인물 영역 확인¦02    Check the person's area¦02    人物領域の確認
-다른 사람은 오른쪽 클릭으로 제외하세요. 팔이나 손만 보이면 보이는 부분만 선택하세요. 겹친 픽셀은 마지막으로 선택한 인물에게 배정됩니다.¦Right-click other people to leave them out. If only an arm or hand is visible, select just that. Overlapping pixels go to the last person selected.¦他の人は右クリックで除外してください。腕や手だけが見える場合は、見える部分だけを選んでください。重なるピクセルは最後に選んだ人物に割り当てられます。
+02    다른 사람 영역 확인¦02    Check the other person's area¦02    ほかの人の領域を確認
+움직일 캐릭터가 아닌 사람을 고르세요. 왼쪽 클릭은 포함, 오른쪽 클릭은 제외입니다. 팔이나 손만 보이면 그 부분만 고르면 됩니다.¦Select whoever is not the character to move. Left-click adds, right-click leaves out. If only an arm or a hand is visible, select just that.¦動かすキャラクター以外の人を選んでください。左クリックで追加、右クリックで除外します。腕や手だけが見える場合は、その部分だけで十分です。
+03    다른 사람¦03    Other People¦03    ほかの人
+자동으로 찾기¦Find Automatically¦自動で探す
+직접 고르기¦Select by Hand¦手動で選ぶ
+다른 사람 고르기¦Select the Other Person¦ほかの人を選ぶ
+그림에 그대로 남기기¦Keep them in the picture¦絵にそのまま残す
+끄면 다른 사람을 그림에서 뺍니다. 가려져 있던 부분은 새로 그리지 않습니다.¦Turn this off to take the other people out. What they covered is not drawn anew.¦オフにするとほかの人を絵から外します。隠れていた部分は新しく描きません。
+캐릭터보다 앞에 있음¦In front of the character¦キャラクターより手前
+움직일 때 겹치는 순서입니다. 제작한 뒤 파츠 목록에서도 바꿀 수 있어요.¦The order in which they overlap in motion. You can also change it later in the part list.¦動くときの重なり順です。作成後にパーツ一覧でも変更できます。
+모두 한 캐릭터예요¦It Is All One Character¦すべて1人のキャラクターです
+그림에 다른 사람이 있는지 확인하고 있어요…¦Checking whether somebody else is in the picture…¦絵にほかの人がいるか確認しています…
+인물 확인¦Looking for People¦人物の確認
+캐릭터가 몇 명인지 찾는 중¦Counting the characters¦キャラクターの人数を確認中
+인물 확인을 중단했어요. 제작 버튼을 다시 누르면 처음부터 확인합니다.¦Stopped looking for people. The create button starts again.¦人物の確認を中断しました。作成ボタンを押すと最初から確認します。
+여러 명이 있는 그림¦Picture With Several People¦複数人の絵
+캐릭터를 {#}명 찾았어요. 한 명씩 나누려면 SAM 2.1 Tiny(156 MB)가 필요합니다. 한 번만 받으면 됩니다.¦Found {} characters. Telling them apart needs SAM 2.1 Tiny (156 MB), a one-time download.¦キャラクターが{}人見つかりました。1人ずつ分けるにはSAM 2.1 Tiny（156 MB）が必要です。ダウンロードは1回だけです。
+나누지 않고 계속¦Continue Without Dividing¦分けずに続ける
+인물 확인 실패 · 직접 고르기로 표시하세요.¦Could not look for people · Use Select by Hand.¦人物の確認に失敗しました · 手動で選んでください。
+다른 사람을 찾지 못했어요. 있다면 직접 고르기로 표시하세요.¦Nobody else was found. If there is somebody, use Select by Hand.¦ほかの人は見つかりませんでした。いる場合は手動で選んでください。
+캐릭터를 {#}명 찾았어요. 움직일 캐릭터를 클릭한 뒤 제작 버튼을 누르세요. 분홍색은 움직이지 않습니다.¦Found {} characters. Click the one to move, then press the create button. Pink ones stay as they are.¦キャラクターが{}人見つかりました。動かすキャラクターをクリックして作成ボタンを押してください。ピンク色は動きません。
+분홍색 부분은 다른 사람으로 보여요. 맞으면 제작 버튼을, 같은 캐릭터라면 분홍색을 클릭하세요.¦The pink area looks like somebody else. If so, press the create button. If it belongs to the character, click it.¦ピンク色の部分はほかの人のようです。正しければ作成ボタンを、同じキャラクターならピンク色をクリックしてください。
+분홍색으로 표시한 사람은 움직이지 않습니다. 이대로 제작하거나 다시 고르세요.¦The person marked in pink stays as they are. Create now or select again.¦ピンク色の人は動きません。このまま作成するか、選び直してください。
+그림 전체를 한 캐릭터로 제작합니다.¦The whole picture is made into one character.¦絵全体を1人のキャラクターとして作成します。
+움직일 캐릭터를 그림에서 클릭하세요. 분홍색은 움직이지 않습니다.¦Click the character to move. Pink ones stay as they are.¦動かすキャラクターを絵の中でクリックしてください。ピンク色は動きません。
+움직일 캐릭터가 남지 않았어요. 다른 사람 표시를 다시 고르세요.¦No character is left to move. Select the other people again.¦動かすキャラクターが残っていません。ほかの人を選び直してください。
 이 영역으로 지정¦Use This Area¦この領域に決定
 선택 취소¦Clear Selection¦選択を取り消す
 02    선택 영역 보내기¦02    Send the selection¦02    選択範囲を送る
@@ -792,7 +817,7 @@ PSD   ·   파츠 레이어¦PSD   ·   part layers¦PSD   ·   パーツレイ�
 파츠 이름¦Part name¦パーツ名
 저장하지 않은 변경 사항¦Unsaved changes¦未保存の変更
 변경 사항을 저장하지 않고 계속할까요?¦Continue without saving your changes?¦変更を保存せずに続けますか？
-GIF 저장이 끝나면 창을 닫을 수 있어요.¦You can close the window when the GIF is saved.¦GIFの保存が終わるとウィンドウを閉じられます。
+저장이 끝나면 창을 닫을 수 있어요.¦You can close the window when saving is done.¦保存が終わるとウィンドウを閉じられます。
 작업 진행 중¦Work in progress¦作業の進行中
 진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?¦The running process continues, but the automatic steps after it will stop. Close anyway?¦実行中のプロセスは続きますが、その後の自動作業は中断されます。閉じますか？
 작업이 끝난 뒤 앱을 다시 시작하면 새 설치 위치가 적용돼요.¦Restart the app after the work finishes to use the new install location.¦作業が終わってからアプリを再起動すると、新しいインストール先が適用されます。
@@ -802,6 +827,10 @@ GIF 저장이 끝나면 창을 닫을 수 있어요.¦You can close the window w
 후드와 목의 겹침을 보정했습니다. 원본을 유지하고 새 모션을 만듭니다.¦Corrected the overlap of hood and neck. The original is kept and a new motion is made.¦フードと首の重なりを補正しました。原本を残して新しいモーションを作ります。
 배경 직접 보정 또는 상단 배경 제거 / 모자에서 수동으로 지울 수 있어요.¦You can erase by hand with Fix Background or Background / Hat above the picture.¦「背景を手動補正」または上の「背景除去 / 帽子」で手動で消せます。
 PSD는 픽셀 레이어 중심으로 읽습니다. 그룹 · 효과 · 마스크는 원본과 다를 수 있어요. 별도 파일로 저장하세요.¦Only pixel layers of a PSD are read. Groups · effects · masks may differ from the original. Save to a separate file.¦PSDはピクセルレイヤーを中心に読み込みます。グループ · 効果 · マスクは原本と異なることがあります。別のファイルに保存してください。
+모션 파일을 읽을 수 없어 재생을 멈췄어요. 모션을 다시 고르거나 새로 만들어 주세요.¦The motion files could not be read, so playback stopped. Choose the motion again or make a new one.¦モーションファイルを読み込めないため、再生を止めました。モーションを選び直すか、作り直してください。
+그림이 너무 커서 LMS로 저장하면 다시 열 수 없어요. PSD로 저장하세요.¦The picture is too large for an LMS file, which could not be opened again. Save it as a PSD.¦絵が大きすぎるため、LMSで保存すると開けなくなります。PSDで保存してください。
+파일 저장¦Saving File¦ファイルの保存
+큰 그림은 몇 초 걸릴 수 있어요¦A large picture can take a few seconds¦大きな絵は数秒かかることがあります
 GIF 저장이 진행 중입니다.¦A GIF is being saved.¦GIFを保存しています。
 먼저 모션을 만들어 재생하세요.¦Create and play a motion first.¦先にモーションを作って再生してください。
 이전 리깅 결과 저장¦Save the earlier rig¦以前のリギング結果を保存

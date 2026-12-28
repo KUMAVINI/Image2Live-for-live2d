@@ -47,9 +47,9 @@ def process(folder,task):
     labels=np.where((x/.79)**2+((y-.13)/1.29)**2<1,cv2.GC_PR_FGD,cv2.GC_PR_BGD).astype("uint8")
     labels[(abs(x)>.987)|(y<-.987)]=cv2.GC_BGD
     labels[(abs(x)<.085)&(y>-.36)&(y<.17)]=cv2.GC_FGD
-    if (marks==1).any() or (marks==3).any():
+    if np.isin(marks,(1,3,5)).any():
         labels[labels==cv2.GC_FGD]=cv2.GC_PR_FGD
-    labels[(marks==1)|(marks==3)]=cv2.GC_FGD
+    labels[(marks==1)|(marks==3)|(marks==5)]=cv2.GC_FGD
     labels[(marks==2)|(alpha<8)]=cv2.GC_BGD
     if len(np.unique(labels%2))<2:
         raise ValueError("Need foreground and background")
