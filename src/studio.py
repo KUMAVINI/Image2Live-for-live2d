@@ -78,7 +78,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.scale = 1.
         self.parts, self.idx, self.size = [], 0, (1,1)
         self.sealed_copy = self.composite = self.sealing = self.seal_timer = None
-        self.backdrop = self.configs.get("backdrop",0)
+        self.backdrop = self.configs.get("backdrop")
+        if self.backdrop not in (0,1,2):
+            self.backdrop = 0
         self.past, self.future = [], []
         self.keys={"Ctrl+,":self.setup,"Ctrl+o":self.load,"Ctrl+s":lambda:self.export("lms"),
                    "Ctrl+z":self.undo,"Ctrl+y":self.redo,"Ctrl+Shift+z":self.redo,
@@ -209,11 +211,20 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.return_to_rig()
             self.refresh()
 
+    def locked(self):
+        """True after a message while the AI or PSD2Live works on this picture. Its result fits only these parts."""
+        busy=bool(self.job and self.job is not self.elsewhere and not self.installing)
+        if busy:
+            self.note("작업이 끝난 뒤 파츠를 바꿀 수 있어요.")
+        return busy
+
     def undo(self):
-        self.restore(self.past,self.future)
+        if not self.locked():
+            self.restore(self.past,self.future)
 
     def redo(self):
-        self.restore(self.future,self.past)
+        if not self.locked():
+            self.restore(self.future,self.past)
 
     def exports(self):
         import motion_lab
@@ -262,6 +273,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.future.clear()
         self.size,self.parts,self.idx = size,parts,len(parts)-1
         self.dirty = False
+        self.elsewhere = self.job  # What still runs belongs to the picture before this one.
         self.project=None
         self.player.setText("▶   미리보기")
         self.show_title(title)
@@ -457,7 +469,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     def move(self,d):
         j = self.idx+d
-        if 0 <= j < len(self.parts):
+        if 0 <= j < len(self.parts) and not self.locked():
             self.record()
             self.parts.insert(j,self.parts.pop(self.idx))
             self.idx = j
@@ -465,12 +477,16 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.refresh()
 
     def toggle(self):
+        if self.locked():
+            return
         self.record()
         self.part.visible = not self.part.visible
         self.dirty = True
         self.refresh()
 
     def remove(self):
+        if self.locked():
+            return
         if len(self.parts)<2:
             self.note("마지막 파츠는 삭제할 수 없어요.")
         elif prompt(self,"파츠 삭제",self.part.name+" 파츠를 삭제할까요? Ctrl+Z로 되돌릴 수 있어요.",accept="삭제"):
@@ -481,6 +497,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.refresh()
 
     def rename(self):
+        if self.locked():
+            return
         name = prompt(self,"이름 변경","파츠 이름",self.part.name)
         if name and name[:120]!=self.part.name:
             self.record()
@@ -532,6 +550,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.shutdown()
 
     def load(self,add=False,path=None):
+        if add and self.locked():
+            return
         path = path or mb.open_file(self,"추가할 파츠 선택" if add else "파일 열기",self.folder,
                                     [("작업 파일","*.lms *.psd "+mb.IMAGES)])
         if not path or (not add and not self.discard()):
@@ -549,10 +569,16 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.dirty = True
             self.refresh()
         else:
-            self.reset(size,parts,Path(path).name,layers.read_plate(path,size))
+            try:
+                plate,damaged = layers.read_plate(path,size),False
+            except Exception:  # Damaged pictures raise all kinds of errors. The parts are fine.
+                plate,damaged = None,True
+            self.reset(size,parts,Path(path).name,plate)
             self.origin = Path(path)
             if self.origin.suffix.lower()==".lms":
                 self.project=self.origin
+            if damaged:
+                mb.showwarning("배경을 읽지 못했어요","저장된 배경 그림이 손상되어 파츠만 열었어요. 배경 합성에서 다시 넣을 수 있어요.",parent=self)
         if not add and not self.job and Path(path).suffix.lower() in (".lms",".psd"):
             found=motion.recover(Path(path),size,parts)
             if found:
@@ -658,7 +684,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     @staticmethod
     def write_file(dest,size,parts,plate=None):
-        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        with tempfile.TemporaryDirectory(dir=dest.parent,ignore_cleanup_errors=True) as tmp:
             result = Path(tmp)/dest.name
             layers.save(result,size,parts,plate)
             result.replace(dest)
@@ -671,7 +697,11 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if not self.job:
             self.activity.hide()
         self.workflow()
-        job.result()
+        try:
+            job.result()
+        except (OSError,ValueError) as exc:
+            mb.showerror("저장하지 못했어요",f"{dest}\n{exc}",parent=self)
+            return
         self.folder=dest.parent
         self.note("GIF 저장 완료   ·   "+str(dest))
         self.activity.celebrate("GIF 저장 완료")
@@ -690,10 +720,15 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     def open_result(self):
         if self.motion_ready() and (self.clip=="parts" or not self.completed):
-            os.startfile(self.part_motion["root"])
+            folder=self.part_motion["root"]
+        elif self.completed:
+            folder=self.custom_folder if self.clip=="custom" else self.completed
+        else:
             return
-        if self.completed:
-            os.startfile(self.custom_folder if self.clip=="custom" else self.completed)
+        try:
+            os.startfile(folder)
+        except OSError:
+            self.note("결과 폴더를 열 수 없어요. 지웠거나 옮겼는지 확인하세요.   ·   "+str(folder))
 
     def launch(self):
         if not self.configs.get("editor") and not self.rigger(self.launch):
@@ -719,6 +754,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.refresh()
 
     def effect_menu(self):
+        if self.locked():
+            return
         value=prompt(self,"파츠 불투명도",self.part.name+"  ·  0~100%",
                      round(self.part.opacity*100/255),(0,100))
         if value is not None and value!=round(self.part.opacity*100/255):

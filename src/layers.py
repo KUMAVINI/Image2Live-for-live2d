@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from PIL import Image, ImageOps
 from psd_tools import PSDImage
-from psd_tools.constants import Compression
+from psd_tools.constants import Compression, Tag
+from psd_tools.psd.header import FileHeader
+from psd_tools.psd.layer_and_mask import LayerRecords
 
 from language import tr
 
@@ -103,7 +105,9 @@ def load(path):
 
 
 def outline(path):
-    """Canvas size and (name, x, y, image size, visible, opacity) of each part in a PSD or LMS file, without its pixels."""
+    """Canvas size and (name, x, y, image size, visible, opacity) of each part in a PSD or LMS file, without its pixels.
+
+    For files of this app, whose PSDs have no groups."""
     path = Path(path)
     if path.suffix.lower() == ".lms":
         with zipfile.ZipFile(path) as z:
@@ -114,9 +118,16 @@ def outline(path):
                     p = Part(image=im, **settings(spec))
                     rows.append((p.name, p.x, p.y, im.size, p.visible, p.opacity))
             return tuple(data["size"]), rows
-    doc = PSDImage.open(path)
-    return doc.size, [(p.name, p.left, p.top, p.size, p.is_visible(), p.opacity) for p in doc.descendants()
-                      if not p.is_group() and p.width and p.height]
+    # PSDImage would read the whole file, which takes seconds for a folder full of results.
+    with path.open("rb") as f:
+        head = FileHeader.read(f)
+        for _ in range(2):  # The colour table and the resources, each after its length.
+            f.seek(int.from_bytes(f.read(4)), 1)
+        f.seek(8*head.version, 1)  # The lengths of all layer data and of the layers.
+        records = LayerRecords.read(f, int.from_bytes(f.read(2), signed=True), version=head.version)
+    return (head.width, head.height), [
+        (p.tagged_blocks.get_data(Tag.UNICODE_LAYER_NAME, p.name), p.left, p.top, (p.width, p.height), p.flags.visible, p.opacity)
+        for p in records if p.width and p.height]
 
 
 def render(size, parts, scale=1, cache=None):

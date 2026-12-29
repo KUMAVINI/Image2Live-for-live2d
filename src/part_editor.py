@@ -78,7 +78,7 @@ class Editor:
         self.photo=self.proc=None
         self.tool=0
         self.pending=False
-        self.temp=tempfile.TemporaryDirectory()
+        self.temp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.folder=Path(self.temp.name)
         title=selection["name"] if selection is not None else "영역 재분리 · 파츠 이동"
         win=self.win=panels.Panel(app,title,back=self.leave,margins=(0,0,0,0))
@@ -458,7 +458,7 @@ def merge_parts(parts,base,indices,reference=None):
     y=min(p.y for p in group)
     w=max(p.x+p.image.width for p in group)-x
     h=max(p.y+p.image.height for p in group)-y
-    if w*h>64000000:
+    if w*h>layers.LIMIT:
         raise ValueError("선택 영역이 너무 큽니다. 파츠 위치를 확인하세요.")
     local=[layers.Part(p.name,p.image,p.x-x,p.y-y,True,p.opacity) for p in group]
     merged=layers.render((w,h),local)

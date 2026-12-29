@@ -127,15 +127,13 @@ def recover(path,size,parts):
     path=Path(path)
     for folder in dict.fromkeys([path.parent,*recent()]):
         psd=folder/"character.psd"
-        if not psd.is_file() or not catalog(folder):
+        if not psd.is_file():
             continue
         try:
-            if path.resolve()==psd.resolve():
-                return folder
             # The PSD for the rig has closed seams. The project beside it keeps the edited parts.
-            for source in (psd,folder/"character.lms"):
-                if source.is_file() and holds(source,size,parts):
-                    return folder
+            if (path.resolve()==psd.resolve() or any(source.is_file() and holds(source,size,parts)
+                    for source in (psd,folder/"character.lms"))) and catalog(folder):
+                return folder
         except Exception:
             continue
     return None

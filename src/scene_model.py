@@ -28,7 +28,7 @@ def export(root,scene,plate,count,fps):
                    "--enable-native-access=ALL-UNNAMED","-Xmx1536m",
                    classpath=[str(p) for p in jars],convertStrings=True)
         bundle=_build(j,scene,plate,count,fps)
-        with tempfile.TemporaryDirectory(dir=root) as tmp:
+        with tempfile.TemporaryDirectory(dir=root,ignore_cleanup_errors=True) as tmp:
             dest=Path(tmp)/"Live2D"
             dest.mkdir()
             for item in bundle.getFiles():

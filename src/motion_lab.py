@@ -568,6 +568,10 @@ def library(app,source,data):
             continue
         try:
             spec=json.loads(meta.read_text("utf8"))
+            # Stopped while it was drawn. Older ones have no mark, only fewer frames than planned.
+            if ((folder/"unfinished").exists()
+                    or sum(1 for _ in (folder/"frames").glob("*.png"))<.9*spec.get("frame_count",0)):
+                continue
             selection=folder/"selected.json"
             title=json.loads(selection.read_text("utf8"))["name"] if selection.exists() else tr("WAV 립싱크")
             if not selection.exists() and "wav" not in spec:

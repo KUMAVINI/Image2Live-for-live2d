@@ -1019,29 +1019,37 @@ class Creation:
             return
         root=engine.BASE.parent/"results"
         root.mkdir(parents=True,exist_ok=True)
-        self.result=Path(tempfile.mkdtemp(prefix="character-",dir=root))
-        source=self.result/"input.png"
-        fg=fg.copy()
-        fg.paste((0,0,0,0),mask=fg.getchannel("A").point(lambda a:255 if not a else 0))
-        # With a background the picture keeps its size.
-        above=headroom(fg) if plate is None else 0
-        if other and other[0] and (other[0].getbbox() or (0,0))[1]<=2:
-            above=0  # The picture cuts this person off. The cut would float in the open.
-        def raised(image):
-            canvas=Image.new(image.mode,(image.width,image.height+above))
-            canvas.paste(image,(0,above))
-            return canvas
-        sent=raised(fg)
-        box=people.closeup(sent) if other else (0,0,*sent.size)
-        sent.crop(box).save(source)
-        if plate is not None:
-            plate.save(self.result/"scene.png")
-        if hat is not None:
-            raised(hat).crop(box).save(self.result/"accessory.png")
-        if other and (other[0] or plate is not None):
-            (self.result/"other.json").write_text(json.dumps(dict(size=sent.size,box=box,front=other[1])),"ascii")
-            if other[0]:
-                raised(other[0]).save(self.result/"other.png")
+        version=self.version
+        folder=Path(tempfile.mkdtemp(prefix="character-",dir=root))
+        source=folder/"input.png"
+        def write():
+            """Write what the AI step reads. Returns the character."""
+            cut=fg.copy()
+            cut.paste((0,0,0,0),mask=cut.getchannel("A").point(lambda a:255 if not a else 0))
+            # With a background the picture keeps its size.
+            above=headroom(cut) if plate is None else 0
+            if other and other[0] and (other[0].getbbox() or (0,0))[1]<=2:
+                above=0  # The picture cuts this person off. The cut would float in the open.
+            def raised(image):
+                canvas=Image.new(image.mode,(image.width,image.height+above))
+                canvas.paste(image,(0,above))
+                return canvas
+            sent=raised(cut)
+            box=people.closeup(sent) if other else (0,0,*sent.size)
+            sent.crop(box).save(source)
+            if plate is not None:
+                plate.save(folder/"scene.png")
+            if hat is not None:
+                raised(hat).crop(box).save(folder/"accessory.png")
+            if other and (other[0] or plate is not None):
+                (folder/"other.json").write_text(json.dumps(dict(size=sent.size,box=box,front=other[1])),"ascii")
+                if other[0]:
+                    raised(other[0]).save(folder/"other.png")
+            return cut
+        cut=self.aside("AI 파츠 분리","그림을 준비하는 중",write)
+        if cut is None or self.version!=version:
+            return
+        self.result=folder
         self.pending_profile=self.profile
         self.pending_strength=self.motion_percent
         self.review_parts=pause
@@ -1049,7 +1057,7 @@ class Creation:
         self.job=external.separate(config,source,self.result,headwear=headwear)
         self.submitted=self.version
         # Show what the AI works on, so it is plain that the background is gone.
-        self.sending=(self.version,fg) if plate is None else None
+        self.sending=(self.version,cut) if plate is None else None
         self.draw()
         self.activity.show("AI 파츠 분리","모델을 불러오는 중")
         self.update_tools()

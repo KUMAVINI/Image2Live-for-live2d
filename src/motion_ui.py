@@ -14,7 +14,7 @@ from PIL import Image
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
-from activity import Activity, stop_job
+from activity import Activity, Task, stop_job
 import engine
 import panels as mb
 import part_motion as pm
@@ -773,13 +773,17 @@ class Page:
         self.seconds.interpretText()
         BASE.mkdir(parents=True,exist_ok=True)
         root=Path(tempfile.mkdtemp(dir=BASE,prefix="motion-"))
-        app.write_file(root/"parts.lms",app.size,app.parts)
-        if app.plate is not None:
-            app.plate.save(root/"plate.png")
-        (root/"scene.json").write_text(json.dumps(self.document(),ensure_ascii=False,indent=2),"utf8")
-        with (root/"motion.log").open("wb") as log:
-            app.job=subprocess.Popen([sys.executable,"-X","utf8",pm.__file__,root],cwd=root,
-                creationflags=subprocess.CREATE_NO_WINDOW,stdout=log,stderr=log)
+        document=json.dumps(self.document(),ensure_ascii=False,indent=2)
+        def write():
+            app.write_file(root/"parts.lms",app.size,app.parts)
+            if app.plate is not None:
+                app.plate.save(root/"plate.png")
+            (root/"scene.json").write_text(document,"utf8")
+        def start():
+            with (root/"motion.log").open("wb") as log:
+                app.job=subprocess.Popen([sys.executable,"-X","utf8",pm.__file__,root],cwd=root,
+                    creationflags=subprocess.CREATE_NO_WINDOW,stdout=log,stderr=log)
+        app.job=Task(write)  # Large parts take seconds to write.
         self.busy=True
         self.picking=False
         app.update_tools()
@@ -797,6 +801,15 @@ class Page:
                 self.win.after(200,poll)
                 return
             stopped=getattr(app.job,"stop_requested",False)
+            reason=root/"motion.log"
+            if isinstance(app.job,Task) and not stopped:
+                try:
+                    app.job.result.result()
+                    start()
+                    self.win.after(200,poll)
+                    return
+                except OSError as exc:
+                    code,reason=1,exc
             app.job=None
             app.update_tools()
             self.busy=False
@@ -807,13 +820,13 @@ class Page:
             if stopped:
                 self.say("제작을 중단했어요. 설정은 그대로 있습니다.")
             elif code or not (root/"complete").is_file() or len(frames)<2:
-                self.say("모션을 만들지 못했어요. · "+str(root/"motion.log"))
+                self.say("모션을 만들지 못했어요. · "+str(reason))
             else:
                 self.close()
                 app.use_scene(dict(version=app.version,root=root,frames=tuple(frames),fps=pm.FPS,
                                    seconds=self.cfg["seconds"],repeat=0))
                 app.activity.celebrate("모션 완성")
-        self.win.after(200,poll)
+        self.win.after(20,poll)
 
     def escape(self):
         if self.picking:

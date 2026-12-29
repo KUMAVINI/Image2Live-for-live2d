@@ -18,7 +18,13 @@ if (-not (Test-Path -LiteralPath $cached)) {
     Copy-Item -LiteralPath $original -Destination $cached
 }
 $icon = "$cached,0"
-if ($link.TargetPath -eq $target -and $link.IconLocation -eq $icon -and $link.WorkingDirectory -eq $root) { exit 0 }
+# This runs at every start. A shortcut that was made for this folder once and is gone was deleted by the user.
+$made = Join-Path $root '.venv\shortcut-made'
+if ((Test-Path -LiteralPath $made) -and -not (Test-Path -LiteralPath $path)) { exit 0 }
+if ($link.TargetPath -eq $target -and $link.IconLocation -eq $icon -and $link.WorkingDirectory -eq $root) {
+    [IO.File]::WriteAllText($made, "")
+    exit 0
+}
 if ($link.TargetPath -and $link.TargetPath -ne $target -and (Test-Path -LiteralPath $link.TargetPath)) { exit 0 }
 $link.TargetPath = $target
 $link.WorkingDirectory = $root
@@ -26,6 +32,7 @@ $link.IconLocation = $icon
 $link.Description = "Make Live2D easy"
 $link.WindowStyle = 7
 $link.Save()
+[IO.File]::WriteAllText($made, "")
 
 Add-Type -Namespace Image2Live -Name Shell -MemberDefinition @"
 [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]

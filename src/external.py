@@ -11,9 +11,10 @@ CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "LayerMotionStudio" / "t
 
 def settings():
     try:
-        return json.loads(CONFIG.read_text("utf8"))
+        values = json.loads(CONFIG.read_text("utf8"))
     except (OSError, ValueError):
         return {}
+    return values if isinstance(values, dict) else {}
 
 
 def configure(values):

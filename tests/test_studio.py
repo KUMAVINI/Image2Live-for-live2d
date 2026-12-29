@@ -490,7 +490,7 @@ class PeopleTests(unittest.TestCase):
         for front in (True,False):
             for back in (None,plate):
                 with self.subTest(front=front,back=back is not None),tempfile.TemporaryDirectory() as tmp:
-                    app=Mock(job=None,managed=True,custom=False)
+                    app=Mock(job=None,managed=True,custom=False,aside=lambda title,text,work:work())
                     with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
                          patch.object(creation.external,"separate"):
                         studio.Studio.start_separation(app,main,back,None,False,other=(other,front))
@@ -556,7 +556,7 @@ class PeopleTests(unittest.TestCase):
             other=Image.new("RGBA",(200,300))
             other.paste("blue",(150,top,200,300))
             with tempfile.TemporaryDirectory() as tmp:
-                app=Mock(job=None,managed=True,custom=False)
+                app=Mock(job=None,managed=True,custom=False,aside=lambda title,text,work:work())
                 with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
                      patch.object(creation.external,"separate"):
                     studio.Studio.start_separation(app,figure,None,None,False,other=(other,True))
@@ -1306,6 +1306,9 @@ class TestStudio(unittest.TestCase):
             for i,color in enumerate(("red","green","blue")):
                 frames.append(node/f"frame{i}.png")
                 Image.new("RGBA",size,color).save(frames[-1])
+            write_clip(node/"one.gif",frames[:1],1.,0)
+            with Image.open(node/"one.gif") as gif:
+                self.assertEqual(getattr(gif,"n_frames",1),1)
             write_clip(node/"clip.gif",frames,1.2,2)
             with Image.open(node/"clip.gif") as gif:
                 self.assertEqual(gif.info["loop"],1)
@@ -1433,6 +1436,65 @@ class RigSettingsTests(unittest.TestCase):
         if percent is not None:
             (folder/"strength.txt").write_text(str(percent),"ascii")
         return folder,folder/"character.psd"
+
+    def test_float_sound_is_turned_into_integers(self):
+        import director,panels,struct,wave
+        def wav(name,kind,bits,data,rate=8000,extra=b""):
+            form=struct.pack("<HHIIHH",kind,1,rate,rate*bits//8,bits//8,bits)+extra
+            path=Path(tmp)/name
+            path.write_bytes(b"RIFF"+bytes(4)+b"WAVE"+b"LIST"+struct.pack("<I",3)+b"abc\0"+
+                             b"fmt "+struct.pack("<I",len(form))+form+b"data"+struct.pack("<I",len(data))+data)
+            return path
+        with tempfile.TemporaryDirectory() as tmp:
+            sound=struct.pack("<4000f",*([0,.5,-2.,float("nan")]*1000))
+            real=struct.pack("<HHI",22,32,4)+struct.pack("<H",3)+bytes(14)
+            good=[wav("a.wav",3,32,sound),wav("b.wav",0xfffe,32,sound,extra=real)]
+            for path in good:
+                self.assertEqual(director.float_wav(path,Path(tmp)/"out.wav"),.5)
+                with wave.open(str(Path(tmp)/"out.wav"),"rb") as out:
+                    self.assertEqual((out.getsampwidth(),out.getframerate(),out.getnframes()),(2,8000,4000))
+                    self.assertEqual(struct.unpack("<4h",out.readframes(4)),(0,16383,-32767,0))
+            bad=[wav("zero.wav",1,16,bytes(8000),0),wav("law.wav",7,8,bytes(8000)),Path(tmp)/"text.wav",Path(tmp)/"empty.wav"]
+            bad[2].write_text("no sound"*9)
+            bad[3].touch()
+            app=Mock(job=None,rig_version=1,version=1)
+            with patch.object(director,"create") as create,patch.object(panels,"showerror") as error,patch("workspace.prompt",return_value=1.):
+                for path in good+bad:
+                    with patch.object(panels,"open_file",return_value=str(path)):
+                        director.direct(app)
+                self.assertEqual([c.args[1]["float"] for c in create.call_args_list],[True,True])
+                self.assertEqual(["16비트" in c.args[1] for c in error.call_args_list],[True]*4)
+
+    def test_a_stopped_motion_is_not_offered(self):
+        import director,json,motion_lab,panels
+        from PySide6 import QtWidgets as Q
+        with tempfile.TemporaryDirectory() as tmp:
+            folder,psd=self.folder(tmp)
+            def draw(name,stop=False,**spec):
+                job=folder/("motion-"+name)
+                (job/"frames").mkdir(parents=True)
+                (job/"sequence.json").write_text(json.dumps(dict(mode="preview",clip="c",fps=20,**spec)),"utf8")
+                def run(args,**_):
+                    if "list" in args:
+                        return Mock(stdout=json.dumps(dict(clips=[dict(id="c",name=name)])).encode())
+                    Image.new("RGBA",(8,8)).save(job/"frames"/"0.png")
+                    if stop:
+                        raise KeyboardInterrupt
+                with patch.object(director.subprocess,"run",run):
+                    try:
+                        director.run(folder/"motion.psd2live",job)
+                    except KeyboardInterrupt:
+                        pass
+            draw("whole")
+            draw("stopped",True)
+            draw("early",frame_count=61)  # From a version that left no mark.
+            app=open_studio()
+            self.addCleanup(app.shutdown)
+            app.completed,app.rig_version=folder,app.version
+            motion_lab.library(app,psd,dict(clips=[dict(id="c",name="c")]))
+            shown=panels.active(app).findChildren(Q.QListWidget)[1]
+            self.assertEqual([shown.item(i).text().split("   ")[0] for i in range(shown.count())],["whole"])
+            app.completed=app.rig_version=None
 
     def test_changes_match_the_rig(self):
         import rig_project
@@ -1758,13 +1820,118 @@ class PreviewTests(unittest.TestCase):
         app.after(40,lambda:stop_job(app,app.job,app.note))
         self.assertIsNone(app.aside("a","b",lambda:time.sleep(.2) or 5))
         self.assertIsNone(app.job)
-        # An edit in the meantime calls the model off.
+        # Another picture in the meantime calls the model off.
         app.reset(self.size,self.parts,"test")
         with patch("creation.rigging.ready",return_value=True),patch("creation.rigging.start") as start, \
                 patch.object(app,"write_model",side_effect=lambda folder:time.sleep(.2) or self.root):
-            app.after(40,app.toggle)
+            app.after(40,app.reset,self.size,self.parts,"other")
             app.rig()
             start.assert_not_called()
+
+    def test_parts_wait_for_the_work_on_them(self):
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        app.reset(self.size,[layers.Part(n,Image.new("RGBA",self.size,"red")) for n in ("a","b")],"test")
+        app.toggle()
+        app.job=Mock(stop_requested=False)
+        version,rows=app.version,app.arrangement()
+        with patch("studio.prompt") as ask,patch("studio.mb.open_file") as add:
+            for action in (app.toggle,app.undo,app.redo,app.remove,app.rename,app.effect_menu,lambda:app.move(-1),
+                           lambda:app.load(True),lambda:app.list.rows.choose(app.list.rows.width()-10,20)):
+                app.note("")
+                action()
+                self.assertIn("작업이 끝난 뒤",app.status.full)
+            self.assertFalse(ask.called or add.called)
+        self.assertEqual((app.version,app.arrangement()),(version,rows))
+        # An install does not touch the parts, and neither does the work on an earlier picture.
+        app.installing="full"
+        app.toggle()
+        self.assertNotEqual(app.version,version)
+        app.installing=False
+        app.reset(self.size,self.parts,"other")
+        version=app.version
+        app.toggle()
+        self.assertNotEqual(app.version,version)
+        app.job=None
+
+    def test_failed_files_are_explained(self):
+        import cutout,external,json,zipfile
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        # A damaged background does not take the parts along.
+        path=self.root/"damaged.lms"
+        layers.save(path,self.size,self.parts,Image.new("RGBA",self.size,"blue"))
+        with zipfile.ZipFile(path) as z:
+            rows={n:z.read(n) for n in z.namelist()}
+        with zipfile.ZipFile(path,"w") as z:
+            for name,data in rows.items():
+                z.writestr(name,data[:len(data)//2] if name=="background.png" else data)
+        with patch("studio.mb.showwarning") as warning:
+            app.load(path=path)
+        self.assertEqual((warning.call_count,len(app.parts),app.plate),(1,len(self.parts),None))
+        # GIF, PNG and a result folder that is gone.
+        frame=self.root/"frame.png"
+        Image.new("RGBA",self.size).save(frame)
+        app.frames,app.clip,app.clip_fps=(frame,),"parts",20
+        with patch("studio.mb.save_file",return_value=str(self.root/"a.gif")),patch("studio.mb.showerror") as error, \
+                patch("studio.write_clip",side_effect=OSError("full")):
+            app.export("gif")
+            until(lambda:not app.saving)
+        self.assertEqual(error.call_args.args[0],"저장하지 못했어요")
+        app.frames,app.clip=(),None
+        page=cutout.Review(app)
+        for name,shown in (("a.jpg","showwarning"),("missing/a.png","showerror")):
+            with patch.object(cutout.messagebox,"save_file",return_value=str(self.root/name)),patch.object(cutout.messagebox,shown) as told:
+                page.export()
+            self.assertEqual((told.call_count,page.busy,app.job),(1,False,None))
+        with patch.object(cutout.messagebox,"save_file",return_value=str(self.root/"a.png")):
+            page.export()
+        self.assertIn("저장했어요",page.note.text())
+        with Image.open(self.root/"a.png") as im:
+            self.assertEqual(im.size,self.size)
+        page.close()
+        app.completed=self.root/"gone"
+        with patch("studio.os.startfile",side_effect=FileNotFoundError):
+            app.open_result()
+        self.assertIn("결과 폴더를 열 수 없어요",app.status.full)
+        app.completed=None
+        # A settings file with something else in it.
+        config=self.root/"tools.json"
+        with patch.object(external,"CONFIG",config):
+            for text,value in (("[1]",{}),("{",{}),('{"nf4":false}',dict(nf4=False))):
+                config.write_text(text,"utf8")
+                self.assertEqual(external.settings(),value)
+            config.write_text(json.dumps(dict(backdrop=5)),"utf8")
+            other=open_studio()
+            self.addCleanup(other.shutdown)
+            self.assertEqual(other.backdrop,0)
+
+    def test_settings_are_prepared_beside_the_window(self):
+        import panels,seams,threading
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        def press():
+            seams.options(app)
+            next(b for b in panels.active(app).findChildren(type(app.quick)) if b.text()=="정리하고 다시 리깅").click()
+        parts=[layers.Part(n,Image.new("RGBA",(40,40),c),x,10) for n,c,x in (("topwear","red",0),("face","blue",20))]
+        app.reset((64,64),parts,"test")
+        threads=[]
+        work=seams.prepare
+        def noted(*args):
+            threads.append(threading.current_thread())
+            return work(*args)
+        with patch.object(app,"rig") as rig:
+            with patch.object(seams,"prepare",noted):
+                press()
+            self.assertNotEqual(threads,[threading.main_thread()])
+            self.assertEqual((len(threads),rig.call_count,len(app.past),app.dirty),(1,1,1,True))
+            # Another picture in the meantime keeps its parts.
+            def replaced(*args):
+                app.version+=1
+                return work(*args)
+            with patch.object(seams,"prepare",replaced):
+                press()
+            self.assertEqual((rig.call_count,len(app.past),app.job),(1,1,None))
 
     def test_frames_have_the_name_the_window_looks_for(self):
         """A hood is drawn from a project, and its frames were named after that."""
@@ -1853,7 +2020,7 @@ class QualityTests(unittest.TestCase):
             hat=Image.new("L",(200,300))
             hat.paste(255,(50,0,150,40))
             for plate,height in ((None,318),(Image.new("RGBA",(200,300),"blue"),300)):
-                app=Mock(job=None,managed=True,custom=False)
+                app=Mock(job=None,managed=True,custom=False,aside=lambda title,text,work:work())
                 with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
                      patch.object(creation.external,"separate") as start:
                     studio.Studio.start_separation(app,image,plate,hat,False)

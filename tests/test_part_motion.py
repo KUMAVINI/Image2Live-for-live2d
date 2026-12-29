@@ -426,6 +426,7 @@ class PageTests(unittest.TestCase):
     def test_finished_motion_continues_in_the_editor(self,settings):
         import motion_ui
         import panels
+        from test_studio import until
         app=self.app
         with tempfile.TemporaryDirectory() as tmp,patch.object(motion_ui,"BASE",Path(tmp)):
             page=self.open()
@@ -442,14 +443,18 @@ class PageTests(unittest.TestCase):
                     Image.new("RGBA",(30,30),(i*20,0,0,255)).save(root/"frames"/f"{i:04d}.png")
                 (root/"complete").touch()
                 return Job()
-            with patch.object(motion_ui.subprocess,"Popen",side_effect=worker):
+            # The parts cannot be written, then they can.
+            with patch.object(motion_ui.subprocess,"Popen",side_effect=worker) as start:
+                with patch.object(app,"write_file",side_effect=OSError("disk full")):
+                    page.finish.click()
+                    until(lambda:not page.busy)
+                self.assertIn("disk full",page.win.status.text())
+                self.assertEqual((start.called,app.job),(False,None))
                 page.finish.click()
-            self.assertTrue(page.busy)
-            page.close()
-            self.assertIs(panels.active(app),page.win)
-            end=time.monotonic()+10
-            while page.busy and time.monotonic()<end:
-                self.settle()
+                self.assertTrue(page.busy)
+                page.close()
+                self.assertIs(panels.active(app),page.win)
+                until(lambda:not page.busy)
             self.assertIsNone(panels.active(app))
             self.assertEqual((app.clip,len(app.frames),app.duration,app.repeat),("parts",10,.5,0))
             self.assertTrue(app.gif_button.isEnabled() and app.folder_btn.isEnabled() and app.more.isVisible())

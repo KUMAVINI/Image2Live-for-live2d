@@ -114,7 +114,7 @@ class Review:
         self.plate=app.plate
         self.scene_source=self.scene_path=None
         self.generated=False
-        self.temp=tempfile.TemporaryDirectory()
+        self.temp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.path=Path(self.temp.name)
         win=self.win=messagebox.docked(app,"배경과 소품",self.leave)
         app.review=win
@@ -314,10 +314,15 @@ class Review:
         if framed(self.foreground().getchannel("A")):
             self.say("배경 자동으로 지우기를 누르거나, 지우기와 올가미로 직접 지우세요.")
             return False
-        self.original.save(self.path/"source.png")
-        self.foreground().getchannel("A").save(self.path/"mask.png")
-        for name in ("people.json","people.png"):
-            (self.path/name).unlink(missing_ok=True)
+        self.say("그림에 다른 사람이 있는지 확인하고 있어요…")
+        mask=self.foreground().getchannel("A")
+        def write():
+            self.original.save(self.path/"source.png",compress_level=1)
+            mask.save(self.path/"mask.png",compress_level=1)
+            for name in ("people.json","people.png"):
+                (self.path/name).unlink(missing_ok=True)
+        if not self.aside("인물 확인","그림을 준비하는 중",write):
+            return True
         try:
             with (self.path/"people.log").open("wb") as log:
                 proc=subprocess.Popen([engine.PY,"-X","utf8",people.__file__,self.path],
@@ -326,7 +331,6 @@ class Review:
             return False
         self.lock(True)
         self.proc=proc
-        self.say("그림에 다른 사람이 있는지 확인하고 있어요…")
         self.activity.show("인물 확인","캐릭터가 몇 명인지 찾는 중")
         def wait():
             if proc.poll() is None:
@@ -500,8 +504,15 @@ class Review:
             if any(path and Path(path).resolve()==Path(dest).resolve() for path in (self.app.origin,self.scene_path)):
                 self.say("원본을 보존하려면 다른 이름을 선택하세요.")
                 return
-            plate.save(dest)
-            self.say("캐릭터가 없는 배경을 PNG로 저장했어요.")
+            if self.write_png(plate,dest):
+                self.say("캐릭터가 없는 배경을 PNG로 저장했어요.")
+
+    def write_png(self,image,dest):
+        """True when the picture was saved. Otherwise a message has told why."""
+        if Path(dest).suffix.lower()!=".png":
+            messagebox.showwarning("저장 위치 확인",".png 확장자를 쓰고 원본과 다른 파일명을 선택하세요.",parent=self.win)
+            return False
+        return self.aside("파일 저장","큰 그림은 몇 초 걸릴 수 있어요",lambda:image.save(dest))
 
     def change_fill(self):
         self.invalidate_plate()
@@ -808,6 +819,20 @@ class Review:
         for control in self.locked_controls:
             control.setEnabled(not busy)
 
+    def aside(self,title,text,work):
+        """Read or write large pictures in a thread. The page stays drawn but locked. True when that worked."""
+        self.lock(True)
+        self.activity.show(title,text)
+        try:
+            return self.app.aside(title,text,lambda:work() or True)
+        except (OSError,ValueError) as exc:
+            reason=str(exc)
+        finally:
+            self.activity.hide()
+            self.lock(False)
+            self.refresh_scene()
+        messagebox.showerror("저장하지 못했어요",reason,parent=self.win)
+
     def python(self,task):
         """The Python that can run this step, or None after telling what is missing."""
         if engine.has(*(("torch",) if task in ("anime","biref","lama") else ()),"cv2","PIL","numpy"):
@@ -831,14 +856,19 @@ class Review:
         exe=self.python(task)
         if not exe:
             return
-        if not (self.path/"source.png").exists():
-            self.original.save(self.path/"source.png")
-        self.marks.save(self.path/"marks.png")
-        self.foreground().getchannel("A").save(self.path/"mask.png")
-        self.lock(True)
-        self.auto=auto
         self.say("배경을 지우고 있어요. 끝나면 바로 제작합니다." if auto else "캐릭터 영역을 분리한 뒤 배경을 채웁니다." if fill else
                  "Big-LaMa · 배경을 복원하고 있어요…" if task=="lama" else "배경을 지우고 있어요…" if removing else "배경을 계산하고 있어요…")
+        mask=self.foreground().getchannel("A")
+        def write():
+            if not (self.path/"source.png").exists():
+                self.original.save(self.path/"source.png",compress_level=1)
+            self.marks.save(self.path/"marks.png",compress_level=1)
+            mask.save(self.path/"mask.png",compress_level=1)
+        title="배경 제거" if removing else "배경 채우기"
+        if not self.aside(title,"그림을 준비하는 중",write):
+            return
+        self.lock(True)
+        self.auto=auto
         try:
             with (self.path/"matte.log").open("wb") as log:
                 proc=subprocess.Popen([exe,Path(__file__).with_name("matte.py"),self.path,task],
@@ -850,7 +880,7 @@ class Review:
             self.say("AI 환경의 Python 실행 경로를 확인해 주세요.")
             return
         self.proc=proc
-        self.activity.show("배경 제거" if removing else "배경 채우기",
+        self.activity.show(title,
                            {"lama":"Big-LaMa로 빈자리를 그리는 중","plate":"주변 색으로 빈자리를 채우는 중",
                             "anime":"Anime · 캐릭터 경계를 찾는 중","biref":"BiRefNet · 머리카락 경계를 찾는 중"}.get(task,"캐릭터 경계를 찾는 중"))
         def wait():
@@ -934,9 +964,9 @@ class Review:
             fg=self.foreground()
             if self.others():
                 fg=people.part(fg,self.others(),self.front.isChecked(),False)[0]
-            fg.save(dest)
-            self.edited=False
-            self.say("투명 PNG를 저장했어요.")
+            if self.write_png(fg,dest):
+                self.edited=False
+                self.say("투명 PNG를 저장했어요.")
 
     def accept(self):
         if self.busy or self.win.closed:

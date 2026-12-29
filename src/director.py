@@ -3,12 +3,40 @@
 """Run PSD2Live animation and export jobs off the UI thread."""
 from pathlib import Path
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import wave
 import limbs
 import rigging
+
+
+def float_wav(path,dest=None):
+    """Length in seconds of a WAV with float samples, as audio editors save them.
+
+    PSD2Live and the wave module read only integers. With dest it is written there as 16-bit."""
+    with open(path,"rb") as f:
+        known=f.read(12)[8:]==b"WAVE"
+        form=b""
+        while known and len(head:=f.read(8))==8 and head[:4]!=b"data":
+            size=int.from_bytes(head[4:],"little")
+            chunk=f.read(size+size%2)
+            form=chunk if head[:4]==b"fmt " else form
+        kind,channels,rate,_,_,bits=struct.unpack_from("<HHIIHH",form.ljust(16,b"\0"))
+        if kind==0xfffe:  # The real format follows.
+            kind=int.from_bytes(form[24:26],"little")
+        if kind!=3 or bits not in (32,64) or not channels or not rate:
+            raise ValueError("WAV 파일이 손상됐거나 지원하지 않는 형식이에요. 16비트 PCM WAV로 저장한 뒤 다시 선택하세요.")
+        frame=channels*bits//8
+        count=min(int.from_bytes(head[4:],"little"),Path(path).stat().st_size-f.tell())//frame
+        if dest:
+            import numpy as np
+            sound=np.nan_to_num(np.frombuffer(f.read(count*frame),f"<f{bits//8}")).clip(-1,1)
+            with wave.open(str(dest),"wb") as out:
+                out.setparams((channels,2,rate,0,"NONE",None))
+                out.writeframes((sound*32767).astype("<i2").tobytes())
+    return count/rate
 
 
 def run(source,folder):
@@ -64,7 +92,11 @@ def convert(source,folder,spec):
     elif mode=="preview":
         project=source
     elif mode=="wav":
-        execute("WAV 입 모양 분석","animation","bake-lip",source,spec["wav"],project,spec["fps"],spec["gain"],"ParamMouthOpenY")
+        sound=spec["wav"]
+        if spec.get("float"):
+            sound=folder/"voice.wav"
+            float_wav(spec["wav"],sound)
+        execute("WAV 입 모양 분석","animation","bake-lip",source,sound,project,spec["fps"],spec["gain"],"ParamMouthOpenY")
         execute("모델과 모션 파일 생성","export",project,"--target","moc3","--output",folder/"Cubism")
     else:
         raise ValueError(mode)
@@ -81,6 +113,8 @@ def convert(source,folder,spec):
             raise ValueError("No new clip")
     name=next(c["name"] for c in info["clips"] if c["id"]==clip)
     (folder/"selected.json").write_text(json.dumps(dict(clip=clip,name=name,project=str(project),baked=mode=="physics" or spec.get("baked",False))),"utf8")
+    unfinished=folder/"unfinished"  # The motion library leaves it out while this is there.
+    unfinished.touch()
     physics=["--set","physics=false"] if mode=="physics" or spec.get("baked") else []
     execute("미리보기 렌더링","export",project,"--target","png-sequence","--output",folder/"frames",
             "--set","clip="+clip,"--set","fps="+str(spec["fps"]),"--set",f"size={rigging.PREVIEW}",*physics)
@@ -89,6 +123,7 @@ def convert(source,folder,spec):
     if config:
         (folder/"stage.txt").write_text("파츠 틈새 보정","utf8")
         seams.joints.repair_frames(folder/"frames",folder.parent,config,"*.png")
+    unfinished.unlink()
 
 
 def create(app,spec,source=None,callback=None,destination=None):
@@ -163,18 +198,23 @@ def direct(self):
     path=mb.open_file(self,"PSD2Live 립싱크 · WAV 선택",self.folder,[("WAV","*.wav")])
     if not path:
         return
+    spec=dict(wav=path,fps=24)
     try:
-        with wave.open(path,"rb") as wav:
-            sec=wav.getnframes()/wav.getframerate()
+        try:
+            with wave.open(path,"rb") as wav:
+                sec=wav.getnframes()/wav.getframerate()
+        except (wave.Error,EOFError,ZeroDivisionError):
+            sec=float_wav(path)
+            spec["float"]=True
         if not .2<=sec<=60:
             raise ValueError("0.2~60초 길이의 WAV를 선택하세요.")
-    except (ValueError,OSError,wave.Error,EOFError) as exc:
+    except (ValueError,OSError) as exc:
         mb.showerror("WAV 파일 확인",str(exc),parent=self)
         return
     from workspace import prompt
     gain=prompt(self,"PSD2Live 립싱크","입 벌림 강도 (0.1~3) · 소리는 GIF에 포함되지 않아요.",1.0,(.1,3))
     if gain is not None:
-        create(self,dict(wav=path,gain=gain,fps=24,frame_count=round(sec*24)))
+        create(self,dict(spec,gain=gain,frame_count=round(sec*24)))
 
 
 if __name__=="__main__":

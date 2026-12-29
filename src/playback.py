@@ -125,7 +125,7 @@ def write_clip(dest,frames,seconds,repeat,plate=None):
     # GIF timestamps use 1/100 s. Sample the original frames without synthesizing motion.
     count=min(len(frames),max(2,round(seconds*50)))
     delays=[10*(round((i+1)*seconds*100/count)-round(i*seconds*100/count)) for i in range(count)]
-    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=dest.parent,ignore_cleanup_errors=True) as tmp:
         target=Path(tmp)/dest.name
         # Use one palette across the clip to avoid frame-to-frame color flicker.
         sample=Image.new("RGB",(512,512),"#25283a")
@@ -140,7 +140,7 @@ def write_clip(dest,frames,seconds,repeat,plate=None):
         def images():
             base=None
             for i in range(count):
-                path=frames[round(i*(len(frames)-1)/(count-1))]
+                path=frames[round(i*(len(frames)-1)/max(1,count-1))]
                 with Image.open(path) as im:
                     rgba=im.convert("RGBA")
                 if max(rgba.size)>GIF:

@@ -632,7 +632,7 @@ class Rows(Q.QWidget):
         if i is None:
             return
         self.app.idx=i
-        if self.on_eye(x,y):
+        if self.on_eye(x,y) and not self.app.locked():
             self.app.toggle()
         else:
             self.app.update_selection()

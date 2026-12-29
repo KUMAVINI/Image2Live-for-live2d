@@ -190,7 +190,7 @@ def render(source,clip,dest,percent,fps):
         run("export",source,"--target","png-sequence","--output",dest,"--name","character","--set",f"size={rigging.PREVIEW}",
             "--set","fps="+str(fps),"--set","clip="+clip)
         return
-    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=dest.parent,ignore_cleanup_errors=True) as tmp:
         spec=Path(tmp)/"motion.json"
         project=Path(tmp)/"character.psd2live"
         run("animation","save-template",source,clip,spec)
@@ -230,7 +230,7 @@ def paint_hidden(folder):
 
 def detail_job(app,original,fixed,done):
     import engine
-    temp=tempfile.TemporaryDirectory()
+    temp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     root=Path(temp.name)
     updates=[]
     for i,(old,new) in enumerate(zip(original,fixed)):
@@ -381,17 +381,21 @@ def options(app):
     def apply():
         name=profile.get()
         config={**settings,**{k:d.value() for k,d in amounts.items()},**{k:f.isChecked() for k,f in flags.items()}}
+        fill=bool(detail and detail.isChecked())
+        percent=amount.value()
+        win.dismiss()
         if combined:
-            grouped,fixed=prepare(app.size,original,name,config,ref,True)
+            version,size=app.version,app.size
+            found=app.aside("파츠와 움직임","파츠를 정리하는 중",lambda:prepare(size,original,name,config,ref,True))
+            if not found or app.version!=version:
+                return
+            grouped,fixed=found
             if len(fixed)<2:
                 app.note("합치면 한 장만 남아요. Advanced를 선택하세요.")
-                win.dismiss()
                 return
-        fill=bool(detail and detail.isChecked())
         app.joint_settings=config
         app.profile=name
-        app.motion_percent=amount.value()
-        win.dismiss()
+        app.motion_percent=percent
         def commit():
             clip=app.clip if app.clip in app.available else None
             app.record()

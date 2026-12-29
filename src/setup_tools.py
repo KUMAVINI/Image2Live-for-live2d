@@ -89,7 +89,7 @@ def ensure_ffmpeg():
     MEDIA.mkdir(parents=True,exist_ok=True)
     archive=MEDIA/"imageio-ffmpeg-0.8.2.whl"
     engine.get(WHEEL,archive,WHEEL_SHA)
-    with zipfile.ZipFile(archive) as z, tempfile.TemporaryDirectory(dir=MEDIA) as temp:
+    with zipfile.ZipFile(archive) as z, tempfile.TemporaryDirectory(dir=MEDIA,ignore_cleanup_errors=True) as temp:
         candidate=Path(temp)/"ffmpeg.exe"
         with z.open("imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe") as src,candidate.open("wb") as out:
             shutil.copyfileobj(src,out)
