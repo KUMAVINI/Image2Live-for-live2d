@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt
 
 import rigging
 import limbs
-from motion import CLIPS,catalog,recent,trash
+from motion import CLIPS,catalog,recent,separations,trash
 from previews import FPS,UNSEEN,finished
 from workspace import box, button, check, clear, label, mark, row, scrolled
 import panels as mb
@@ -200,9 +200,14 @@ class Playback:
             profile=profile_path.read_text("ascii").strip() if profile_path.is_file() else "Balanced"
             self.load_separation(folder,profile,reuse=True)
 
+        def resume(folder):
+            refine(folder)
+            if self.made==folder:
+                self.note("분리한 파츠를 열었어요. 확인하고 모델 만들기를 누르세요.")
+
         def in_use(folder):
             # The open project still reads frames and the source picture from its folder.
-            paths=[self.completed,self.folder,self.origin and Path(self.origin).parent]
+            paths=[self.completed,self.made,self.origin and Path(self.origin).parent]
             return any(p and Path(p)==folder for p in paths)
 
         def update():
@@ -213,11 +218,14 @@ class Playback:
         def fill():
             clear(rows.column)
             chosen.clear()
-            items=recent()
+            waiting=separations()
+            def written(folder):
+                return (folder/("input.psd.json" if folder in waiting else "character.psd")).stat().st_mtime
+            items=sorted([*recent(),*waiting],key=written,reverse=True)
             if not items:
                 rows.column.addWidget(label("아직 저장된 리깅 결과가 없습니다."))
             for folder in items:
-                stamp=datetime.fromtimestamp((folder/"character.psd").stat().st_mtime).strftime("%m.%d  %H:%M")
+                stamp=datetime.fromtimestamp(written(folder)).strftime("%m.%d  %H:%M")
                 amount=strength(folder)
                 idle="idle" if amount==100 else f"idle-strength-{amount}"
                 cached=any((folder/"previews"/v/(idle+end)/"complete").is_file() for end in ("","-gaps") for v in ("resting-face-v1-stable-eyes","resting-face-v2-stable-eyes","trimmed-features-v2-stable-eyes","resting-face-v2","trimmed-features-v2","resting-face-v1","resting-face-v1-paired","resting-face-v2-paired","trimmed-features-v2-paired",""))
@@ -227,11 +235,11 @@ class Playback:
                 tick.setToolTip(tr("현재 열려 있는 작업은 삭제할 수 없어요." if used else "삭제할 작업으로 선택"))
                 if not used:
                     chosen[folder]=tick
-                state="   ·   사용 중" if used else "   ·   바로 재생" if cached else ""
-                b=button(stamp+"    "+folder.name+state,lambda f=folder:load(f))
+                state="   ·   사용 중" if used else "   ·   파츠 분리만 완료" if folder in waiting else "   ·   바로 재생" if cached else ""
+                b=button(stamp+"    "+folder.name+state,lambda f=folder:(resume if f in waiting else load)(f))
                 mark(b,left=True)
                 line=[tick,(b,1)]
-                if all((folder/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png")):
+                if folder not in waiting and all((folder/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png")):
                     line.append(button("다시 보정",lambda f=folder:refine(f)))
                 row(rows.column,*line)
             rows.column.addStretch(1)

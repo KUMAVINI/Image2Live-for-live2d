@@ -93,6 +93,24 @@ def recent():
                   key=lambda d:(d/"Cubism/character.model3.json").stat().st_mtime,reverse=True)
 
 
+def separations():
+    """Works in which the AI has finished the parts and no model was made. The list of parts is written last."""
+    root=engine.BASE.parent/"results"
+    if not root.is_dir():
+        return []
+    return [d for d in root.iterdir() if all((d/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png"))
+            and not (d/"Cubism/character.model3.json").is_file()]
+
+
+def called(folder):
+    """The file that a saved work was made from. Only its name is known. None for works of earlier versions."""
+    try:
+        name=Path((folder/"name.txt").read_text("utf8").strip()).name
+    except (OSError,ValueError):
+        return None
+    return Path(name) if name else None
+
+
 def _recycle(folder):
     """Send one folder to the Windows Recycle Bin."""
     import ctypes

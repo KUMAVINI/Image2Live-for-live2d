@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Per-user Windows installation for the pinned See-through NF4 pipeline."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -33,6 +34,25 @@ def run(*args,**kw):
 def progress(msg):
     print(msg,flush=True)
     (BASE/"status.txt").write_text(msg,"utf8")
+
+
+@contextmanager
+def alone():
+    """One installer at a time. The installer of a closed window goes on, so the next one waits
+    for it and then finds everything in place. Windows frees the lock when a process ends."""
+    import msvcrt
+    BASE.mkdir(parents=True,exist_ok=True)
+    with (BASE/"install.lock").open("ab") as lock:
+        while True:
+            try:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+                break
+            except PermissionError:
+                time.sleep(.5)
+            except OSError:  # Some network drives have no locks. Installing works there all the same.
+                break
+        yield  # Closing the file frees it.
 
 
 def get(url,dest,digest=None,size=None):

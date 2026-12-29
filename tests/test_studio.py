@@ -490,7 +490,7 @@ class PeopleTests(unittest.TestCase):
         for front in (True,False):
             for back in (None,plate):
                 with self.subTest(front=front,back=back is not None),tempfile.TemporaryDirectory() as tmp:
-                    app=Mock(job=None,managed=True,custom=False,aside=lambda title,text,work:work())
+                    app=Mock(job=None,managed=True,custom=False,profile="Balanced",motion_percent=100,aside=lambda title,text,work:work())
                     with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
                          patch.object(creation.external,"separate"):
                         studio.Studio.start_separation(app,main,back,None,False,other=(other,front))
@@ -556,7 +556,7 @@ class PeopleTests(unittest.TestCase):
             other=Image.new("RGBA",(200,300))
             other.paste("blue",(150,top,200,300))
             with tempfile.TemporaryDirectory() as tmp:
-                app=Mock(job=None,managed=True,custom=False,aside=lambda title,text,work:work())
+                app=Mock(job=None,managed=True,custom=False,profile="Balanced",motion_percent=100,aside=lambda title,text,work:work())
                 with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
                      patch.object(creation.external,"separate"):
                     studio.Studio.start_separation(app,figure,None,None,False,other=(other,True))
@@ -585,6 +585,116 @@ class DriveTests(unittest.TestCase):
         gone.is_file.return_value=True
         gone.stat.side_effect=FileNotFoundError
         self.assertEqual(setup_tools.used(Mock(rglob=lambda _:[gone])),0)
+
+
+class RecentWorkTests(unittest.TestCase):
+    def setUp(self):
+        import engine
+        tmp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        for change in (patch.object(engine,"BASE",self.root/"engine"),patch("external.settings",return_value={})):
+            change.start()
+            self.addCleanup(change.stop)
+        self.app=open_studio()
+        self.addCleanup(self.app.shutdown)
+        self.picture=self.root/"pictures"/"rabbit girl.png"
+        self.picture.parent.mkdir()
+        Image.new("RGBA",(200,200),"red").save(self.picture)
+
+    def suggested(self,kind):
+        import studio
+        with patch.object(studio.mb,"save_file",return_value="") as ask:
+            self.app.export(kind)
+        return ask.call_args.args[2]
+
+    def test_a_separation_is_found_after_the_window_was_closed(self):
+        import creation,motion,panels
+        app=self.app
+        app.load(path=self.picture)
+        with patch.object(creation.engine,"config",return_value={}),patch.object(creation.external,"separate") as separate:
+            app.managed=True
+            separate.return_value=Mock(stop_requested=False,**{"poll.return_value":None})
+            app.start_separation(app.part.image,None,None,False)
+        folder=app.result
+        self.assertIs(app.job,app.separating)
+        with patch.object(panels,"ask",return_value=None) as ask,patch.object(app,"shutdown") as shutdown,patch("studio.stop_job") as stop:
+            app.leave()
+            shutdown.assert_not_called()
+            ask.return_value="keep"
+            app.leave()
+            stop.assert_not_called()
+            shutdown.assert_called_once()
+            app.job.stop_requested=True
+            ask.return_value="stop"
+            app.leave()
+            stop.assert_called_once()
+        app.job=None
+        # The AI ends later. The next window finds what it has made.
+        (folder/"input").mkdir()
+        self.assertFalse(motion.separations())
+        Image.new("RGBA",(200,200),"red").save(folder/"input/src_img.png")
+        layers.save(folder/"input.psd",(200,200),[layers.Part("topwear",Image.new("RGBA",(100,90),"blue"),50,100),
+                                                  layers.Part("face",Image.new("RGBA",(80,80),"white"),60,30)])
+        (folder/"input.psd.json").write_text("{}","ascii")
+        app.dirty=False
+        app.source,app.folder=None,self.root
+        app.history()
+        row=next(b for b in panels.active(app).findChildren(type(app.quick)) if folder.name in b.text())
+        self.assertIn("파츠 분리만 완료",row.text())
+        with patch.object(creation,"output",return_value=layers.read(folder/"input.psd")):
+            row.click()
+        self.assertEqual((len(app.parts),app.made,app.source),(2,folder,Path("rabbit girl.png")))
+        self.assertIn("모델 만들기",app.status.full)
+        # It is not offered for deletion while it is open.
+        app.history()
+        self.assertIn("사용 중",next(b for b in panels.active(app).findChildren(type(app.quick)) if folder.name in b.text()).text())
+        panels.active(app).dismiss()
+
+    def test_files_go_next_to_the_picture_with_its_name(self):
+        import creation,studio
+        app=self.app
+        app.load(path=self.picture)
+        self.assertEqual(self.suggested("lms"),self.picture.with_suffix(".lms"))
+        two=[layers.Part(n,Image.new("RGBA",(90,90),"blue"),10,y) for n,y in (("face",10),("topwear",100))]
+        app.result=self.root/"results"/"character-a"
+        app.result.mkdir(parents=True)
+        app.review_parts=True
+        with patch.object(creation,"output",return_value=((200,200),two)):
+            app.load_separation(app.result,"Advanced")
+        self.assertEqual(self.suggested("lms"),self.picture.with_suffix(".lms"))
+        # Never over the picture itself.
+        self.assertEqual(self.suggested("png"),self.picture.with_name("rabbit girl-edit.png"))
+        with patch.object(studio.mb,"save_file",return_value=str(self.picture)),patch.object(studio.mb,"showwarning") as told, \
+                patch.object(app,"write_file") as write:
+            app.export("png")
+            told.assert_called_once()
+            write.assert_not_called()
+        # The same after the work is opened again.
+        app.write_model(app.result)
+        app.dirty,app.source=False,None
+        app.load(path=app.result/"character.psd")
+        self.assertEqual(self.suggested("lms"),self.picture.with_suffix(".lms"))
+
+    def test_the_next_installer_waits(self):
+        import engine,threading
+        order=[]
+        def second():
+            with engine.alone():
+                order.append("second")
+        with engine.alone():
+            worker=threading.Thread(target=second)
+            worker.start()
+            worker.join(.3)
+            order.append("first")
+        worker.join(5)
+        self.assertEqual(order,["first","second"])
+        self.app.job=Mock()
+        self.app.installing="full"
+        with patch("studio.prompt",return_value=None) as ask:
+            self.assertFalse(self.app.release())
+            self.assertIn("설치는 창을 닫아도",ask.call_args.args[2])
+        self.app.job,self.app.installing=None,False
 
 
 class MissingToolTests(unittest.TestCase):
@@ -2020,7 +2130,7 @@ class QualityTests(unittest.TestCase):
             hat=Image.new("L",(200,300))
             hat.paste(255,(50,0,150,40))
             for plate,height in ((None,318),(Image.new("RGBA",(200,300),"blue"),300)):
-                app=Mock(job=None,managed=True,custom=False,aside=lambda title,text,work:work())
+                app=Mock(job=None,managed=True,custom=False,profile="Balanced",motion_percent=100,aside=lambda title,text,work:work())
                 with patch.object(creation.engine,"BASE",Path(tmp)/"engine"),patch.object(creation.engine,"config",return_value={}),\
                      patch.object(creation.external,"separate") as start:
                     studio.Studio.start_separation(app,image,plate,hat,False)

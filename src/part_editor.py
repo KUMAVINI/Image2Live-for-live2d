@@ -487,7 +487,7 @@ def merge_parts(parts,base,indices,reference=None):
 
 def merge_reference(app):
     import motion
-    for folder in dict.fromkeys((getattr(app,"completed",None),app.folder)):
+    for folder in dict.fromkeys((getattr(app,"completed",None),app.made)):
         if not folder:
             continue
         folder=Path(folder)

@@ -42,7 +42,7 @@ import external
 import rigging
 import layers
 import motion
-from activity import Activity
+from activity import Activity,stop_job
 from creation import Creation, restore_hood
 from director import direct
 from playback import Playback, write_clip
@@ -64,6 +64,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.setWindowTitle("Image2Live for Live2D   /   "+VERSION)
         self.configs = external.settings()
         self.folder = Path.home()
+        self.source = None  # What the work was made from. Unlike origin, it stays when the AI has made the parts.
+        self.separating = None
         self.tool_pages = []
         self.quitting = self.dirty = self.play = self.installing = False
         import joints
@@ -253,6 +255,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     def reset(self,size,parts,title,plate=None):
         self.stop_previews()
+        self.made=None  # The folder that the parts came from.
         self.seam_base=None
         self.sealed_copy=self.rigged_copy=self.composite=self.sending=None
         self.joint_reference=None
@@ -536,8 +539,22 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if self.saving:
             self.note("저장이 끝나면 창을 닫을 수 있어요.")
             return
-        if self.discard() and (not self.job or prompt(self,"작업 진행 중","진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?",accept="닫기")):
+        if self.discard() and (not self.job or self.release()):
             self.shutdown()
+
+    def release(self):
+        """Ask what becomes of the work that still runs. False when the window stays open."""
+        if self.job is not self.separating:
+            return bool(prompt(self,"작업 진행 중","설치는 창을 닫아도 계속됩니다. 앱을 다시 열고 설치를 누르면 이어서 볼 수 있어요. 닫을까요?"
+                               if self.installing or self.activity.title=="PSD2Live 설치" else
+                               "진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?",accept="닫기"))
+        choice=mb.ask("작업 진행 중","AI 파츠 분리는 창을 닫아도 계속되고, 끝나면 최근 작업에서 열 수 있어요. 중단하면 지금까지 분리한 내용은 사라집니다.",
+                      [("계속 분리하고 닫기","keep"),("중단하고 닫기","stop"),("취소",None)],self)
+        job=self.job  # The next step may have begun while the question was open.
+        if choice=="stop" and job:
+            stop_job(self,job,self.note)
+            return job.stop_requested
+        return bool(choice)
 
     def restart(self):
         """Open a fresh window so module paths pick up a new install location."""
@@ -561,7 +578,10 @@ class Studio(Playback,Creation,Q.QMainWindow):
         except (ValueError,OSError) as exc:
             mb.showerror("파일을 열 수 없어요",f"{Path(path).name}\n{exc}",parent=self)
             return
-        self.folder = Path(path).parent
+        path=Path(path)
+        saved=motion.engine.BASE.parent/"results" in path.parents
+        if not saved:  # People keep nothing of their own in there.
+            self.folder = path.parent
         if add:
             self.record()
             self.parts.extend(parts)
@@ -573,8 +593,10 @@ class Studio(Playback,Creation,Q.QMainWindow):
                 plate,damaged = layers.read_plate(path,size),False
             except Exception:  # Damaged pictures raise all kinds of errors. The parts are fine.
                 plate,damaged = None,True
-            self.reset(size,parts,Path(path).name,plate)
-            self.origin = Path(path)
+            self.reset(size,parts,path.name,plate)
+            self.origin = path
+            self.made = path.parent
+            self.source = saved and motion.called(path.parent) or path
             if self.origin.suffix.lower()==".lms":
                 self.project=self.origin
             if damaged:
@@ -611,9 +633,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if kind=="lms" and max(w*h for w,h in (self.size,*(p.image.size for p in self.parts)))>layers.LIMIT:
             mb.showwarning("프로젝트 저장","그림이 너무 커서 LMS로 저장하면 다시 열 수 없어요. PSD로 저장하세요.",parent=self)
             return
-        known=self.project or self.origin
+        known=self.project or self.source
         stem=Path(known).stem if known else "character"
-        if kind!="lms" and self.origin and self.origin.suffix.lower()=="."+kind and stem==self.origin.stem:
+        if kind!="lms" and self.source and self.source.suffix.lower()=="."+kind and stem==self.source.stem:
             stem+="-edit"
         folder=self.project.parent if kind=="lms" and self.project else self.folder
         path = mb.save_file(self,"프로젝트 저장" if kind=="lms" else kind.upper()+" 저장",
@@ -621,7 +643,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if not path:
             return
         dest = Path(path)
-        if dest.suffix.lower() != "."+kind or (kind!="lms" and dest==self.origin):
+        if dest.suffix.lower() != "."+kind or (kind!="lms" and dest in (self.origin,self.source)):
             mb.showwarning("저장 위치 확인",f".{kind} 확장자를 쓰고 원본과 다른 파일명을 선택하세요.",parent=self)
             return
         if kind=="gif":

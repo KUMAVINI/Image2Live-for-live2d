@@ -166,4 +166,5 @@ def setup(mode):
 
 
 if __name__=="__main__":
-    setup(sys.argv[1])
+    with engine.alone():
+        setup(sys.argv[1])

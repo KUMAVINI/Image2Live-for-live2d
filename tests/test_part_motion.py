@@ -59,6 +59,19 @@ class EngineTests(unittest.TestCase):
         self.assertGreater(move[np.abs(near-70)<8].max(),8)
         self.assertAlmostEqual(scene.joints[1][0],200)
 
+    def test_quick_trembling_is_saved(self):
+        size,parts=figure()
+        # With 20 frames per second the first two were saved as a still picture.
+        for seconds,cycles in ((2.,5),(1.6,4),(.5,8)):
+            cfg=dict(moving("shake",cycles=cycles),seconds=seconds)
+            scene=pm.Scene(size,parts,cfg)
+            count=round(seconds*pm.rate(cfg))
+            saved,live=(max(np.abs(scene.displacement(1,t)).max() for t in times)
+                        for times in (np.arange(count)/count,np.linspace(0,1,700)))
+            self.assertGreater(saved,.9*live)
+            self.assertLessEqual(pm.rate(cfg),50)
+        self.assertEqual(pm.rate(moving()),pm.FPS)
+
     def test_one_group_moves_as_one_piece(self):
         size=(300,300)
         # Two touching halves of one surface show no line while they move together.
@@ -445,10 +458,11 @@ class PageTests(unittest.TestCase):
                 return Job()
             # The parts cannot be written, then they can.
             with patch.object(motion_ui.subprocess,"Popen",side_effect=worker) as start:
-                with patch.object(app,"write_file",side_effect=OSError("disk full")):
-                    page.finish.click()
-                    until(lambda:not page.busy)
-                self.assertIn("disk full",page.win.status.text())
+                for error,text in ((MemoryError(),"메모리가 부족"),(OSError("disk full"),"disk full")):
+                    with patch.object(app,"write_file",side_effect=error):
+                        page.finish.click()
+                        until(lambda:not page.busy)
+                    self.assertIn(text,page.win.status.text())
                 self.assertEqual((start.called,app.job),(False,None))
                 page.finish.click()
                 self.assertTrue(page.busy)

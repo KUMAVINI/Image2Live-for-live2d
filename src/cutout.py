@@ -501,7 +501,7 @@ class Review:
             return
         dest=messagebox.save_file(self.win,"배경 저장",Path(self.app.folder)/"background.png","PNG",".png")
         if dest:
-            if any(path and Path(path).resolve()==Path(dest).resolve() for path in (self.app.origin,self.scene_path)):
+            if any(path and Path(path).resolve()==Path(dest).resolve() for path in (self.app.origin,self.app.source,self.scene_path)):
                 self.say("원본을 보존하려면 다른 이름을 선택하세요.")
                 return
             if self.write_png(plate,dest):
@@ -958,7 +958,7 @@ class Review:
             return
         dest=messagebox.save_file(self.win,"캐릭터 저장",Path(self.app.folder)/"foreground.png","PNG",".png")
         if dest:
-            if self.app.origin and Path(dest).resolve()==Path(self.app.origin).resolve():
+            if self.app.source and Path(dest).resolve()==Path(self.app.source).resolve():
                 self.say("원본을 보존하려면 다른 이름을 선택하세요.")
                 return
             fg=self.foreground()

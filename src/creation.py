@@ -856,7 +856,12 @@ class Creation:
         engine.BASE.mkdir(parents=True,exist_ok=True)
         exe=Path(sys.executable).with_name("python.exe")
         self.install_title={"ai":"파츠 분리 AI 설치","ffmpeg":"FFmpeg 설치","basic":"기본 도구 설치","repair":"설치 복구","full":"필수 구성 요소 설치"}[mode]
-        with (engine.BASE/"install.log").open("wb") as log:
+        log=engine.BASE/"install.log"
+        try:
+            log.unlink(missing_ok=True)
+        except OSError:  # The installer of an earlier window still writes to it.
+            log=log.with_name("install-next.log")
+        with log.open("wb") as log:
             self.job=subprocess.Popen([str(exe),"-X","utf8",setup_tools.__file__,mode],cwd=engine.BASE,
                                       stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW)
         self.installing=mode
@@ -921,6 +926,7 @@ class Creation:
             parent.mkdir(parents=True,exist_ok=True)
             folder=Path(tempfile.mkdtemp(prefix="rig-",dir=parent))
             self.write_file(folder/"character.lms",self.size,self.parts,self.plate)
+        self.keep_name(folder)
         if self.plate is not None:
             self.plate.save(folder/"background.png")
         self.write_file(folder/"character.psd",self.size,parts)
@@ -935,6 +941,10 @@ class Creation:
                 self.write_file(folder/"unmerged.lms",self.size,base,self.plate)
         (folder/"strength.txt").write_text(str(self.motion_percent),"ascii")
         return folder
+
+    def keep_name(self,folder):
+        if self.source:
+            (folder/"name.txt").write_text(self.source.name,"utf8")
 
     def poll_rig(self,install_only,done=None):
         code=self.job.poll()
@@ -993,7 +1003,7 @@ class Creation:
             except (ValueError,OSError) as exc:
                 mb.showerror("파일을 열 수 없어요",f"{Path(path).name}\n{exc}",parent=self)
                 return
-            self.origin=Path(path)
+            self.origin=self.source=Path(path)
             self.folder=self.origin.parent
             self.reset(size,parts,self.origin.name)
         self.review_input(auto)
@@ -1024,6 +1034,10 @@ class Creation:
         source=folder/"input.png"
         def write():
             """Write what the AI step reads. Returns the character."""
+            # The window may be closed before the parts are ready. See Playback.history.
+            self.keep_name(folder)
+            (folder/"profile.txt").write_text(self.profile,"ascii")
+            (folder/"strength.txt").write_text(str(self.motion_percent),"ascii")
             cut=fg.copy()
             cut.paste((0,0,0,0),mask=cut.getchannel("A").point(lambda a:255 if not a else 0))
             # With a background the picture keeps its size.
@@ -1054,7 +1068,7 @@ class Creation:
         self.pending_strength=self.motion_percent
         self.review_parts=pause
         config=self.configs if self.custom else engine.config()
-        self.job=external.separate(config,source,self.result,headwear=headwear)
+        self.job=self.separating=external.separate(config,source,self.result,headwear=headwear)
         self.submitted=self.version
         # Show what the AI works on, so it is plain that the background is gone.
         self.sending=(self.version,cut) if plate is None else None
@@ -1133,6 +1147,7 @@ class Creation:
     def load_separation(self,folder,profile,reuse=False):
         import joints
         import limbs
+        import motion
         import seams
         version,settings=self.version,self.joint_settings
         def read():
@@ -1171,17 +1186,17 @@ class Creation:
         self.reset(size,parts,"AI 캐릭터",plate)
         self.seam_base=(self.version,original,profile)
         self.joint_reference=reference
+        self.made=folder
         if reuse:
             self.origin=None
+            self.source=motion.called(folder)
             self.dirty=True
-            self.folder=folder
             self.motion_percent=seams.strength(folder)
             self.note("분리 원본으로 다시 보정했습니다. 파츠를 확인하고 모델 만들기를 누르세요.")
             return
         self.motion_percent=getattr(self,"pending_strength",100)
         self.origin=None
         self.dirty=True
-        self.folder=self.result
         if getattr(self,"review_parts",False):
             self.note("파츠 분리 완료 · 내보내기에서 PSD로 저장하거나 모델 만들기로 리깅하세요.")
             return

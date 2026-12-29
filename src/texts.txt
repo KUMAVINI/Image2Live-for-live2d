@@ -481,6 +481,7 @@ AI로 자동 분리¦Separate with AI¦AIで自動分離
 준비 중¦Preparing¦準備中
 제작을 중단했어요. 설정은 그대로 있습니다.¦Stopped. Your settings are unchanged.¦制作を中断しました。設定はそのままです。
 모션을 만들지 못했어요. · ¦Could not create the motion.¦モーションを作成できませんでした。
+메모리가 부족합니다. 다른 프로그램을 닫고 다시 시도하세요.¦Not enough memory. Close other programs and try again.¦メモリーが足りません。他のプログラムを閉じて、もう一度お試しください。
 모션 완성¦Motion finished¦モーション完成
 중심 찍기를 취소했습니다.¦Setting the center was cancelled.¦中心の指定を取り消しました。
 진행 중인 작업은 작업 중단으로 멈출 수 있습니다.¦Press Stop to cancel the current work.¦進行中の作業は「作業を中断」で止められます。
@@ -622,6 +623,8 @@ Windows 폴더에는 설치할 수 없어요.¦You cannot install into the Windo
 삭제할 작업으로 선택¦Select for deletion¦削除する作業として選択
    ·   사용 중¦   ·   Open now¦   ·   使用中
    ·   바로 재생¦   ·   Ready to play¦   ·   すぐに再生
+   ·   파츠 분리만 완료¦   ·   Parts only¦   ·   パーツ分離のみ完了
+분리한 파츠를 열었어요. 확인하고 모델 만들기를 누르세요.¦The separated parts are open. Check them and press Create Model.¦分離したパーツを開きました。確認して「モデルを作成」を押してください。
 다시 보정¦Correct Again¦再補正
 진행 중인 작업이나 저장이 끝난 뒤 삭제하세요.¦Delete after the current work or save finishes.¦進行中の作業や保存が終わってから削除してください。
 {} 외 {}개¦{} and {} more¦{} ほか{}個
@@ -826,6 +829,10 @@ PSD   ·   파츠 레이어¦PSD   ·   part layers¦PSD   ·   パーツレイ�
 저장이 끝나면 창을 닫을 수 있어요.¦You can close the window when saving is done.¦保存が終わるとウィンドウを閉じられます。
 작업 진행 중¦Work in progress¦作業の進行中
 진행 중인 프로세스는 계속되지만 이후 자동 작업은 중단됩니다. 닫을까요?¦The running process continues, but the automatic steps after it will stop. Close anyway?¦実行中のプロセスは続きますが、その後の自動作業は中断されます。閉じますか？
+설치는 창을 닫아도 계속됩니다. 앱을 다시 열고 설치를 누르면 이어서 볼 수 있어요. 닫을까요?¦The installation continues after you close the window. Open the app again and press Install to follow it. Close now?¦ウィンドウを閉じてもインストールは続きます。アプリを開き直してインストールを押すと、続きを確認できます。閉じますか？
+AI 파츠 분리는 창을 닫아도 계속되고, 끝나면 최근 작업에서 열 수 있어요. 중단하면 지금까지 분리한 내용은 사라집니다.¦The AI goes on separating the parts after you close the window. When it is done, open them from Recent Work. If you stop it, the work so far is lost.¦ウィンドウを閉じてもAIのパーツ分離は続き、終わると「最近の作業」から開けます。中断すると、ここまでの分離内容は失われます。
+계속 분리하고 닫기¦Close and Keep Separating¦分離を続けて閉じる
+중단하고 닫기¦Stop and Close¦中断して閉じる
 작업이 끝난 뒤 앱을 다시 시작하면 새 설치 위치가 적용돼요.¦Restart the app after the work finishes to use the new install location.¦作業が終わってからアプリを再起動すると、新しいインストール先が適用されます。
 추가할 파츠 선택¦Choose parts to add¦追加するパーツを選択
 파일 열기¦Open File¦ファイルを開く

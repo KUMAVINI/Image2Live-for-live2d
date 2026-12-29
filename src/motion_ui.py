@@ -808,8 +808,8 @@ class Page:
                     start()
                     self.win.after(200,poll)
                     return
-                except OSError as exc:
-                    code,reason=1,exc
+                except Exception as exc:  # Whatever went wrong, the page must be free again.
+                    code,reason=1,"메모리가 부족합니다. 다른 프로그램을 닫고 다시 시도하세요." if isinstance(exc,MemoryError) else exc
             app.job=None
             app.update_tools()
             self.busy=False
@@ -823,7 +823,7 @@ class Page:
                 self.say("모션을 만들지 못했어요. · "+str(reason))
             else:
                 self.close()
-                app.use_scene(dict(version=app.version,root=root,frames=tuple(frames),fps=pm.FPS,
+                app.use_scene(dict(version=app.version,root=root,frames=tuple(frames),fps=pm.rate(self.cfg),
                                    seconds=self.cfg["seconds"],repeat=0))
                 app.activity.celebrate("모션 완성")
         self.win.after(20,poll)

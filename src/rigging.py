@@ -145,6 +145,8 @@ def start(folder,psd=None):
 
 if __name__=="__main__":
     if not ready():
-        install()
+        with engine.alone():
+            if not ready():
+                install()
     if len(sys.argv)>1:
         convert(Path(sys.argv[1]),Path.cwd()/"Cubism")

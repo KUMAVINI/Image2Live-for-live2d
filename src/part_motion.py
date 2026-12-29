@@ -14,6 +14,7 @@ from PIL import Image, ImageFilter
 import layers
 
 FPS=20
+FASTEST=10  # Waves in a second. A GIF shows at most 50 frames in that time, five for each.
 GROUPS=6
 DEPTH=4  # Each level doubles the model poses twice.
 KINDS={"sway":"살랑살랑","turn":"회전","bob":"위아래 이동","side":"좌우 이동","breathe":"숨쉬기","shake":"떨림"}
@@ -236,6 +237,18 @@ def chain(cfg,index):
     return result
 
 
+def waves(cfg,group):
+    """How often a motion goes back and forth in one loop."""
+    g=cfg["groups"][group-1]
+    return min(g["cycles"]*(4 if g["kind"]=="shake" else 1),max(1,int(cfg["seconds"]*FASTEST+1e-6)))
+
+
+def rate(cfg):
+    """Frames per second to save. With only two for a wave, both can show the part in the same place."""
+    quickest=max((waves(cfg,g)/cfg["seconds"] for g in set(cfg["assign"])-{0}),default=0)
+    return max(FPS,10*math.ceil(quickest/2-1e-6))
+
+
 def smooth(v):
     v=np.clip(v,0.,1.)
     return v*v*(3-2*v)
@@ -349,7 +362,7 @@ class Scene:
 
     def wave(self,group,t):
         g=self.cfg["groups"][group-1]
-        angle=2*math.pi*(g["cycles"]*(4 if g["kind"]=="shake" else 1)*t+g["delay"]/100)
+        angle=2*math.pi*(waves(self.cfg,group)*t+g["delay"]/100)
         return math.sin(angle),math.cos(angle)
 
     def drivers(self,group):
@@ -462,7 +475,8 @@ def run(root):
     status(root,"1/3  파츠 경계 보정 중")
     parts=prepare(size,parts)
     scene=Scene(size,parts,cfg,min(1.,1024/max(size)))
-    count=round(cfg["seconds"]*FPS)
+    fps=rate(cfg)
+    count=round(cfg["seconds"]*fps)
     radius=max(1,round(joints.DEFAULT["width"]*max(scene.size)/1024))
     inner=np.asarray(joints.inside(scene.still.getchannel("A"),radius+2))==255
     dest=root/"frames"
@@ -486,7 +500,7 @@ def run(root):
         if (root/"plate.png").is_file():
             with Image.open(root/"plate.png") as im:
                 plate=im.convert("RGBA").resize(big.size,Image.Resampling.LANCZOS)
-        scene_model.export(root,big,plate,count,FPS)
+        scene_model.export(root,big,plate,count,fps)
     except Exception as exc:
         traceback.print_exc()
         (root/"model-error.txt").write_text(str(exc)[:500],"utf8")
