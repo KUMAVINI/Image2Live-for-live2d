@@ -182,8 +182,11 @@ def clean_borders(original,parts):
         if not p.visible or not p.opacity:
             continue
         alpha=canvas(p,size)[:,:,3]
-        owner[alpha>128]=i
-        if i not in chosen:
+        # A moving detail protects the surface beneath it. Counting it as
+        # a surface boundary also paints a copy of its contour into the face.
+        if i in chosen:
+            owner[alpha>128]=i
+        else:
             guard|=alpha>8
     guard=grow(guard,max(2,round(2*scale)))
     first=owner.copy()
@@ -246,7 +249,18 @@ def clean_borders(original,parts):
     moved=(owner!=first)&free
 
     # Bottom to top: exposed border pixels reproduce the picture, whatever their alpha.
-    band=border(max(2,round(6*scale))) & free
+    radius=max(2,round(6*scale))
+    edge=border(0)
+    band=grow(edge,radius) & free
+    # Match the seam itself exactly, then fade back to the layer's own
+    # shading. A hard cutoff leaves a second outline on smooth gradients.
+    core=max(1,round(2*scale))
+    blend=np.zeros(edge.shape,np.float32)
+    for distance in range(core,radius+1):
+        blend+=grow(edge,distance)
+    blend/=radius-core+1
+    blend=blend*blend*(3-2*blend)
+    blend[moved]=1
     under=np.zeros(color.shape,np.float32)
     result=[]
     for i,p in enumerate(parts):
@@ -267,7 +281,9 @@ def clean_borders(original,parts):
         top=band & (owner==i) & (a>.45)
         if top.any():
             w=a[top][:,None]
-            data[top,:3]=np.rint(np.clip((color[top]-under[top]*(1-w))/w,0,255)).astype(np.uint8)
+            target=np.clip((color[top]-under[top]*(1-w))/w,0,255)
+            before=data[top,:3]
+            data[top,:3]=np.rint(before+(target-before)*blend[top,None]).astype(np.uint8)
         a=a[:,:,None]
         under=under*(1-a)+data[:,:,:3]*a
         part=crop(p,data)

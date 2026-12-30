@@ -907,8 +907,6 @@ GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 �
 움직임마다 횟수, 시작 시점, 중심을 정하고 설정을 저장합니다.¦Set cycles, start time and center for each motion, and save the settings.¦動きごとに回数、開始のタイミング、中心を決め、設定を保存します。
 편안하게 숨쉬기¦Calm breathing¦ゆったり呼吸
 바람에 살랑¦Gentle breeze¦そよ風
-동일한 AI 분리 결과 재사용¦Reuse matching AI splits¦同じAI分離結果を再利用
-이전 분리 결과를 사용합니다. 배경과 파츠 보정은 다시 적용합니다.¦Reusing AI parts. Reapplying background and corrections.¦分離結果を再利用し、背景と補正を再適用します。
 타원 이동¦Orbit¦楕円移動
 표정 모션 추가 · 새 모델로 저장¦Add expressions · Save new model¦表情を追加して別モデルに保存
 귀 기울이기¦Listening¦聞き入る

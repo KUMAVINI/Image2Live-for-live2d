@@ -50,7 +50,7 @@ from playback import Playback, write_clip
 from workspace import after, application, button, label, layout, pixmap, prompt, speak, stack
 from language import Raw, tr
 
-VERSION="2.4"
+VERSION="2.5"
 
 
 class Studio(Playback,Creation,Q.QMainWindow):

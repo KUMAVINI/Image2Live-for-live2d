@@ -129,6 +129,25 @@ class TidyTests(unittest.TestCase):
         self.assertTrue(all(a is b for a,b in zip(result,parts)))
         self.assertEqual(len(result),len(parts))
 
+    def test_moving_features_leave_no_tint_on_hidden_skin(self):
+        import seams
+        size=(384,384)
+        def rect(name,xy,wh,tone):
+            return layers.Part(name,Image.new("RGBA",wh,tone),*xy)
+        skin=rect("face",(40,40),(300,300),(253,225,215,252))
+        surfaces=[rect("back hair",(20,20),(340,340),"navy"),skin]
+        details=[rect(name,(148,y),(55,8),"maroon")
+                 for y,name in zip((80,115,169,215,254),("eyebrow","eyelash","irides","nose","mouth"))]
+        original=layers.render(size,[surfaces[0],rect("face",(40,40),(300,300),(251,220,209,253)),*details])
+        clean=tidy.tidy(original,surfaces+details)
+        for profile in ("Advanced","Balanced","Simple"):
+            parts=seams.prepare(size,clean,profile,reference=original)
+            face=next(p for p in parts if p.name=="face")
+            area=np.s_[70:285,125:230]
+            self.assertTrue(np.array_equal(tidy.canvas(face,size)[area],tidy.canvas(skin,size)[area]),profile)
+            for detail in details:
+                self.assertEqual(next(p for p in parts if p.name==detail.name).image.tobytes(),detail.image.tobytes())
+
     def test_borders(self):
         light,dark=(230,200,180,255),(50,60,90,255)
         original=layers.render(SIZE,[part("face",light,(20,20,235,235)),part("front hair",dark,(20,20,235,120))])

@@ -20,7 +20,6 @@ import cutout
 import people
 import rigging
 import setup_tools
-import split_cache
 from language import tr
 
 
@@ -1030,7 +1029,7 @@ class Creation:
             return
         cutout.Review(self,auto=auto,refine=refine,parts_only=parts_only)
 
-    def start_separation(self,fg,plate,hat,pause,headwear=False,other=None,*,reuse=True):
+    def start_separation(self,fg,plate,hat,pause,headwear=False,other=None):
         """`other` holds the people who stay as they are, None when they were taken out, and whether they are in front."""
         if self.job:
             return
@@ -1070,20 +1069,15 @@ class Creation:
                 (folder/"other.json").write_text(json.dumps(dict(size=sent.size,box=box,front=other[1])),"ascii")
                 if other[0]:
                     raised(other[0]).save(folder/"other.png")
-            token=split_cache.key(source,headwear) if config.get("managed") else None
-            return cut,token,reuse and split_cache.restore(folder,token)
+            return cut
         ready=self.aside("AI 파츠 분리","그림을 준비하는 중",write)
         if ready is None or self.version!=version:
             return
-        cut,self.split_token,hit=ready
+        cut=ready
         self.result=folder
         self.pending_profile=self.profile
         self.pending_strength=self.motion_percent
         self.review_parts=pause
-        if hit:
-            self.note("이전 분리 결과를 사용합니다. 배경과 파츠 보정은 다시 적용합니다.")
-            self.load_separation(folder,self.pending_profile)
-            return
         self.job=self.separating=external.separate(config,source,self.result,headwear=headwear)
         self.submitted=self.version
         # Show what the AI works on, so it is plain that the background is gone.
@@ -1154,7 +1148,6 @@ class Creation:
                            "GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?",parent=self):
                 os.startfile(self.result)
             return
-        split_cache.remember(self.result,getattr(self,"split_token",None))
         if self.submitted!=self.version:
             self.note("편집 중인 그림을 유지했어요. 결과 폴더에서 input.psd를 열 수 있어요.")
             os.startfile(self.result)

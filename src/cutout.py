@@ -183,9 +183,7 @@ class Review:
         self.guard=check("모자 · 머리 장식 원본 색 유지")
         self.check=check("파츠 분리만 · 자동 리깅 끄기",parts_only,lambda:None if self.busy else self.refresh_scene())
         self.hint=label("","dim",wrap=True)
-        self.reuse=check("동일한 AI 분리 결과 재사용",True)
-        self.reuse.setVisible(not app.custom)
-        stack(c,self.headwear,self.guard,self.check,self.reuse,self.hint)
+        stack(c,self.headwear,self.guard,self.check,self.hint)
         c.addSpacing(6)
         c.addWidget(label("03    다른 사람",big=True))
         self.find=button("자동으로 찾기",self.look,small=True)
@@ -1016,5 +1014,4 @@ class Review:
         pause=headwear or self.check.isChecked() or hat is not None
         self.close()
         self.app.start_separation(fg,plate,hat,pause,headwear,
-                                  (other,self.front.isChecked()) if others else None,
-                                  reuse=self.reuse.isChecked())
+                                  (other,self.front.isChecked()) if others else None)

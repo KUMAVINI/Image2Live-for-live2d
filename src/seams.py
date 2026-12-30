@@ -97,6 +97,11 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
             if cover.any():
                 filled=data[:,:,3]>192
                 soft=cover & filled & (data[:,:,3]<255)
+                # A nearly opaque face can carry a few percent transparency.
+                # Sealing only the pixels beneath moving features would leave
+                # their silhouettes on the face when they move or are hidden.
+                if key=="face" and soft.any():
+                    soft&=~narrower(data[:,:,3]>=240,max(1,crack))
                 data[soft,3]=255
                 empty=cover & ~filled
                 # Propagate interior colours in rings without sampling transparent RGB.
