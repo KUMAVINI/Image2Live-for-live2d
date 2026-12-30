@@ -27,13 +27,20 @@ PLACES={1:"머리 전체",2:"머리카락",3:"몸"}
 BASE=engine.BASE.parent/"part-motions"
 
 
+def instant(app):
+    if len(app.parts)==1 and not app.job and not app.saving:
+        Page(app)
+
+
 def open_page(app):
     if app.job or app.saving:
         app.note("진행 중인 작업이 끝나면 파츠 모션을 만들 수 있어요.")
         return
     if len(app.parts)<2:
         choice=mb.ask("파츠가 필요해요","고정할 곳과 움직일 곳을 고르려면 그림을 먼저 파츠로 나눠야 해요.",
-                      [("AI로 자동 분리","ai"),("직접 영역 나누기","hand"),("취소",None)],app)
+                      [("AI로 자동 분리","ai"),("직접 영역 나누기","hand"),("즉시 모션 · AI 분리 없이","instant"),("취소",None)],app)
+        if choice=="instant":
+            return instant(app)
         if choice=="ai":
             app.review_input(auto=True,parts_only=True)
         elif choice=="hand":
@@ -248,7 +255,7 @@ class Page:
                 self.cfg=pm.match(saved,self.names)
             except ValueError:
                 saved=None
-        ready=not saved and self.easy and pm.preset(self.cfg,self.names,"calm")
+        ready=not saved and (self.easy or len(self.parts)==1) and pm.preset(self.cfg,self.names,"calm")
         if ready:
             self.cfg=ready
         self.show_used()
@@ -257,6 +264,8 @@ class Page:
                  "움직일 파츠를 고르세요. 모르겠으면 추천 배치를 누른 뒤 바꿔도 됩니다." if not self.easy else
                  "바로 움직여 봤어요. 분위기를 바꾸거나 그림에서 바꾸고 싶은 곳을 누르세요." if ready else
                  "그림에서 움직이고 싶은 곳을 누른 뒤 동작을 고르세요.")
+        if len(self.parts)==1:
+            self.say("한 장 전체를 움직입니다. 배경을 고정하려면 먼저 분리하세요.")
         self.tick()
 
     def build_easy(self):
@@ -467,6 +476,9 @@ class Page:
 
     def recommend(self):
         if self.busy:
+            return
+        if len(self.parts)==1:
+            self.mood("calm")
             return
         self.remember()
         self.cfg=dict(pm.recommend(self.names),seconds=self.cfg["seconds"])

@@ -19,6 +19,14 @@ CLIPS={
     "sway":("살랑살랑","몸을 좌우로 흔들기"),
     "idlecute":("귀여운 대기","몸을 가볍게 흔들며 대기"),
     "shy":("수줍음","수줍게 고개 숙이기"),
+    "listen":("귀 기울이기","시선을 맞추고 두 번 작게 끄덕이기"),
+    "wink":("윙크","한쪽 눈을 감고 미소로 인사"),
+    "startle":("깜짝 반응","움찔한 뒤 천천히 긴장 풀기"),
+    "giggle":("웃음 터지기","눈웃음과 함께 두 번 들썩이기"),
+    "ponder":("생각에 잠기기","위를 보다 문득 고개 들기"),
+    "drowse":("잠과 싸우기","눈이 감기고 고개가 떨어지다 깨기"),
+    "search":("두리번거리기","눈으로 먼저 찾고 고개 돌리기"),
+    "thanks":("정중한 인사","미소 짓고 허리와 고개를 숙이기"),
     "wave":("손 흔들기","한 손을 들어 인사"),
     "cheer":("환호","두 손을 들고 기뻐하기"),
     "crouch":("웅크리기","무릎을 굽혔다 펴기"),
@@ -82,6 +90,52 @@ def signature(size,parts):
         h.update(repr((p.name,p.image.size,p.x,p.y,p.opacity,p.visible)).encode())
         h.update(p.image.tobytes())
     return h.digest()
+
+
+def title(folder):
+    """The name of a motion that was made for a model."""
+    try:
+        return str(json.loads((folder/"selected.json").read_text("utf8"))["name"])
+    except (OSError,ValueError,KeyError,TypeError):
+        return ""
+
+
+def own(folder):
+    """The motions made for a model, newest first."""
+    result=[]
+    for meta in folder.glob("motion-*/sequence.json") if folder else ():
+        place=meta.parent
+        try:
+            spec=json.loads(meta.read_text("utf8"))
+            frames=sum(1 for _ in (place/"frames").glob("*.png"))
+            # Stopped while it was drawn. Older ones have no mark, only fewer frames than planned.
+            if (place/"unfinished").exists() or not frames or frames<.9*spec.get("frame_count",0):
+                continue
+            name,sound=title(place),spec.get("wav")
+            if not name and not sound:
+                continue
+            if sound and name in ("","Audio Lip Sync"):
+                name=Path(sound).stem
+            result.append(dict(folder=place,name=name,seconds=float(spec.get("seconds") or max(1,frames-1)/spec["fps"]),
+                               voice=bool(sound),loop=spec.get("loop",False),
+                               editable=any((place/n).is_file() for n in ("keys.json","take.json")),made=meta.stat().st_mtime))
+        except (KeyError,ValueError,TypeError,ZeroDivisionError,OSError):
+            continue
+    return sorted(result,key=lambda m:m["made"],reverse=True)
+
+
+def rename(folder,name):
+    for file in ("selected.json","keys.json"):
+        path=folder/file
+        if path.is_file():
+            path.write_text(json.dumps(json.loads(path.read_text("utf8"))|dict(name=name),ensure_ascii=False),"utf8")
+
+
+def recycle_motion(parent,folder):
+    """Move one motion of a model to the Recycle Bin."""
+    folder=Path(folder).resolve()
+    if folder.parent==Path(parent).resolve() and folder.name.startswith("motion-") and folder.is_dir():
+        _recycle(folder)
 
 
 def recent():

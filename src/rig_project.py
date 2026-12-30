@@ -22,14 +22,14 @@ def changes(folder,source,percent=None):
     """The settings that differ from PSD2Live's defaults. They match rigging.convert.
 
     percent takes the place of the movement range saved with the model."""
-    from psd_tools import PSDImage
+    import layers
     import seams
     result={}
     if percent is None:
         percent=seams.strength(folder)
     if percent!=100:
         result.update(headStrength=percent/100,bodyStrength=percent/100)
-    if any(layer.name.strip().lower() in ("headwear hood","hood back") for layer in PSDImage.open(source).descendants()):
+    if layers.occluded(layers.read(source)[1]):
         result.update(seeThroughBrows=False,seeThroughEyes=False)
     return result
 

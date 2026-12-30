@@ -188,31 +188,42 @@ For finer control, press **Detailed**. **What moves** lists the places that move
 
 ## Make your own motion
 
-After rigging, press **Create Motion** on the right. The first time, PSD2Live needs a moment to read the model's parameters and ranges. The pose you are adjusting is shown on the right, and **Show Movement** plays the movement between your keys right away.
+After rigging, press **Create Motion** on the right. The first time, loading the character takes a few seconds.
 
-### Load the example motion
+1. Pick a motion under **Start from** on the left and your character moves right away. Save it as it is if you like it, or choose **Blank** to start from scratch.
+2. Drag the character itself to pose it: head, eyes, mouth and body, and also the arms on full-body models whose arms are separate parts. The knob above the head tilts it. Double-click a part to reset it.
+3. Choose one of 12 expressions under **Expression**, such as Smile, Surprised or Bashful. For fine adjustments use the sliders below.
+4. Press **＋ Next pose** and drag again to carry the movement on. Poses are recorded as you change them, so there is nothing to add by hand.
+5. Press **Save and play**. The motion plays in the studio and stays in the **Motion Library**.
 
-1. Download the [Kuma greeting key file](docs/kuma-greeting.json), or use `docs/kuma-greeting.json` in the source folder.
-2. Choose the JSON in **Create Motion** → **Open Key File**. Six keys appear, 3 seconds long at 20 FPS.
-3. Press **Generate and Play**. You can play it again later from **Motion Library**.
+![Creating a motion for Kuma by dragging the head, with the poses on the timeline below](docs/fresh-keys.png)
 
-![Keyframe editor for Kuma's greeting with head X set to 15 at 1.9 seconds](docs/fresh-keys.png)
+| To do this | Do that |
+|---|---|
+| Preview | **Play** or Space. Hair and clothes swing as well. |
+| Change when a pose comes | Drag its picture on the timeline |
+| Change the length | Drag the last picture, or enter a **Length** |
+| Duplicate, delete, copy or paste a pose | **Duplicate**, **Delete**, Ctrl+C, Ctrl+V, or right-click its picture |
+| Undo or redo | Ctrl+Z, Ctrl+Y |
+| Make the movement bigger, smaller, faster or slower | **Adjust everything** |
+| Zoom in on the face | **Zoom face** or the mouse wheel |
 
-| Time | 0 s | 0.6 s | 1.2 s | 1.9 s | 2.3 s | 3 s |
-|---|---:|---:|---:|---:|---:|---:|
-| Head X | 0 | −15 | 0 | 15 | 12 | 0 |
-| Head Y | 0 | 3 | −10 | 4 | 2 | 0 |
-| Head tilt | 0 | −7 | 0 | 7 | 5 | 0 |
+- Breathing, blinks and a body that follows the head are added for you. Turn off **Breathe and blink on its own** if you do not want them.
+- Closing without saving keeps the motion you were making. Press **Create Motion** again to carry on.
+- **Advanced** holds the movement between poses, the frame rate, every parameter of the model, and opening or saving key files. Try the [Kuma greeting key file](docs/kuma-greeting.json). Supported parameters vary by model.
 
-### Start from scratch
+### Motion Library
 
-1. A new model's default pose is at 0 seconds. Change the time to 0.5 seconds, set **Head X** to 12 and press **Add / Edit Key**.
-2. Enter 1 second and press **Reset Pose** → **Add / Edit Key** to return to the first pose. The last key sets the total length.
-3. Choose linear, smooth, or hold then switch, and press **Generate and Play**. Select keys from the graph or the list to edit them. Pressing **Create Motion** again while a generated motion is playing opens its keys.
-4. **Save Key File** creates a JSON file for editing. In **Motion Library** you can open a PSD2Live project, save a selected clip as a template for other models, or record physics and secondary motion into a new clip. Templates and key files are different formats. Supported parameters vary by model.
-5. Find the generated project with **Result Folder**. **Export** → **Convert Model / Video / Image** uses the original PSD2Live project. To keep the background, length and repeats you see on screen, use **Save GIF**. MP4, MOV, WebM, APNG and WebP use FFmpeg. If no installed executable is found, the app offers to install it or let you choose one.
+Your own motions and the built-in ones appear as moving pictures. Point at one to see it move, and click it to play it large in the studio.
 
-![Motion library showing the generated Kuma greeting with the default clips](docs/fresh-library.png)
+- **Edit** opens the saved poses again. When you save, the previous version goes to the Recycle Bin. To keep both, press **Save as a new motion**.
+- **Make it mine** starts from a built-in motion such as Nod and lets you change its poses. The built-in motion stays as it is.
+- **GIF** saves one right away. **⋯** renames, duplicates or deletes a motion. Deleted motions go to the Recycle Bin.
+- **Advanced tools** opens the PSD2Live project, saves a clip as a template for other models, or records physics and secondary motion into a new clip. Templates and key files are different formats.
+
+![Motion library with pictures of your own and the built-in motions](docs/fresh-library.png)
+
+Find the generated project with **Result Folder**. **Export** → **Convert Model / Video / Image** uses the original PSD2Live project. To keep the background, length and repeats you see on screen, use **Save GIF**. MP4, MOV, WebM, APNG and WebP use FFmpeg. If no installed executable is found, the app offers to install it or let you choose one.
 
 ## Separating the background and hat
 

@@ -253,6 +253,26 @@ def preview_eyes(parts):
     return merged
 
 
+def occluded(parts):
+    """Respect opaque bangs covering an iris, just like a hood."""
+    if any(p.name.lower().strip() in ("hood back","headwear hood") for p in parts):
+        return True
+    for i,p in enumerate(parts):
+        if "irides" not in p.name.lower() or not p.visible:
+            continue
+        eye=p.image.getchannel("A")
+        for hair in parts[i+1:]:
+            if hair.name.lower().strip()!="front hair" or not hair.visible or hair.opacity<230:
+                continue
+            x,y=p.x-hair.x,p.y-hair.y
+            alpha=hair.image.getchannel("A").crop((x,y,x+eye.width,y+eye.height))
+            from PIL import ImageChops
+            mass=sum(eye.tobytes())
+            if mass and sum(ImageChops.multiply(eye,alpha).tobytes())>.70*mass:
+                return True
+    return False
+
+
 def rig_parts(parts):
     """Translate the editable layers to PSD2Live's semantic names without moving pixels."""
     from dataclasses import replace

@@ -17,7 +17,8 @@ FPS=20
 FASTEST=10  # Waves in a second. A GIF shows at most 50 frames in that time, five for each.
 GROUPS=6
 DEPTH=4  # Each level doubles the model poses twice.
-KINDS={"sway":"살랑살랑","turn":"회전","bob":"위아래 이동","side":"좌우 이동","breathe":"숨쉬기","shake":"떨림"}
+KINDS={"sway":"살랑살랑","turn":"회전","bob":"위아래 이동","side":"좌우 이동","breathe":"숨쉬기","shake":"떨림",
+       "orbit":"타원 이동","eight":"8자 이동","bow":"고개 숙이기","spring":"탄성 반동","gust":"돌풍","pulse":"두근거림"}
 HAIR={"front hair","back hair","headwear detail","earwear"}
 HEAD={"face","ears","eyewhite","irides","eyelash","eyebrow","nose","mouth","eyewear","headwear","hood back",
       "얼굴","입","코","눈썹","속눈썹"}
@@ -27,6 +28,7 @@ FAMILIES={1:HEAD,2:HAIR,3:BODY,4:HANDS}
 # A moving body takes the parts that hang on it along, unless they already move by themselves.
 CARRIES={1:(2,),3:(4,1,2)}
 START=dict(sway=45,turn=40,bob=35,side=35,breathe=45,shake=35)
+START.update(orbit=32,eight=32,bow=38,spring=35,gust=38,pulse=38)
 # One click for the whole picture: seconds, the lead movement, then head, hair and body.
 PRESETS={
     "calm":("편안하게 숨쉬기",3.,"breathe",{},{},{}),
@@ -35,6 +37,12 @@ PRESETS={
     "bounce":("신나게 들썩",2.,"bob",dict(strength=26),dict(strength=42,cycles=2),dict(kind="bob",strength=36,cycles=2)),
     "nap":("꾸벅꾸벅 졸기",4.,"bob",dict(kind="bob",strength=30),dict(strength=20),dict(strength=40)),
     "shiver":("오들오들 떨기",2.,"shake",dict(strength=6),dict(strength=16),dict(kind="shake",strength=34,cycles=4)),
+    "greet":("천천히 인사",3.,"bow",dict(kind="bow",strength=45),dict(kind="bow",strength=24,delay=94),dict(kind="bow",strength=20)),
+    "beat":("리듬 타기",2.4,"eight",dict(kind="eight",strength=36),dict(strength=32,cycles=2),dict(kind="bob",cycles=2,strength=19)),
+    "float":("둥실 떠오르기",4.,"orbit",dict(kind="turn",strength=16),dict(strength=24),dict(kind="orbit",strength=36)),
+    "surprise":("깜짝 놀라기",2.,"spring",dict(kind="spring",strength=44),dict(kind="spring",strength=29,delay=94),dict(kind="spring",strength=23,delay=3)),
+    "wind":("바람이 훅",3.6,"gust",dict(kind="turn",strength=10),dict(kind="gust",strength=57,delay=95),dict(kind="side",strength=10)),
+    "excited":("설레는 순간",2.8,"pulse",dict(kind="turn",strength=18),dict(strength=18,cycles=2),dict(kind="pulse",strength=47)),
 }
 LIMITS=dict(strength=(0,100),cycles=(1,8),delay=(0,95),soft=(0,100))
 
@@ -77,6 +85,15 @@ def preset(cfg,names,key):
 
     Returns None when neither the names nor earlier choices tell what should move."""
     _,seconds,lead,*changes=PRESETS[key]
+    if len(names)==1:
+        result=settings(1)
+        result["assign"]=[1]
+        result["seconds"]=seconds
+        group=cfg["groups"][cfg["assign"][0]-1] if cfg["assign"][0] else None
+        result["groups"][0]=fresh(kind=lead,strength=round(START[lead]*.6),
+                                  cycles=4 if lead=="shake" else 2 if key=="bounce" else 1,
+                                  pivot=deepcopy(group["pivot"]) if group else None)
+        return result
     kinds=[family(n) for n in names]
     if not any(kinds):
         if not any(cfg["assign"]):
@@ -332,7 +349,8 @@ class Scene:
                 for other,area in masks.items():
                     if other!=group:
                         others|=area
-                px,py=np.array(auto_pivot(mask,others,[p.name for a,p in shown if a==group]))*ratio
+                names=["face"] if len(self.cfg["assign"])==1 else [p.name for a,p in shown if a==group]
+                px,py=np.array(auto_pivot(mask,others,names))*ratio
             self.joints[group]=px/self.scale,py/self.scale
             vs,us=np.nonzero(mask)
             length=np.percentile(np.hypot((us+.5)*ratio[0]-px,(vs+.5)*ratio[1]-py),95) if len(us) else 1.
@@ -343,7 +361,23 @@ class Scene:
             hold=smooth(far*100/g["soft"]) if g["soft"] else np.ones_like(far)
             amount=g["strength"]/100
             lag=np.zeros_like(far)
-            if g["kind"]=="sway":
+            kind=g["kind"]
+            second=None
+            if kind in ("orbit","eight"):
+                field=np.zeros_like(self.grid)
+                second=np.zeros_like(self.grid)
+                field[...,0]=length*.12*amount*hold
+                second[...,1]=length*.075*amount*hold
+            elif kind in ("bow","spring"):
+                # A small squash or stretch accompanies vertical movement.
+                field=np.stack((dx*.025,length*.12-dy*.045),-1)*((1 if kind=="bow" else -1)*amount*hold)[...,None]
+            elif kind=="pulse":
+                field=np.stack((dx,dy),-1)*(.075*amount*hold)[...,None]
+            elif kind=="gust":
+                field=np.zeros_like(self.grid)
+                field[...,0]=.22*length*amount*hold*np.clip(far,0,1.25)
+                lag=1.6*np.clip(far,0,1.25)
+            elif g["kind"]=="sway":
                 bend=.34*amount*np.clip(far,0,1.3)
                 field=np.stack((-dy*bend,dx*bend),-1)
                 lag=1.1*np.clip(far,0,1.3)
@@ -357,12 +391,37 @@ class Scene:
                 field[...,1 if g["kind"]=="bob" else 0]=-far_out*hold
             if mask[-1].any():
                 # A picture cut off at the bottom must not lift off its lower edge.
-                field[...,1]*=smooth((self.size[1]-y)/(.3*self.size[1]))
-            self.fields[group]=field*np.cos(lag)[...,None],-field*np.sin(lag)[...,None]
+                taper=smooth((self.size[1]-y)/(.3*self.size[1]))
+                field[...,1]*=taper
+                if second is not None:
+                    second[...,1]*=taper
+            if second is None:
+                second=-field*np.sin(lag)[...,None]
+                field=field*np.cos(lag)[...,None]
+            if len(self.cfg["assign"])==1:
+                # Pin frame edges on a full-bleed illustration, keeping the centre flexible.
+                w,h=self.size
+                edge=np.minimum(np.minimum(x,w-x)/w,np.minimum(y,h-y)/h)
+                fade=smooth(edge/.18)[...,None]
+                field*=fade
+                second*=fade
+            self.fields[group]=field,second
 
     def wave(self,group,t):
         g=self.cfg["groups"][group-1]
-        angle=2*math.pi*(waves(self.cfg,group)*t+g["delay"]/100)
+        angle=math.tau*(waves(self.cfg,group)*(t%1)+g["delay"]/100)
+        kind=g["kind"]
+        if kind=="eight":
+            return math.sin(angle),math.sin(2*angle)
+        if kind=="bow":
+            return (.5-.5*math.cos(angle))**2,0.
+        if kind=="spring":
+            return (.5-.5*math.cos(angle))**3*math.cos(3*(angle-math.pi)),0.
+        if kind=="pulse":
+            return (.5-.5*math.cos(angle))**4*(.5+.5*math.cos(3*angle)),0.
+        if kind=="gust":
+            strength=.55-.45*math.cos(angle)
+            return strength*math.sin(angle),strength*math.cos(angle)
         return math.sin(angle),math.cos(angle)
 
     def drivers(self,group):
@@ -402,8 +461,12 @@ class Scene:
         l,t,r,bottom=box[0]-2,box[1]-2,box[2]+2,box[3]+2
         source=image.crop((l,t,r,bottom))
         local=src-(l,t)
-        tiles=[((int(xs[i])-ox,int(ys[j])-oy,int(xs[i+1])-ox,int(ys[j+1])-oy),
-                local[[j,j+1,j+1,j],[i,i,i+1,i+1]].ravel().tolist()) for j in range(c,d) for i in range(a,b)]
+        # PIL expects TL, BL, BR, TR in row-major cell order.
+        quads=np.concatenate((local[c:d,a:b],local[c+1:d+1,a:b],
+                              local[c+1:d+1,a+1:b+1],local[c:d,a+1:b+1]),axis=-1)
+        xx,yy=np.meshgrid(xs[a:b+1]-ox,ys[c:d+1]-oy)
+        rects=np.stack((xx[:-1,:-1],yy[:-1,:-1],xx[1:,1:],yy[1:,1:]),axis=-1)
+        tiles=list(zip(rects.reshape(-1,4).tolist(),quads.reshape(-1,8).tolist()))
         return source.transform((int(xs[b])-ox,int(ys[d])-oy),Image.Transform.MESH,tiles,quality),(ox,oy)
 
     def frame(self,t,quality=Image.Resampling.BILINEAR):
@@ -422,6 +485,8 @@ class Scene:
 
 def prepare(size,parts):
     """Carry hidden colour far enough under the neighbours that a moving part does not open a gap."""
+    if len(parts)==1:
+        return parts
     import seams
     return trim_hidden(size,seams.pad_hidden(size,parts,32,every=True))
 
@@ -465,6 +530,12 @@ def status(root,text):
     print(text,flush=True)
 
 
+def period(cfg,count):
+    """Smallest exact cycle on the output frame grid, including parent motions."""
+    groups={g for a in set(cfg["assign"])-{0} for g in chain(cfg,a)}
+    return count//math.gcd(count,*(waves(cfg,g) for g in groups))
+
+
 def run(root):
     from concurrent.futures import ThreadPoolExecutor
     import traceback
@@ -485,10 +556,15 @@ def run(root):
         picture=scene.frame(i/count,Image.Resampling.BICUBIC)
         picture,_=joints.bridge(picture,inner,radius,joints.DEFAULT["amount"])
         picture.save(dest/f"{i:04d}.png",compress_level=2)
+    unique=period(cfg,count)
     with ThreadPoolExecutor(4) as pool:
-        for i,_ in enumerate(pool.map(make,range(count)),1):
+        for i,_ in enumerate(pool.map(make,range(unique)),1):
             if not i%5:
                 status(root,f"2/3  움직임 만들기  ·  {i}/{count}")
+    if unique<count:
+        from shutil import copyfile
+        for i in range(unique,count):
+            copyfile(dest/f"{i%unique:04d}.png",dest/f"{i:04d}.png")
     status(root,"3/3  Live2D 모델과 반복 모션 저장 중")
     try:
         import rigging

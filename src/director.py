@@ -83,9 +83,7 @@ def convert(source,folder,spec):
     if mode=="template":
         execute("템플릿 저장","animation","save-template",source,spec["clip"],folder/"template.json")
         return
-    if mode=="record":
-        execute("키프레임 기록","animation","record",source,folder/"take.json",project)
-    elif mode=="apply":
+    if mode=="apply":
         execute("템플릿 적용","animation","apply-template",source,spec["template"],project)
     elif mode=="physics":
         execute("물리 효과 기록","animation","bake-physics",source,spec["clip"],project,spec["fps"],spec["tail"])
@@ -134,11 +132,7 @@ def create(app,spec,source=None,callback=None,destination=None):
     folder=Path(tempfile.mkdtemp(prefix="motion-",dir=app.completed))
     if destination:
         spec["output"]=str(Path(tempfile.mkdtemp(prefix=spec["target"]+"-",dir=destination)).resolve())
-    if "keys" in spec:
-        (folder/"keys.json").write_text(json.dumps(spec["keys"],ensure_ascii=False,indent=2),"utf8")
-    if "take" in spec:
-        (folder/"take.json").write_text(json.dumps(spec["take"],ensure_ascii=False,indent=2),"utf8")
-    (folder/"sequence.json").write_text(json.dumps({k:v for k,v in spec.items() if k not in ("take","keys")},ensure_ascii=False,indent=2),"utf8")
+    (folder/"sequence.json").write_text(json.dumps(spec,ensure_ascii=False,indent=2),"utf8")
     expected=spec.get("frame_count")
     version=app.version
     if not callback:

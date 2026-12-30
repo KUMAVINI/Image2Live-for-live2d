@@ -16,6 +16,55 @@ import layers
 import external
 
 
+class RepeatRigTests(unittest.TestCase):
+    def test_independent_verified_rig(self):
+        import rigging,json
+        with tempfile.TemporaryDirectory() as tmp:
+            a,b=Path(tmp)/"old",Path(tmp)/"new"
+            for folder in (a,b):
+                folder.mkdir()
+                (folder/"character.psd").write_bytes(b"same")
+            model=a/"Cubism"
+            model.mkdir()
+            refs=dict(Moc="a.moc3",Textures=["tex.png"],Physics="physics.json")
+            (model/"character.model3.json").write_text(json.dumps(dict(FileReferences=refs)))
+            for name in ("character.cmo3","a.moc3","tex.png","physics.json"):
+                (model/name).write_bytes(b"MOC3")
+            (a/"body.psd2live").write_bytes(b"project")
+            (a/"background.png").write_bytes(b"private")
+            rigging.remember_rig(a)
+            (b/"strength.txt").write_text("80")
+            self.assertFalse(rigging.reuse_rig(b))
+            (b/"strength.txt").write_text("100")
+            (b/"character.psd").write_bytes(b"different")
+            self.assertFalse(rigging.reuse_rig(b))
+            (b/"character.psd").write_bytes(b"same")
+            (model/"tex.png").write_bytes(b"edit")
+            self.assertFalse(rigging.reuse_rig(b))
+            self.assertFalse((b/"Cubism").exists())
+            (model/"tex.png").write_bytes(b"MOC3")
+            self.assertTrue(rigging.reuse_rig(b))
+            self.assertFalse((b/"background.png").exists())
+            (b/"body.psd2live").write_bytes(b"changed")
+            self.assertEqual((a/"body.psd2live").read_bytes(),b"project")
+
+    def test_smile_preserves_timing(self):
+        import limbs
+        rows=[("mouth_open",20,10,(40,12)),("mouth_close",20,12,(40,10)),("handwear",18,22,(50,60))]
+        self.assertTrue(limbs.drawn_smile(rows))
+        self.assertFalse(limbs.drawn_smile(rows[:2]))
+        server=Mock()
+        server.call.return_value=dict(axes=dict(ParamMouthForm=[-1,0,1],ParamMouthOpenY=[0,.25,1],
+                                                ParamMouthPressLipOpen=[-1,0,1]))
+        limbs.preserve_smile(server)
+        changes=server.edit.call_args.kwargs["changes"]
+        self.assertEqual(len(changes),6)
+        for c in changes:
+            self.assertEqual(c["channels"],["geometry"])
+            self.assertEqual(c["from"]["ParamMouthOpenY"],1)
+            self.assertLess(c["key"]["ParamMouthOpenY"],1)
+
+
 def open_studio():
     """A laid-out window that never appears on the desktop."""
     import panels
@@ -608,6 +657,27 @@ class RecentWorkTests(unittest.TestCase):
             self.app.export(kind)
         return ask.call_args.args[2]
 
+    def test_history_filters_by_source_and_clears_hidden_selection(self):
+        import panels
+        from PySide6.QtWidgets import QLineEdit
+        for name in ("Cat","Dog"):
+            folder=self.root/"results"/("character-"+name[0])
+            (folder/"input").mkdir(parents=True)
+            for file in ("input.psd","input.psd.json","input/src_img.png"):
+                (folder/file).touch()
+            (folder/"name.txt").write_text(name+".png")
+        self.app.history()
+        page=panels.active(self.app)
+        search=page.findChild(QLineEdit)
+        buttons=page.findChildren(type(self.app.quick))
+        search.setText("cat.png")
+        next(b for b in buttons if b.text()=="모두 선택").click()
+        remove=next(b for b in buttons if "선택한 작업 삭제" in b.text())
+        self.assertIn("(1)",remove.text())
+        search.setText("dog")
+        self.assertFalse(remove.isEnabled())
+        page.dismiss()
+
     def test_a_separation_is_found_after_the_window_was_closed(self):
         import creation,motion,panels
         app=self.app
@@ -761,12 +831,12 @@ class MissingToolTests(unittest.TestCase):
             self.assertFalse(page.pending)
 
     def test_tools_offer_psd2live_and_then_continue(self):
-        import motion_lab
+        import motion_lab,motion_studio
         app=self.app
         self.two_parts()
         app.completed,app.rig_version=self.root,app.version
         for action in (app.rig,app.launch,app.direct,lambda:motion_lab.native_export(app),
-                       lambda:motion_lab.open_tool(app,motion_lab.library)):
+                       lambda:motion_lab.open_tool(app,motion_lab.tools),lambda:motion_studio.open_studio(app)):
             with patch("panels.ask",return_value=False) as ask,patch.object(app,"install_rig") as get:
                 action()
                 self.assertEqual(ask.call_args[0][0],"PSD2Live 설치")
@@ -797,25 +867,6 @@ class MissingToolTests(unittest.TestCase):
             self.assertEqual(done.called,not code)
             self.assertEqual(ask.called,bool(code))
         self.assertIn("인터넷",ask.call_args[0][1])
-
-
-class MotionLabTests(unittest.TestCase):
-    def test_recording_uses_model_defaults_and_keeps_sparse_keys(self):
-        from motion_lab import take,interpolate
-        params={"eye":dict(min=0,max=2,default=1),"idle":dict(min=-1,max=1,default=0)}
-        doc=take("blink","20",{0:{},.2:{"eye":0},.4:{}},params)
-        self.assertEqual(doc["samples"][0]["values"],{"eye":1})
-        self.assertEqual(len(interpolate(doc,"smooth")["samples"]),9)
-        self.assertEqual(interpolate(doc,"hold")["samples"][3]["values"],{"eye":1})
-        self.assertEqual(len(doc["samples"]),3)
-
-    def test_invalid_keyframes(self):
-        from motion_lab import take
-        params={"x":dict(min=-20,max=20,default=0)}
-        for keys in ({0:{}},{0:{},1:{"x":21}},{0:{},1:{"y":5}},
-                     {0:{},61:{"x":2}},{0:{},1:{"x":float("nan")}}):
-            with self.assertRaises(ValueError):
-                take("test",20,keys,params)
 
 
 class TestStudio(unittest.TestCase):
@@ -1477,6 +1528,11 @@ class TestStudio(unittest.TestCase):
                 args = popen.call_args.args[0]
                 self.assertEqual(args[1], str(script))
                 self.assertEqual("--group_offload" in args, not nf4)
+            external.separate(dict(root=tmp,python=str(exe),managed=True),root/"source.png",root)
+            args=popen.call_args.args[0]
+            self.assertEqual(args[args.index("--resolution")+1],"1024")
+            self.assertEqual(args[args.index("--num_inference_steps")+1],"30")
+            self.assertNotIn("--resolution_depth",args)
 
     def test_ai_flow(self):
         import engine
@@ -1576,8 +1632,7 @@ class RigSettingsTests(unittest.TestCase):
                 self.assertEqual(["16비트" in c.args[1] for c in error.call_args_list],[True]*4)
 
     def test_a_stopped_motion_is_not_offered(self):
-        import director,json,motion_lab,panels
-        from PySide6 import QtWidgets as Q
+        import director,json,motion
         with tempfile.TemporaryDirectory() as tmp:
             folder,psd=self.folder(tmp)
             def draw(name,stop=False,**spec):
@@ -1598,13 +1653,7 @@ class RigSettingsTests(unittest.TestCase):
             draw("whole")
             draw("stopped",True)
             draw("early",frame_count=61)  # From a version that left no mark.
-            app=open_studio()
-            self.addCleanup(app.shutdown)
-            app.completed,app.rig_version=folder,app.version
-            motion_lab.library(app,psd,dict(clips=[dict(id="c",name="c")]))
-            shown=panels.active(app).findChildren(Q.QListWidget)[1]
-            self.assertEqual([shown.item(i).text().split("   ")[0] for i in range(shown.count())],["whole"])
-            app.completed=app.rig_version=None
+            self.assertEqual([m["name"] for m in motion.own(folder)],["whole"])
 
     def test_changes_match_the_rig(self):
         import rig_project
@@ -1744,6 +1793,62 @@ class PreviewTests(unittest.TestCase):
         folder.mkdir(parents=True,exist_ok=True)
         for i in range(3):
             Image.new("RGBA",(16,16),"red").save(folder/f"character_{i}.png")
+
+    def test_review_zoom_compare_step_and_saved_timing(self):
+        import gallery,paths
+        from types import SimpleNamespace
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        folder=self.root/"results"/"first"
+        self.frames(folder)
+        frames=sorted(folder.glob("*.png"))
+        Image.new("RGBA",(16,16),"blue").save(frames[1])
+        app.reset(self.size,self.parts+[layers.Part("mouth",Image.new("RGBA",(8,5),"black"),25,20)],"test")
+        app.completed=folder
+        app.rig_version=app.version
+        app.available={"wink":3,"talk":6}
+        app.rig_note=""
+        app.workflow()
+        with patch.object(paths,"ROOT",self.root):
+            app.use_clip("wink",frames)
+            app.seek(0)
+            view=app.inspector
+            view.step(1)
+            self.assertEqual(app.phase,.5)
+            view.focus_on("mouth")
+            self.assertEqual(app.part.name,"mouth")
+            self.assertGreater(view.zoom,1)
+            view.hold(True)
+            self.assertEqual(app.clip_image(16,16).getpixel((8,8))[:3],(255,0,0))
+            view.hold(False)
+            self.assertEqual(app.clip_image(16,16).getpixel((8,8))[:3],(0,0,255))
+            dest=self.root/"selected.png"
+            with patch("studio.mb.save_file",return_value=str(dest)):
+                app.export("frame")
+            with Image.open(dest) as result:
+                self.assertEqual(result.size,(16,16))
+                self.assertEqual(result.getpixel((0,0))[:3],(0,0,255))
+            view.step(5)
+            self.assertEqual(app.phase,1)
+            point=SimpleNamespace(x=50,y=50)
+            app.start_drag(point)
+            app.drag(SimpleNamespace(x=90,y=120))
+            app.end_drag(SimpleNamespace(x=90,y=120))
+            self.assertFalse(app.play)
+            self.assertEqual(app.clip,"wink")
+            app.gallery.seconds.setValue(2.5)
+            app.gallery.repeat.setValue(3)
+            app.gallery.timing()
+            self.assertEqual(gallery.playback_settings(folder),("wink",{"wink":(2.5,3)}))
+            app.edit_view()
+            app.use_clip("talk",frames)
+            self.assertEqual((app.duration,app.repeat),(6,1))
+            app.edit_view()
+            app.use_clip("wink",frames)
+            self.assertEqual((app.duration,app.repeat),(2.5,3))
+            app.reset(self.size,self.parts,"other")
+            self.assertEqual(view.zoom,1)
+            self.assertTrue(view.bar.isHidden())
 
     def worker(self,shared=(),alone=()):
         """Run the worker with a stand-in for PSD2Live that fails for some motions. Returns it and what it drew."""
@@ -2094,6 +2199,18 @@ class MouthTests(unittest.TestCase):
         # Named layers of the user are left alone.
         self.assertIs(mouth.pair(done),done)
 
+    def test_padded_smile_needs_opaque_face(self):
+        import mouth
+        parts=self.face(lambda d:d.line((7,12,30,18,53,12),fill="#803030",width=2))
+        skin=Image.new("RGBA",parts[1].image.size,"#ffe3d9")
+        skin.alpha_composite(parts[1].image)
+        parts[1].image=skin
+        result=mouth.pair(parts)
+        self.assertEqual([p.name for p in result],["face",mouth.OPEN,mouth.SHUT])
+        self.assertLess(result[-1].image.height,skin.height)
+        parts[0].image.putpixel((40,75),(0,0,0,0))
+        self.assertIs(mouth.pair(parts),parts)
+
     def test_other_mouths_stay_one_layer(self):
         import mouth
         for draw in (lambda d:d.ellipse((10,2,50,28),fill="#803030"),lambda d:None,lambda d:d.line((5,2,55,28,5,28),fill="#803030",width=2)):
@@ -2266,20 +2383,6 @@ class QualityTests(unittest.TestCase):
         self.assertIs(studio.Studio.rigged(app),app.parts)
 
 
-class PoseTests(unittest.TestCase):
-    def test_the_live_pose_matches_the_written_motion(self):
-        import motion_lab
-        params={"A":dict(id="A",min=-30,max=30,default=0),"B":dict(id="B",min=0,max=1,default=1)}
-        keys={0.:{},1.:{"A":20},2.:{"B":0}}
-        for mode in ("linear","smooth","hold"):
-            spec=motion_lab.interpolate(motion_lab.take("t",20,keys,params),mode)
-            for sample in spec["samples"]:
-                pose=motion_lab.pose_at(keys,params,mode,sample["time"])
-                for name,value in sample["values"].items():
-                    self.assertAlmostEqual(pose.get(name,params[name]["default"]),value,places=6)
-        self.assertEqual(motion_lab.pose_at({},params,"linear",1),{})
-
-
 class LimbTests(unittest.TestCase):
     def names(self,size,parts):
         import limbs
@@ -2397,6 +2500,25 @@ class LimbTests(unittest.TestCase):
         body.paste("red",(40,5,50,30))
         self.assertGreater(limbs.loose(body),.1)
 
+    def test_performance_tracks(self):
+        import limbs
+        def tracks(name):
+            return {c["parameter"]:c["keys"] for c in limbs.gesture(name)["curves"]}
+        wink=tracks("wink")
+        def at(eye):
+            return next(k["value"] for k in wink["ParamEye"+eye+"Open"] if k["time"]==1)
+        self.assertEqual(at("L"),0)
+        self.assertGreater(at("R"),.8)
+        search=tracks("search")
+        def peak(key):
+            return min(search["Param"+key],key=lambda k:k["value"])["time"]
+        self.assertLess(peak("EyeBallX"),peak("AngleX"))
+        self.assertLess(peak("AngleX"),peak("BodyAngleX"))
+        for name in limbs.PERFORMANCE:
+            clip=limbs.gesture(name,{"ParamAngleY","ParamEyeLOpen"})
+            self.assertEqual({c["parameter"] for c in clip["curves"]},{"ParamAngleY","ParamEyeLOpen"})
+            self.assertEqual(limbs.clip_name("body.psd2live",name),clip["name"])
+
     def test_own_motions_start_and_end_at_rest(self):
         import limbs
         for key in limbs.OWN:
@@ -2475,15 +2597,16 @@ class LimbTests(unittest.TestCase):
                 elif name=="project_save_as":
                     Path(request["path"]).touch()
                     Server.made=self.clips
-        names={v:k for k,v in {**limbs.BASIC,**limbs.NATIVE}.items()}
+        names={v:k for k,v in {**limbs.BASIC,**limbs.OWN}.items()}
         eight={"idle","nod","shake","talk","headtilt","shy","wave","cheer"}
-        self.assertEqual(eight,motion.CLIPS.keys()-set(motion.RETIRED))
+        extra={"listen","wink","startle","giggle","ponder","drowse","search","thanks"}
+        self.assertEqual(eight|extra,motion.CLIPS.keys()-set(motion.RETIRED))
         with tempfile.TemporaryDirectory() as tmp,patch("rig_project.Server",Server):
             size,parts=figure()
             source=Path(tmp)/"character.psd"
             layers.save(source,size,limbs.separate(size,parts))
             limbs.project(source,Path(tmp)/"a.psd2live")
-            self.assertEqual({names[n] for n in Server.made},{"headtilt","shy","wave","cheer","talk"})
+            self.assertEqual({names[n] for n in Server.made},{"headtilt","shy","wave","cheer","talk"}|extra)
             # A model made earlier can still play what it has.
             self.assertEqual(limbs.project(source,Path(tmp)/"b.psd2live",wanted="crouch"),["crouch"])
 

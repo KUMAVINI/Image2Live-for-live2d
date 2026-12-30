@@ -37,6 +37,9 @@ def mouth_preview(folder):
 
 def preview_source(app,key,root=None):
     root=root or app.completed
+    if (key in limbs.PERFORMANCE or (key=="talk" and (root/rigging.RIG_MARK).is_file()
+            and (root/"Cubism/character.talk.motion3.json").is_file())) and (root/limbs.NAME).is_file():
+        return root/limbs.NAME,root/"previews"/(key+"-acting")
     source=rigging.source_for(root)
     # Older frames had the strength in the rig, so hair and hats slid on the head.
     name=key+"-even" if key in limbs.OWN else key
@@ -45,7 +48,7 @@ def preview_source(app,key,root=None):
     clean=[layers.trim_feature(p) for p in sealed]
     changed=any(x is not y for x,y in zip(clean,sealed))
     parts=None
-    if key!="talk" and (changed or mouth_preview(root)):
+    if key not in ("talk","giggle","startle") and (changed or mouth_preview(root)):
         parts=layers.resting_face(clean)
     if parts is None and not changed:
         if source.parent==root or layers.preview_eyes(clean) is clean:
@@ -167,7 +170,7 @@ class Playback:
     duration=1
     repeat=1
     available=None
-    drawing=ahead=planned=None
+    drawing=ahead=planned=live=None
 
     def history(self):
         if self.job:
@@ -175,10 +178,16 @@ class Playback:
             return
         from concurrent.futures import ThreadPoolExecutor
         from datetime import datetime
+        from workspace import entry
+        from motion import called
         from seams import strength
         d=mb.Panel(self,"최근 작업",width=620,margins=(18,12,18,12))
         d.content.addWidget(label("다시 볼 캐릭터를 고르세요","mint",True))
         d.content.addWidget(label("다시 보정은 최초 AI 분리본을 사용합니다. 삭제한 작업은 Windows 휴지통에서 복원할 수 있어요.","dim",wrap=True))
+        search=entry(hint="그림 이름이나 작업 폴더 검색")
+        search.setClearButtonEnabled(True)
+        d.content.addWidget(search)
+        listings={}
         rows=box("panel",(0,0,6,0),6)
         d.content.addWidget(scrolled(rows),1)
         status=label("","dim",wrap=True)
@@ -213,11 +222,24 @@ class Playback:
         def update():
             count=sum(c.isChecked() for c in chosen.values())
             remove.set(text=f"선택한 작업 삭제 ({count})" if count else "선택한 작업 삭제",enabled=count and not deleting)
-            every.set(text="선택 해제" if chosen and count==len(chosen) else "모두 선택",enabled=chosen and not deleting)
+            visible=sum(not listings[f][0].isHidden() for f in chosen if f in listings)
+            search.setEnabled(not deleting)
+            every.set(text="선택 해제" if visible and count==visible else "모두 선택",enabled=visible and not deleting)
+
+        def filter_rows():
+            query=search.text().casefold().strip()
+            for folder,(container,name) in listings.items():
+                matches=query in name
+                container.setVisible(matches)
+                if not matches and folder in chosen:
+                    chosen[folder].setChecked(False)
+            empty.setVisible(bool(listings) and all(c.isHidden() for c,_ in listings.values()))
+            update()
 
         def fill():
             clear(rows.column)
             chosen.clear()
+            listings.clear()
             waiting=separations()
             def written(folder):
                 return (folder/("input.psd.json" if folder in waiting else "character.psd")).stat().st_mtime
@@ -241,13 +263,22 @@ class Playback:
                 line=[tick,(b,1)]
                 if folder not in waiting and all((folder/name).is_file() for name in ("input.psd","input.psd.json","input/src_img.png")):
                     line.append(button("다시 보정",lambda f=folder:refine(f)))
-                row(rows.column,*line)
+                title=called(folder)
+                container=box(spacing=2)
+                if title:
+                    heading=label(Raw(title.name),"mint",elide=True)
+                    heading.setToolTip(title.name)
+                    container.column.addWidget(heading)
+                row(container.column,*line)
+                rows.column.addWidget(container)
+                listings[folder]=container,(folder.name+" "+(title.name if title else "")).casefold()
             rows.column.addStretch(1)
-            update()
+            filter_rows()
 
         def select_all():
-            value=not all(c.isChecked() for c in chosen.values())
-            for c in chosen.values():
+            shown=[c for f,c in chosen.items() if not listings[f][0].isHidden()]
+            value=not all(c.isChecked() for c in shown)
+            for c in shown:
                 c.setChecked(value)
 
         def delete():
@@ -287,6 +318,9 @@ class Playback:
             else:
                 d.dismiss()
         d.back=leave
+        empty=label("일치하는 작업이 없습니다.","dim")
+        d.content.addWidget(empty)
+        search.textChanged.connect(filter_rows)
         every=button("모두 선택",select_all)
         remove=button("선택한 작업 삭제",delete)
         row(d.content,None,every,remove)
@@ -301,6 +335,8 @@ class Playback:
         self.rigs[self.version]=folder,note
         self.available=catalog(folder)
         self.workflow()
+        if requested is None and self.gallery.last in self.available:
+            requested=self.gallery.last
         if requested and requested not in self.available:
             self.note("수정된 모델에는 선택한 모션이 없습니다. 목록에서 다른 모션을 선택하세요.")
         elif self.available:
@@ -364,6 +400,7 @@ class Playback:
         self.redo_btn.setEnabled(page or bool(self.future))
         self.canvas.setCursor(Qt.CursorShape.ArrowCursor if self.frames or self.job else Qt.CursorShape.SizeAllCursor)
         self.gallery.update(done)
+        self.inspector.update()
         title="모션 선택" if not self.clip else Raw(getattr(self,"custom_name",tr("내 모션"))) if self.clip=="custom" else "파츠 모션" if self.clip=="parts" else CLIPS[self.clip][0]
         if done and not valid and self.clip!="parts":
             title="모션 선택"
@@ -468,7 +505,8 @@ class Playback:
             (now/"failed").unlink(missing_ok=True)
         if shutil.disk_usage(root).free<4e9:
             jobs=[job for job in jobs if job[2]==now]  # The others are only drawn in advance.
-        self.drawing.tell(jobs,now,more)
+        # Long acting clips are rendered only on demand, not all eight at startup.
+        self.drawing.tell([j for j in jobs if j[0] not in limbs.PERFORMANCE or j[2]==now],now,more)
         return self.drawing.proc
 
     def preview_ahead(self):
@@ -525,8 +563,12 @@ class Playback:
 
     def clip_image(self,w,h):
         """The current frame, fitted to w × h screen pixels."""
-        i=round((self.phase or 0)*(len(self.frames)-1))
-        with Image.open(self.frames[i]) as im:
-            scale=min(w/im.width,h/im.height)
-            return im.convert("RGBA").resize((max(1,round(im.width*scale)),max(1,round(im.height*scale))),
-                                             Image.Resampling.BILINEAR)
+        view=self.inspector
+        path=self.frames[0 if view.first else view.position()]
+        if not view.cached or view.cached[0]!=path:
+            with Image.open(path) as frame:
+                view.cached=path,frame.convert("RGBA")
+        im=view.cached[1]
+        scale=min(w/im.width,h/im.height)
+        return im.resize((max(1,round(im.width*scale)),max(1,round(im.height*scale))),
+                         Image.Resampling.BILINEAR,box=view.bounds(im.size))

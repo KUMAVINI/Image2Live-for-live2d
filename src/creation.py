@@ -20,6 +20,7 @@ import cutout
 import people
 import rigging
 import setup_tools
+import split_cache
 from language import tr
 
 
@@ -906,12 +907,21 @@ class Creation:
             return
         version=self.version
         timing=self.gallery.prompted if clip else None
-        folder=self.aside("PSD2Live 자동 리깅","모델 준비 중",lambda:self.write_model(folder))
+        def prepare():
+            target=self.write_model(folder)
+            return target, bool(target and rigging.reuse_rig(target))
+        prepared=self.aside("PSD2Live 자동 리깅","모델 준비 중",prepare)
+        if not prepared:
+            return
+        folder,reused=prepared
         if not folder or self.version!=version:
             return
         self.stop_previews()
         self.requested_clip,self.requested_timing=clip,timing
         self.pending_version,self.rig_folder=version,folder
+        if reused:
+            self.connect_result(folder,"동일한 PSD와 강도의 검증된 모델을 불러왔습니다.",clip,timing)
+            return
         self.job=rigging.start(folder,folder/"character.psd")
         self.activity.show("PSD2Live 자동 리깅","모델 준비 중",log=folder/"rigging.log")
         self.update_tools()
@@ -1020,7 +1030,7 @@ class Creation:
             return
         cutout.Review(self,auto=auto,refine=refine,parts_only=parts_only)
 
-    def start_separation(self,fg,plate,hat,pause,headwear=False,other=None):
+    def start_separation(self,fg,plate,hat,pause,headwear=False,other=None,*,reuse=True):
         """`other` holds the people who stay as they are, None when they were taken out, and whether they are in front."""
         if self.job:
             return
@@ -1032,6 +1042,7 @@ class Creation:
         version=self.version
         folder=Path(tempfile.mkdtemp(prefix="character-",dir=root))
         source=folder/"input.png"
+        config=self.configs if self.custom else engine.config()
         def write():
             """Write what the AI step reads. Returns the character."""
             # The window may be closed before the parts are ready. See Playback.history.
@@ -1059,15 +1070,20 @@ class Creation:
                 (folder/"other.json").write_text(json.dumps(dict(size=sent.size,box=box,front=other[1])),"ascii")
                 if other[0]:
                     raised(other[0]).save(folder/"other.png")
-            return cut
-        cut=self.aside("AI 파츠 분리","그림을 준비하는 중",write)
-        if cut is None or self.version!=version:
+            token=split_cache.key(source,headwear) if config.get("managed") else None
+            return cut,token,reuse and split_cache.restore(folder,token)
+        ready=self.aside("AI 파츠 분리","그림을 준비하는 중",write)
+        if ready is None or self.version!=version:
             return
+        cut,self.split_token,hit=ready
         self.result=folder
         self.pending_profile=self.profile
         self.pending_strength=self.motion_percent
         self.review_parts=pause
-        config=self.configs if self.custom else engine.config()
+        if hit:
+            self.note("이전 분리 결과를 사용합니다. 배경과 파츠 보정은 다시 적용합니다.")
+            self.load_separation(folder,self.pending_profile)
+            return
         self.job=self.separating=external.separate(config,source,self.result,headwear=headwear)
         self.submitted=self.version
         # Show what the AI works on, so it is plain that the background is gone.
@@ -1138,6 +1154,7 @@ class Creation:
                            "GPU 메모리와 모델 설치 상태를 확인하세요.\n로그가 있는 폴더를 열까요?",parent=self):
                 os.startfile(self.result)
             return
+        split_cache.remember(self.result,getattr(self,"split_token",None))
         if self.submitted!=self.version:
             self.note("편집 중인 그림을 유지했어요. 결과 폴더에서 input.psd를 열 수 있어요.")
             os.startfile(self.result)

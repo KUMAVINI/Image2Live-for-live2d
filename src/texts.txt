@@ -59,6 +59,20 @@ rigging.log 확인¦check rigging.log¦rigging.logを確認
 PSD2Live 설치 완료   ·   자동 리깅을 사용할 수 있어요.¦PSD2Live installed   ·   Automatic rigging is ready.¦PSD2Liveのインストール完了   ·   自動リギングを使えます。
 모델 완성¦Model ready¦モデル完成
 모델 저장 완료¦Model saved¦モデルの保存完了
+이전 프레임  [¦Previous frame  [¦前のフレーム  [
+다음 프레임  ]¦Next frame  ]¦次のフレーム  ]
+눈¦Eyes¦目
+눈동자¦Iris¦瞳
+눈흰자¦Eye white¦白目
+PNG   ·   현재 프레임 전체¦PNG   ·   Full current frame¦PNG   ·   現在のフレーム全体
+입¦Mouth¦口
+손¦Hand¦手
+첫 장 비교¦Hold to compare¦先頭と比較
+휠로 확대하고 드래그로 이동합니다.¦Zoom with the wheel and drag to pan.¦ホイールで拡大し、ドラッグで移動します。
+누르고 있는 동안 첫 프레임을 봅니다.¦Hold to show the first frame.¦押している間は最初のフレームを表示します。
+그림 이름이나 작업 폴더 검색¦Search by image or project folder¦画像名または作業フォルダーで検索
+일치하는 작업이 없습니다.¦No matching projects.¦一致する作業がありません。
+동일한 PSD와 강도의 검증된 모델을 불러왔습니다.¦Loaded a verified model with the same PSD and motion strength.¦同じPSDとモーション強度の検証済みモデルを読み込みました。
 AI 설치¦AI Setup¦AIインストール
 캐릭터 그림을 선택하세요¦Choose a picture of a character¦キャラクターの絵を選んでください
 파일을 열 수 없어요¦Could not open the file¦ファイルを開けません
@@ -210,7 +224,6 @@ AI 배경 제거 실패 · 다른 모델이나 기본 모드로 다시 시도하
 파일 변환¦Converting files¦ファイル変換
 움직임 설정 적용¦Applying movement settings¦動きの設定を適用
 템플릿 저장¦Save Template¦テンプレート保存
-키프레임 기록¦Recording keyframes¦キーフレームを記録
 템플릿 적용¦Apply Template¦テンプレート適用
 물리 효과 기록¦Recording physics¦物理演算を記録
 WAV 입 모양 분석¦Analyzing mouth shapes in the WAV¦WAVの口の形を解析
@@ -287,11 +300,7 @@ AI 준비 완료¦AI ready¦AIの準備完了
 다리 차기¦Leg kick¦足を蹴る
 발끝으로 가볍게 차기¦Kick lightly with one foot¦つま先で軽く蹴る
 파일이 손상됐거나 읽을 수 없는 형식입니다.¦The file is damaged or in a format that cannot be read.¦ファイルが壊れているか、読み込めない形式です。
-{} ~ {} 범위의 숫자를 입력하세요. ({})¦Enter a number from {} to {}. ({})¦{}〜{}の範囲の数字を入力してください。({})
-모션 이름을 1~64자로 입력하세요.¦Enter a motion name of 1–64 characters.¦モーション名を1〜64文字で入力してください。
-0초와 0.2초 이후에 자세를 각각 추가하세요.¦Add one pose at 0 seconds and another at 0.2 seconds or later.¦0秒と0.2秒以降に、それぞれポーズを追加してください。
 이 모델에 없는 파라미터가 있어요. {}¦This model does not have these parameters: {}¦このモデルにないパラメーターがあります。{}
-파라미터를 조절한 뒤 해당 시점에 자세를 추가하세요.¦Adjust a parameter, then add the pose at that time.¦パラメーターを調整してから、その時点にポーズを追加してください。
 고개 좌우¦Head X¦頭の左右
 고개 위아래¦Head Y¦頭の上下
 고개 기울기¦Head tilt¦頭の傾き
@@ -313,14 +322,8 @@ AI 준비 완료¦AI ready¦AIの準備完了
 오른눈썹 기울기¦Right brow tilt¦右眉の傾き
 볼 부풀리기¦Puffed cheeks¦頬をふくらませる
 몸 위아래¦Body up and down¦体の上下
-왼팔 위쪽¦Left arm¦左腕
-왼팔 아래쪽¦Left lower arm¦左前腕
 왼손¦Left hand¦左手
-오른팔 위쪽¦Right arm¦右腕
-오른팔 아래쪽¦Right lower arm¦右前腕
 오른손¦Right hand¦右手
-상체¦Torso¦上半身
-하체¦Hips¦下半身
 왼다리 위쪽¦Left thigh¦左もも
 왼다리 아래쪽¦Left shin¦左すね
 왼발¦Left foot¦左足
@@ -332,39 +335,17 @@ AI 준비 완료¦AI ready¦AIの準備完了
 뛰기¦Hop¦ジャンプ
 몸 기울기¦Body tilt¦体の傾き
 키프레임¦Keyframes¦キーフレーム
-조절할 수 있는 파라미터가 없습니다.¦There are no adjustable parameters.¦調整できるパラメーターがありません。
-저장하지 않은 키프레임이 사라집니다. 이 화면을 닫을까요?¦Unsaved keyframes will be lost. Close this page?¦未保存のキーフレームが消えます。この画面を閉じますか？
 모션 만들기   ·   PSD2Live¦Create Motion   ·   PSD2Live¦モーションを作成   ·   PSD2Live
 새 모션¦New motion¦新しいモーション
 모션 이름¦Motion name¦モーション名
-최대 60초   ·   마지막 키가 종료 시점¦Up to 60 seconds   ·   The last key sets the end¦最大60秒   ·   最後のキーが終了時点
-시간을 입력하고 자세를 조절한 뒤 키를 추가하세요. 같은 시간에 추가하면 기존 키가 바뀝니다.¦Enter a time, set the pose and add a key. Adding a key at the same time replaces it.¦時間を入力し、ポーズを調整してからキーを追加します。同じ時間に追加すると既存のキーが置き換わります。
-시간 (초)¦Time (s)¦時間 (秒)
 파라미터 검색¦Search parameters¦パラメーターを検索
-직선¦Linear¦直線
 부드럽게¦Smooth¦なめらか
-유지 후 전환¦Hold, then switch¦保持してから切り替え
-자세 미리보기를 준비하고 있어요.¦Preparing the pose preview.¦ポーズのプレビューを準備しています。
-자세 미리보기를 열지 못했어요. 키 편집은 그대로 할 수 있어요.¦Could not open the pose preview. You can still edit the keys.¦ポーズのプレビューを開けませんでした。キーの編集はそのまま続けられます。
-키를 두 개 이상 추가하면 움직임을 볼 수 있어요.¦Add two or more keys to see the movement.¦キーを2つ以上追加すると動きを確認できます。
-▶ 움직임 보기¦▶ Show Movement¦▶ 動きを見る
-■ 정지¦■ Stop¦■ 停止
-키 사이 움직임¦Between keys¦キー間の動き
-      {#} 초      ·    {#}개 변경¦{} s      ·    {} changed¦{} 秒      ·    {}個変更
-{#} 초      ·    {#}개 변경¦{} s      ·    {} changed¦{} 秒      ·    {}個変更
-키 {#}개    ·    길이 {#}초    ·    현재 자세에서 변경한 값 {#}개¦Keys {}    ·    Length {}s    ·    Values changed in this pose: {}¦キー{}個    ·    長さ{}秒    ·    現在のポーズで変更した値 {}個
-현재 자세에서 변경한 값 {#}개    ·    키 추가로 확정하세요.¦Values changed in this pose: {}    ·    Add a key to keep them.¦現在のポーズで変更した値 {}個    ·    キーを追加して確定してください。
-검색 결과 없음¦No results¦検索結果なし
 {}    {} ~ {}    기본 {}¦{}    {} to {}    default {}¦{}    {} ~ {}    標準 {}
-선택한 키를 수정하거나 시간을 바꿔 복사할 수 있어요.¦Edit the selected key, or change the time to copy it.¦選んだキーを修正するか、時間を変えてコピーできます。
 키 파일 저장¦Save Key File¦キーファイルを保存
 키 파일을 저장했어요.   ·   ¦Key file saved.¦キーファイルを保存しました。
 키 파일 열기¦Open Key File¦キーファイルを開く
 키프레임 파일 확인¦Check the keyframe file¦キーフレームファイルを確認
-자세 초기화¦Reset Pose¦ポーズをリセット
-＋ 키 추가 / 수정¦+ Add / Edit Key¦＋ キーを追加 / 修正
 삭제¦Delete¦削除
-모션 생성 후 재생¦Generate and Play¦モーションを生成して再生
 진행 중인 작업이 끝나면 모션을 편집할 수 있어요.¦You can edit motions when the current work finishes.¦進行中の作業が終わるとモーションを編集できます。
 리깅 필요¦Rigging needed¦リギングが必要
 먼저 현재 파츠로 모델을 만들어 주세요.¦Create a model from the current parts first.¦先に現在のパーツでモデルを作成してください。
@@ -379,10 +360,7 @@ PSD2Live 템플릿¦PSD2Live template¦PSD2Liveテンプレート
 선택 재생¦Play Selected¦選択を再生
 물리 굽기¦Bake Physics¦物理を記録
 물리 굽기는 흔들림과 잔동작을 새 모션에 기록합니다.¦Bake Physics records swaying and settling into a new motion.¦「物理を記録」は揺れと余韻を新しいモーションに記録します。
-이 모델에서 만든 모션¦Motions made with this model¦このモデルで作ったモーション
 WAV 립싱크¦WAV Lip Sync¦WAVリップシンク
-아직 저장된 모션이 없습니다.¦No saved motions yet.¦保存したモーションはまだありません。
-저장한 모션 재생¦Play Saved Motion¦保存したモーションを再生
 프로젝트 열기…¦Open Project…¦プロジェクトを開く…
 이미지¦Image¦画像
 동영상¦Video¦動画
@@ -927,6 +905,39 @@ GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 �
 움직임마다 횟수, 시작 시점, 중심을 정하고 설정을 저장합니다.¦Set cycles, start time and center for each motion, and save the settings.¦動きごとに回数、開始のタイミング、中心を決め、設定を保存します。
 편안하게 숨쉬기¦Calm breathing¦ゆったり呼吸
 바람에 살랑¦Gentle breeze¦そよ風
+동일한 AI 분리 결과 재사용¦Reuse matching AI splits¦同じAI分離結果を再利用
+이전 분리 결과를 사용합니다. 배경과 파츠 보정은 다시 적용합니다.¦Reusing AI parts. Reapplying background and corrections.¦分離結果を再利用し、背景と補正を再適用します。
+타원 이동¦Orbit¦楕円移動
+표정 모션 추가 · 새 모델로 저장¦Add expressions · Save new model¦表情を追加して別モデルに保存
+귀 기울이기¦Listening¦聞き入る
+시선을 맞추고 두 번 작게 끄덕이기¦Meet the gaze and nod twice¦目を合わせて小さく二度うなずく
+윙크¦Wink¦ウインク
+한쪽 눈을 감고 미소로 인사¦A playful wink and smile¦片目を閉じて笑顔で挨拶
+깜짝 반응¦Startled¦びっくり
+움찔한 뒤 천천히 긴장 풀기¦Recoil, then relax¦驚いてから力を抜く
+웃음 터지기¦Giggle¦くすくす笑う
+눈웃음과 함께 두 번 들썩이기¦Two soft laughs with smiling eyes¦目を細めて二度笑う
+생각에 잠기기¦Thinking¦考え中
+위를 보다 문득 고개 들기¦Look up, then have an idea¦見上げてからひらめく
+잠과 싸우기¦Drowsy¦居眠り
+눈이 감기고 고개가 떨어지다 깨기¦Nod off and wake up¦まぶたが落ちてはっと目覚める
+두리번거리기¦Look around¦きょろきょろ
+눈으로 먼저 찾고 고개 돌리기¦Scan the room, eyes first¦視線を先に左右を見回す
+정중한 인사¦Thank you¦お礼
+미소 짓고 허리와 고개를 숙이기¦Smile and bow gently¦微笑んで丁寧にお辞儀
+즉시 모션 · AI 분리 없이¦Instant motion · No AI split¦即時モーション · AI分離なし
+한 장 전체를 움직입니다. 배경을 고정하려면 먼저 분리하세요.¦Moves the whole image. Separate the background first to keep it still.¦画像全体が動きます。背景を固定するには先に分離してください。
+8자 이동¦Figure eight¦8の字移動
+고개 숙이기¦Bow¦おじぎ
+탄성 반동¦Spring back¦弾む
+돌풍¦Gust¦突風
+두근거림¦Heartbeat¦鼓動
+천천히 인사¦Slow greeting¦ゆっくりおじぎ
+리듬 타기¦Find the beat¦リズムに乗る
+둥실 떠오르기¦Float gently¦ふわふわ浮く
+깜짝 놀라기¦Startled¦びっくり
+바람이 훅¦Sudden gust¦風に吹かれる
+설레는 순간¦Excitement¦ときめき
 고개 갸웃¦Head tilt¦首をかしげる
 신나게 들썩¦Happy bounce¦うきうき
 꾸벅꾸벅 졸기¦Dozing off¦うとうと
@@ -952,3 +963,134 @@ GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 �
 고정했습니다.¦Fixed in place.¦固定しました。
 세기를 조절하거나 다른 곳을 눌러 보세요.¦Adjust the strength, or click another place.¦強さを調整するか、別の場所を押してください。
 움직임은 여섯 가지까지 만들 수 있어요. 다른 파츠를 고정한 뒤 다시 고르세요.¦Up to six motions are possible. Fix another part first, then try again.¦動きは6つまでです。他のパーツを固定してから選び直してください。
+미소¦Smile¦微笑み
+활짝 웃음¦Big smile¦満面の笑み
+놀람¦Surprised¦驚き
+눈 감기¦Eyes shut¦目を閉じる
+졸림¦Sleepy¦眠い
+부끄러움¦Bashful¦照れ
+슬픔¦Sad¦悲しい
+화남¦Angry¦怒り
+뾰로통¦Pouting¦ふくれ顔
+우울¦Gloomy¦憂うつ
+모션 파일이 아니거나 내용이 손상됐어요.¦This is not a motion file, or it is damaged.¦モーションファイルではないか、内容が壊れています。
+이 모델에 없는 파라미터가 있어요.¦The file uses parameters that this model does not have.¦このモデルにないパラメータがあります。
+모션 파일을 읽을 수 없어요.¦Could not read the motion file.¦モーションファイルを読み込めません。
+고개¦Head¦頭
+눈과 눈썹¦Eyes and brows¦目と眉
+입과 볼¦Mouth and cheeks¦口と頬
+팔¦Arms¦腕
+다리¦Legs¦脚
+숙이기¦Lean forward¦前かがみ
+눈 뜨기¦Open eyes¦目の開き
+눈웃음¦Smiling eyes¦笑い目
+눈썹 높이¦Brow height¦眉の高さ
+눈썹 기울기¦Brow tilt¦眉の傾き
+얼굴 그늘¦Face shadow¦顔の影
+오른팔 들기¦Raise right arm¦右腕を上げる
+오른팔 굽히기¦Bend right arm¦右腕を曲げる
+왼팔 들기¦Raise left arm¦左腕を上げる
+왼팔 굽히기¦Bend left arm¦左腕を曲げる
+무릎 모으기¦Knees together¦膝を寄せる
+고개   ·   끌어서 돌리기¦Head   ·   drag to turn¦頭   ·   ドラッグで向きを変える
+고개 기울이기¦Tilt the head¦頭を傾ける
+시선   ·   끌어서 옮기기¦Eyes   ·   drag to look¦視線   ·   ドラッグで動かす
+입   ·   아래로 벌리고 위로 웃기¦Mouth   ·   down to open, up to smile¦口   ·   下で開く、上で笑う
+몸   ·   끌어서 움직이기¦Body   ·   drag to move¦体   ·   ドラッグで動かす
+오른팔   ·   끌어서 들기¦Right arm   ·   drag to raise¦右腕   ·   ドラッグで上げる
+왼팔   ·   끌어서 들기¦Left arm   ·   drag to raise¦左腕   ·   ドラッグで上げる
+그림을 끌면 시간이 바뀝니다. 빈 곳을 두 번 누르면 자세가 추가됩니다.¦Drag a picture to change its time. Double-click an empty spot to add a pose.¦絵をドラッグすると時間が変わります。空いた所をダブルクリックするとポーズを追加します。
+시작 모션¦Start from¦はじめのモーション
+하나를 고르면 바로 움직입니다. 그대로 저장하거나 자세를 바꾸세요.¦Pick one and it moves right away. Save it as it is or change the poses.¦選ぶとすぐに動きます。そのまま保存するか、ポーズを変えてください。
+캐릭터를 직접 끌어 자세를 바꾸세요. 두 번 누르면 원래대로 돌아갑니다.¦Drag the character to pose it. Double-click to reset.¦キャラクターをドラッグしてポーズを変更。ダブルクリックで元に戻ります。
+얼굴 크게¦Zoom face¦顔を拡大
+휠로 확대하고 오른쪽 버튼으로 끌어 옮깁니다.¦Zoom with the wheel, move with the right button.¦ホイールで拡大し、右ボタンのドラッグで移動します。
+＋ 다음 자세¦＋ Next pose¦＋ 次のポーズ
+지금 자세를 이어받은 새 자세를 뒤에 넣습니다.¦Adds a new pose after this one, starting from how it looks now.¦今のポーズを引き継いだ新しいポーズを後に入れます。
+복제¦Duplicate¦複製
+고른 자세 삭제   Delete¦Delete the chosen pose   Delete¦選んだポーズを削除   Delete
+저장하고 재생¦Save and play¦保存して再生
+새 모션으로 저장¦Save as a new motion¦新しいモーションとして保存
+표정¦Expression¦表情
+끝나면 처음 자세로 이어지기¦Return to the first pose at the end¦最後に最初のポーズへ戻る
+숨쉬기와 눈 깜빡임 자동¦Breathe and blink on its own¦呼吸とまばたきを自動で追加
+재생하고 저장할 때 숨쉬기, 눈 깜빡임, 고개를 따라가는 몸의 움직임을 더합니다.¦Adds breathing, blinks and a body that follows the head when it plays and is saved.¦再生と保存のとき、呼吸、まばたき、頭についていく体の動きを加えます。
+고급¦Advanced¦詳細
+자연스럽게¦Natural¦自然に
+자세마다 멈춤¦Stop at each pose¦ポーズごとに止まる
+일정한 속도¦Even speed¦一定の速さ
+뚝뚝 끊어서¦Jump between poses¦カクカク切り替え
+자세 사이 움직임¦Between poses¦ポーズの間の動き
+저장할 때 1초 프레임 수¦Frames per second when saved¦保存時の1秒あたりのフレーム数
+모든 파라미터¦All parameters¦すべてのパラメータ
+캐릭터를 불러오고 있어요. 몇 초면 됩니다.¦Loading the character. This takes a few seconds.¦キャラクターを読み込んでいます。数秒で終わります。
+캐릭터를 불러오는 중¦Loading the character¦キャラクターを読み込み中
+캐릭터를 다시 불러왔어요. 자세는 그대로 있습니다.¦The character is loaded again. Your poses are still here.¦キャラクターを読み込み直しました。ポーズはそのままです。
+캐릭터를 불러오지 못했어요. 만들던 모션은 보관했습니다.¦Could not load the character. Your motion is kept.¦キャラクターを読み込めませんでした。作成中のモーションは保管しました。
+캐릭터를 불러오지 못했어요¦Could not load the character¦キャラクターを読み込めませんでした
+만들던 모션을 이어서 열었어요. 처음부터 하려면 왼쪽에서 시작 모션을 고르세요.¦Your unfinished motion is open. To start over, pick a motion on the left.¦作成中のモーションを開きました。最初から作るには、左でモーションを選んでください。
+자세 정보가 없는 모션이라 편집할 수 없어요.¦This motion has no poses to edit.¦ポーズ情報のないモーションなので編集できません。
+자세를 고르고 캐릭터를 끌어 바꾸세요. 저장하면 이 모션이 바뀝니다.¦Pick a pose and drag the character. Saving changes this motion.¦ポーズを選び、キャラクターをドラッグして変えてください。保存するとこのモーションが変わります。
+복제한 모션입니다. 바꾼 뒤 저장하면 원래 모션과 따로 보관됩니다.¦This is a copy. It is saved separately from the original.¦複製したモーションです。保存すると元のモーションとは別に保管されます。
+왼쪽에서 모션을 고르거나 캐릭터를 바로 끌어 보세요.¦Pick a motion on the left, or just drag the character.¦左でモーションを選ぶか、キャラクターをそのままドラッグしてください。
+빈 모션¦Blank¦空のモーション
+다시 실행할 변경이 없습니다.¦Nothing to redo.¦やり直す変更はありません。
+변경을 다시 실행했습니다.¦Change done again.¦変更をやり直しました。
+캐릭터를 끌어 자세를 만드세요. 다음 자세를 누르면 움직임이 이어집니다.¦Drag the character into a pose. Press Next pose to carry on.¦キャラクターをドラッグしてポーズを作り、「次のポーズ」で動きを続けます。
+마음에 들면 바로 저장하세요. 아래 그림을 누르면 그 자세를 바꿀 수 있어요.¦Save it if you like it. Click a picture below to change that pose.¦気に入ったらそのまま保存を。下の絵を押すとそのポーズを変えられます。
+{} 표정을 넣었어요.¦Expression added: {}.¦表情「{}」を入れました。
+스페이스를 누르면 움직임을 볼 수 있습니다.¦Press Space to see it move.¦スペースキーで動きを確認できます。
+첫 자세는 시작 지점에 고정됩니다.¦The first pose stays at the start.¦最初のポーズは開始位置に固定されます。
+모션은 60초까지 만들 수 있어요.¦A motion can be up to 60 seconds long.¦モーションは60秒まで作れます。
+새 자세를 넣었어요. 캐릭터를 끌어 바꾸세요.¦New pose added. Drag the character to change it.¦新しいポーズを入れました。キャラクターをドラッグして変えてください。
+같은 자세를 뒤에 넣었어요. 그동안 자세가 유지됩니다.¦The same pose was added after it. It is held in between.¦同じポーズを後に入れました。その間はポーズが保たれます。
+아래에서 삭제할 자세를 먼저 고르세요.¦First pick the pose to delete below.¦先に下で削除するポーズを選んでください。
+첫 자세는 지울 수 없어요. 기본 자세로 되돌리려면 자세를 오른쪽 버튼으로 누르세요.¦The first pose cannot be deleted. Right-click it to reset it.¦最初のポーズは削除できません。基本のポーズに戻すには右クリックしてください。
+자세를 지웠어요. Ctrl+Z로 되돌릴 수 있습니다.¦Pose deleted. Ctrl+Z brings it back.¦ポーズを削除しました。Ctrl+Zで元に戻せます。
+자세를 복사했어요. 다른 자세를 고르고 Ctrl+V를 누르세요.¦Pose copied. Pick another pose and press Ctrl+V.¦ポーズをコピーしました。別のポーズを選んでCtrl+Vを押してください。
+복사한 자세를 붙여 넣었어요.¦Pose pasted.¦コピーしたポーズを貼り付けました。
+자세 복사¦Copy pose¦ポーズをコピー
+자세 붙여 넣기¦Paste pose¦ポーズを貼り付け
+기본 자세로¦Reset pose¦基本のポーズに戻す
+{#} / {#}초¦{} / {} s¦{} / {}秒
+그 부분을 원래대로 돌렸어요.¦That part is back to normal.¦その部分を元に戻しました。
+아직 움직임이 없어요. 캐릭터를 끌어 자세를 하나 이상 바꾸세요.¦Nothing moves yet. Drag the character to change at least one pose.¦まだ動きがありません。キャラクターをドラッグしてポーズを1つ以上変えてください。
+머리카락과 옷의 흔들림까지 넣어 저장하고 있어요.¦Saving, with hair and clothes that swing.¦髪と服の揺れも入れて保存しています。
+모션 저장¦Saving the motion¦モーションの保存
+움직임 준비 중¦Preparing the movement¦動きを準備中
+프레임 {#}/{#}¦Frame {}/{}¦フレーム {}/{}
+저장을 중단했어요. 자세는 그대로 있습니다.¦Saving stopped. Your poses are still here.¦保存を中断しました。ポーズはそのままです。
+모션을 저장하지 못했어요.¦Could not save the motion.¦モーションを保存できませんでした。
+모션을 저장했어요. GIF 저장이나 내보내기를 누르거나 모션 보관함에서 다시 볼 수 있습니다.¦Motion saved. Press Save GIF or Export, or find it again in the Motion Library.¦モーションを保存しました。「GIFを保存」や「書き出し」を押すか、モーション保管庫でもう一度見られます。
+만들던 모션은 보관했어요. 모션 만들기를 누르면 이어서 할 수 있습니다.¦Your motion is kept. Press Create Motion to carry on.¦作成中のモーションは保管しました。「モーションを作成」を押すと続けられます。
+바꾸던 내용은 보관했어요. 이 모션을 다시 편집하면 이어서 할 수 있습니다.¦Your changes are kept. Edit this motion again to carry on.¦変更内容は保管しました。このモーションをもう一度編集すると続けられます。
+진행 중인 작업이 끝나면 모션을 볼 수 있어요.¦You can watch motions when the current work is done.¦進行中の作業が終わるとモーションを見られます。
+모션 파일이 없어요. 지웠거나 옮겼는지 확인하세요.¦The motion files are missing. Check whether they were deleted or moved.¦モーションファイルがありません。削除や移動をしていないか確認してください。
+눌러서 재생¦Click to play¦押して再生
+모션 이름 검색¦Search motions¦モーション名で検索
+고급 도구¦Advanced tools¦詳細ツール
+PSD2Live 프로젝트 안의 모션, 물리 굽기, 템플릿¦Motions in the PSD2Live project, baked physics, templates¦PSD2Liveプロジェクト内のモーション、物理演算のベイク、テンプレート
+＋ 새 모션 만들기¦＋ New motion¦＋ 新しいモーション
+그림 위에 마우스를 올리면 움직이고, 누르면 크게 재생합니다.¦Point at a picture to see it move. Click it to play it large.¦絵にマウスを重ねると動き、押すと大きく再生します。
+아직 만든 모션이 없어요. 새 모션 만들기를 누르거나 아래 기본 모션을 바꿔 보세요.¦No motions of your own yet. Press New motion, or change one of the built-in ones below.¦まだ作ったモーションがありません。「新しいモーション」を押すか、下の標準モーションを変えてみてください。
+일치하는 모션이 없습니다.¦No motion matches.¦一致するモーションがありません。
+내가 만든 모션¦My motions¦自分のモーション
+기본 모션¦Built-in motions¦標準モーション
+음성 립싱크¦Voice lip sync¦音声リップシンク
+음성이나 고급 도구로 만든 모션은 자세를 편집할 수 없어요.¦Motions made from a voice or with the advanced tools have no poses to edit.¦音声や詳細ツールで作ったモーションはポーズを編集できません。
+재생하고 GIF로 저장¦Play it and save a GIF¦再生してGIFに保存
+이름 변경, 복제, 삭제¦Rename, duplicate, delete¦名前の変更、複製、削除
+바꿔서 내 모션으로¦Make it mine¦変えて自分のものに
+이 움직임에서 시작해 자세를 바꿉니다. 기본 모션은 그대로 있습니다.¦Start from this movement and change the poses. The built-in motion stays as it is.¦この動きから始めてポーズを変えます。標準モーションはそのまま残ります。
+복제해서 편집¦Edit a copy¦複製して編集
+폴더 열기¦Open folder¦フォルダーを開く
+이름을 바꿨어요.¦Renamed.¦名前を変えました。
+저장이 끝난 뒤 삭제하세요.¦Delete it after saving has finished.¦保存が終わってから削除してください。
+모션 삭제¦Delete motion¦モーションの削除
+{=} 모션을 휴지통으로 옮길까요?¦Move the motion {} to the Recycle Bin?¦モーション「{}」をごみ箱に移動しますか？
+모션을 휴지통으로 옮겼어요.¦The motion is in the Recycle Bin.¦モーションをごみ箱に移動しました。
+모션을 옮기지 못했어요. 폴더나 파일을 연 프로그램을 닫고 다시 시도하세요.¦Could not move the motion. Close programs that have the folder or its files open and try again.¦モーションを移動できませんでした。フォルダーやファイルを開いているプログラムを閉じて、もう一度お試しください。
+이 모션 편집¦Edit this motion¦このモーションを編集
+한 번 {#}초¦{} s once¦1回 {}秒
+총 {#}초¦{} s in total¦合計 {}秒
+계속 반복¦repeats forever¦繰り返し続ける

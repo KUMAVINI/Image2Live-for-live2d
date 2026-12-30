@@ -229,6 +229,78 @@ class Button(Q.QPushButton):
             self.action=action
 
 
+class Picture(Q.QAbstractButton):
+    """A picture that works like a button and moves while the pointer is over it."""
+    def __init__(self,text,action,height):
+        super().__init__()
+        self.caption=tr(text)
+        self.action=action
+        self.image=None
+        self.frames=[]
+        self.at=0
+        self.chosen=False
+        self.entered=None
+        self.setFixedHeight(height)
+        self.setAccessibleName(self.caption)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.clicked.connect(lambda *_:self.action() if self.action else None)
+        self.timer=QtCore.QTimer(self)
+        self.timer.timeout.connect(self.advance)
+
+    def show_picture(self,image):
+        self.image=image
+        self.update()
+
+    def run(self,pause):
+        """Play the frames once all of them are here."""
+        if self.underMouse() and self.frames and all(f is not None for f in self.frames):
+            self.at=0
+            self.timer.start(pause)
+
+    def advance(self):
+        self.at=(self.at+1)%max(1,len(self.frames))
+        self.update()
+
+    def enterEvent(self,event):
+        super().enterEvent(event)
+        self.update()
+        if self.entered and self.isEnabled():
+            self.entered()
+        self.run(self.timer.interval() or 100)
+
+    def leaveEvent(self,event):
+        super().leaveEvent(event)
+        self.timer.stop()
+        self.update()
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform)
+        over=self.isEnabled() and (self.underMouse() or self.hasFocus())
+        p.setPen(line_pen(T.ACC if over or self.chosen else T.DOT,2 if over or self.chosen else 1))
+        p.setBrush(QtGui.QColor(T.STAGE))
+        p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(1,1,-1,-1),8,8)
+        room=QtCore.QRectF(self.rect()).adjusted(4,4,-4,-22 if self.caption else -4)
+        image=self.frames[self.at] if self.timer.isActive() and self.at<len(self.frames) else self.image
+        if not self.isEnabled():
+            p.setOpacity(.5)
+        if image is not None and not image.isNull():
+            size=image.size().scaled(room.size().toSize(),Qt.AspectRatioMode.KeepAspectRatio)
+            target=QtCore.QRectF(0,0,size.width(),size.height())
+            target.moveCenter(room.center())
+            p.drawImage(target,image)
+        else:
+            p.setPen(QtGui.QColor(T.DIM))
+            p.drawText(room,Qt.AlignmentFlag.AlignCenter,"▶")
+        if self.caption:
+            p.setPen(QtGui.QColor(T.ACC if over or self.chosen else T.FG))
+            line=QtCore.QRect(4,self.height()-22,self.width()-8,18)
+            p.drawText(line,Qt.AlignmentFlag.AlignCenter,self.fontMetrics().elidedText(self.caption,Qt.TextElideMode.ElideRight,line.width()))
+        p.end()
+
+
 def button(text,action=None,primary=False,small=False):
     return Button(text,action,primary,small)
 
@@ -725,10 +797,10 @@ class Stack(Q.QScrollArea):
 
 
 def layout(a):
-    import motion_lab as lab
+    import motion_studio
     import motion_ui
     import seams
-    from gallery import Gallery
+    from gallery import Gallery,Review
     from part_editor import open_editor, open_merge
     screen=a.screen().availableGeometry()
     a.setMinimumSize(985,650)
@@ -784,6 +856,8 @@ def layout(a):
     row(center,(a.info,1),button("배경 제거 / 모자",a.review_input),button("미리보기 배경",a.cycle))
     a.canvas=Stage(a)
     center.addWidget(a.canvas,1)
+    a.inspector=Review(a,center)
+    a.canvas.wheel=a.inspector.wheel
     a.player=button("▶   미리보기",a.preview)
     a.progress=Timeline(a)
     a.clock=label("","dim")
@@ -813,7 +887,7 @@ def layout(a):
         stack(a.guide.column,label(title,"accent"),label(detail,"dim",wrap=True))
     c.addWidget(a.guide)
     a.motion_panel=box()
-    a.compose=button("모션 만들기",lambda:a.with_model(lambda:lab.open_tool(a,lab.compose)),True)
+    a.compose=button("모션 만들기",lambda:a.with_model(lambda:motion_studio.open_studio(a)),True)
     a.director=button("WAV 립싱크",lambda:a.with_model(a.direct))
     row(a.motion_panel.column,(a.compose,1),(a.director,1))
     a.gallery=Gallery(a,a.motion_panel.column)

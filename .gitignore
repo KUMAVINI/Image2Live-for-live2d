@@ -16,6 +16,7 @@
 !/start.cmd
 !/install.cmd
 !/src/creation.py
+!/src/split_cache.py
 !/src/cutout.py
 !/src/matte.py
 !/src/background_ai.py
@@ -40,6 +41,10 @@
 !/src/scene_model.py
 !/src/motion_ui.py
 !/src/motion_lab.py
+!/src/motion_studio.py
+!/src/motion_library.py
+!/src/keyframes.py
+!/src/live.py
 !/src/playback.py
 !/src/gallery.py
 !/src/motion.py
@@ -85,6 +90,7 @@
 !/tests/test_studio.py
 !/tests/test_language.py
 !/tests/test_part_motion.py
+!/tests/test_motions.py
 !/tools/package.py
 !/tools/shortcut.ps1
 !/src/themes.py

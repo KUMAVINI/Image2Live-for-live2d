@@ -35,6 +35,48 @@ def moving(kind="turn",**values):
 
 
 class EngineTests(unittest.TestCase):
+    def test_frame_period_includes_parent_and_frame_alignment(self):
+        cfg=moving("bob",cycles=4)
+        self.assertEqual(pm.period(cfg,60),15)
+        self.assertEqual(pm.period(cfg,61),61)
+        cfg["groups"][0]["follow"]=2
+        cfg["groups"][1]["cycles"]=2
+        self.assertEqual(pm.period(cfg,60),30)
+        cfg["groups"][1]["cycles"]=1
+        self.assertEqual(pm.period(cfg,60),60)
+
+    def test_instant_loops_have_fixed_edges(self):
+        parts=[block("picture",(0,0,160,120),"red")]
+        for key in pm.PRESETS:
+            cfg=pm.preset(pm.settings(1),["picture"],key)
+            scene=pm.Scene((160,120),parts,pm.check(cfg,1))
+            moves=np.stack([scene.displacement(1,i/20) for i in range(21)])
+            self.assertTrue(np.array_equal(moves[0],moves[-1]),key)
+            self.assertGreater(np.ptp(moves,axis=0).max(),.1,key)
+            self.assertFalse(moves[:,[0,-1]].any())
+            self.assertFalse(moves[:,:,[0,-1]].any())
+
+    def test_split_cache_checks_outputs_and_never_shares_edits(self):
+        import split_cache as cache
+        with tempfile.TemporaryDirectory() as tmp:
+            old=Path(tmp)/"character-old"
+            new=Path(tmp)/"character-new"
+            (old/"input").mkdir(parents=True)
+            new.mkdir()
+            for name in cache.FILES:
+                (old/name).write_text("original")
+            (old/"character.lms").write_text("edit")
+            cache.remember(old,"one")
+            self.assertFalse(cache.restore(new,"two"))
+            (old/"input.psd").write_text("corrupt")
+            self.assertFalse(cache.restore(new,"one"))
+            self.assertEqual(list(new.iterdir()),[])
+            (old/"input.psd").write_text("original")
+            self.assertTrue(cache.restore(new,"one"))
+            self.assertFalse((new/"character.lms").exists())
+            (new/"input.psd").write_text("changed")
+            self.assertEqual((old/"input.psd").read_text(),"original")
+
     def test_fixed_parts_never_change(self):
         size,parts=figure()
         rest=layers.render(size,parts)
@@ -435,6 +477,13 @@ class PageTests(unittest.TestCase):
             self.app.parts_btn.click()
             review.assert_called_once_with(auto=True,parts_only=True)
         self.assertIsNone(panels.active(self.app))
+        with patch.object(panels,"ask",return_value="instant"):
+            self.app.parts_btn.click()
+        page=panels.active(self.app).motion_page
+        self.assertEqual(page.cfg["assign"],[1])
+        page.mood("beat")
+        self.assertEqual(page.group["kind"],"eight")
+        page.close()
 
     def test_finished_motion_continues_in_the_editor(self,settings):
         import motion_ui

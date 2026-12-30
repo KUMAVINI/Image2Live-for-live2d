@@ -40,6 +40,92 @@ def source_for(folder):
     return fixed if fixed.is_file() else folder/"character.psd"
 
 
+RIG_MARK="rig-v1.json"
+
+
+def rig_key(folder):
+    import hashlib
+    from seams import strength
+    from split_cache import digest
+    modules=("rigging","layers","mouth","limbs","motion","rig_project","seams","people","pixels","tidy")
+    spec=[VERSION,SHA,strength(folder),digest(folder/"character.psd"),
+          *[digest(Path(__file__).with_name(name+".py")) for name in modules]]
+    return hashlib.sha256(json.dumps(spec).encode()).hexdigest()
+
+
+def rig_files(folder):
+    # Do not carry backgrounds, source images or user edits into another work.
+    yield folder/"body.psd2live"
+    source=folder/"rig-source/character.psd"
+    if source.is_file():
+        yield source
+    for path in (folder/"Cubism").rglob("*"):
+        if path.is_file():
+            yield path
+
+
+def remember_rig(folder):
+    from split_cache import digest
+    try:
+        files={str(p.relative_to(folder)):digest(p) for p in rig_files(folder)}
+        (folder/RIG_MARK).write_text(json.dumps(dict(key=rig_key(folder),files=files)),"ascii")
+    except OSError:
+        pass
+
+
+def reuse_rig(folder):
+    """Restore a verified copy, publishing the Cubism folder last."""
+    import shutil,tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    from split_cache import digest
+    try:
+        key=rig_key(folder)
+        markers=list(folder.parent.glob("*/"+RIG_MARK))
+    except OSError:
+        return False
+    for marker in reversed(markers):
+        try:
+            old=marker.parent
+            if old==folder or old.resolve().parent!=folder.parent.resolve():
+                continue
+            record=json.loads(marker.read_text("ascii"))
+            if not isinstance(record,dict) or record.get("key")!=key:
+                continue
+            with tempfile.TemporaryDirectory(dir=folder,ignore_cleanup_errors=True) as tmp:
+                stage=Path(tmp)
+                base=old.resolve()
+                def copy(src):
+                    rel=src.relative_to(old)
+                    if str(rel) not in record["files"] or not src.resolve().is_relative_to(base):
+                        raise ValueError(rel)
+                    dst=stage/rel
+                    dst.parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(src,dst)
+                    return str(rel),digest(dst)
+                with ThreadPoolExecutor(8) as pool:
+                    files=dict(pool.map(copy,rig_files(old)))
+                if files!=record["files"]:
+                    continue
+                validate(stage/"Cubism","character")
+                (stage/RIG_MARK).write_text(json.dumps(record),"ascii")
+                names=[n for n in ("rig-source","body.psd2live",RIG_MARK,"Cubism") if (stage/n).exists()]
+                if any((folder/n).exists() for n in (*names,"rig-source")):
+                    return False
+                moved=[]
+                try:
+                    for name in names:
+                        (stage/name).rename(folder/name)
+                        moved.append(name)
+                except OSError:
+                    for name in reversed(moved):
+                        (folder/name).rename(stage/name)
+                    raise
+                return True
+        except (OSError,LookupError,ValueError,TypeError,RuntimeError,AttributeError):
+            continue
+    return False
+
+
 def convert(psd,out):
     cmd=[JAVA,"-Djava.awt.headless=true","--enable-native-access=ALL-UNNAMED",
          "-cp",str(ROOT/"app/*"),"io.github.psd2live.MainKt","--lang","en",
@@ -82,7 +168,7 @@ def convert(psd,out):
             src=Path(tmp)/"rig-source"
             src.mkdir()
             layers.save(src/psd.name,size,mapped)
-        hood=any(p.name=="headwear hood" for p in mapped)
+        hood=layers.occluded(mapped)
         if hood:
             cmd.append("--no-see-through")
         # The version with more motions takes longer, so it is made at the same time.
@@ -120,6 +206,8 @@ def convert(psd,out):
             print("Kept the model without more motions:",exc,flush=True)
     import motion
     motion.drop_blink(out)
+    if (out.parent/"body.psd2live").is_file() and psd==out.parent/"character.psd":
+        remember_rig(out.parent)
 
 
 def validate(out,stem):
@@ -127,9 +215,10 @@ def validate(out,stem):
     files=[stem+".cmo3",refs["Moc"],refs["Physics"],*refs["Textures"]]
     files.extend(e["File"] for e in refs.get("Expressions",[]))
     files.extend(m["File"] for group in refs.get("Motions",{}).values() for m in group)
+    base=out.resolve()
     for name in files:
         p=(out/name).resolve()
-        if not p.is_relative_to(out.resolve()) or not p.is_file() or not p.stat().st_size:
+        if not p.is_relative_to(base) or not p.is_file() or not p.stat().st_size:
             raise ValueError("Incomplete Cubism export: "+name)
     with (out/refs["Moc"]).open("rb") as f:
         if f.read(4)!=b"MOC3":

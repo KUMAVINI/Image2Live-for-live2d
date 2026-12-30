@@ -45,6 +45,44 @@ class TidyTests(unittest.TestCase):
             self.assertIsNone(Image.fromarray(np.abs(np.asarray(layers.render(SIZE,result)).astype(int)
                                                      -np.asarray(original)).astype("uint8")).convert("RGB").getbbox())
 
+    def test_solid_cheek_with_duplicate_finger(self):
+        _,parts=self.scene()
+        hand=(240,90,80,255)
+        parts[1]=part("handwear",hand,(118,140,142,230))
+        parts[3]=part("mouth",(250,215,200,255),(110,92,150,139),(118,140,142,159))
+        draw=ImageDraw.Draw(parts[3].image)
+        draw.rectangle((112,120,148,130),fill=(140,30,45,255))
+        draw.rectangle((118,140,142,159),fill=hand)
+        original=layers.render(SIZE,parts)
+        fixed=tidy.rejoin_hands(original,parts)
+        self.assertEqual(fixed[4].name,"handwear")
+        self.assertEqual(tidy.canvas(fixed[3],SIZE)[148,130,3],0)
+        self.assertEqual(layers.render(SIZE,fixed).tobytes(),original.tobytes())
+        rig=layers.rig_parts(fixed)
+        self.assertEqual([p.name for p in rig[3:5]],["mouth_open","mouth_close"])
+        for lip in rig[3:5]:
+            self.assertLessEqual(lip.y+lip.image.height,140)
+        self.assertEqual(layers.render(SIZE,rig[:3]+rig[4:]).tobytes(),original.tobytes())
+        parts[1]=part("handwear","blue",(118,140,142,230))
+        self.assertEqual(len(tidy.rejoin_hands(original,parts)),len(parts))
+
+    def test_bangs_occlude_one_iris(self):
+        eye=part("right irides B","red",(100,70,128,98))
+        hair=part("front hair","blue",(95,60,130,100))
+        self.assertTrue(layers.occluded([eye,hair]))
+        self.assertFalse(layers.occluded([hair,eye]))
+        hair.opacity=100
+        self.assertFalse(layers.occluded([eye,hair]))
+
+    def test_no_extrusion_into_inner_corner(self):
+        import seams
+        body=part("topwear","black",(10,40,180,55),(10,55,30,180))
+        face=part("face","white",(20,40,180,180))
+        result=seams.pad_hidden(SIZE,[body,face],8)
+        alpha=tidy.canvas(result[0],SIZE)[:,:,3]
+        self.assertEqual(alpha[57,80],255)
+        self.assertEqual(alpha[58,80],0)
+
     def test_normal_mouth_is_unchanged(self):
         original,parts=self.scene()
         parts[3]=part("mouth",(190,50,60,255),(110,110,150,120))

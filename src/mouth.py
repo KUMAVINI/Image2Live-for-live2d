@@ -82,6 +82,62 @@ def opened(part):
     return layers.Part(OPEN,image,round(part.x+(left+right)/2-size[0]/2),round(y))
 
 
+def isolate(part):
+    """Recover a thin smile surrounded by an almost uniform patch of cheek."""
+    data=np.array(part.image.convert("RGBA"))
+    solid=data[...,3]>192
+    if solid.sum()<64:
+        return None
+    tone=data[...,:3].mean(2)
+    low,base,high=np.percentile(tone[solid],[12,50,88])
+    if high-low>10 or base<100:
+        return None
+    # Accept only a central, narrow stroke with substantial clear space above
+    # and below. A shaded, open or multi-line mouth uses the old path.
+    data[...,3]=np.minimum(data[...,3],np.clip((base-9-tone)*30,0,255))
+    ink=Image.fromarray(data)
+    box=ink.getbbox()
+    if not box:
+        return None
+    l,t,r,b=box
+    if t<.12*ink.height or b>.88*ink.height or r-l<.42*ink.width or b-t>.5*(r-l):
+        return None
+    stroke=layers.Part(part.name,ink.crop(box),part.x+l,part.y+t)
+    return stroke if line(stroke) is not None else None
+
+
+def smile_pair(part,hand):
+    """Keep the illustrated resting smile when the chin touches a hand."""
+    data=np.array(part.image)
+    solid=data[...,3]>192
+    if solid.sum()<64 or not part.y<hand.y<part.y+part.image.height:
+        return None
+    tone=data[...,:3].mean(2)
+    base=np.median(tone[solid])
+    if base<110:
+        return None
+    ink=solid & (tone<base-36)
+    ink[hand.y-part.y:]=False
+    rows=np.flatnonzero(ink.sum(1)>=max(2,.04*part.image.width))
+    for group in reversed(np.split(rows,np.flatnonzero(np.diff(rows)>3)+1)):
+        if len(group)<4:
+            continue
+        y,b=int(group[0]),int(group[-1])+1
+        xs=np.flatnonzero(ink[y:b].any(0))
+        width=int(xs[-1]-xs[0]+1)
+        if width<.55*part.image.width or not .10*width<b-y<.65*width:
+            continue
+        pad=max(2,round(.04*width))
+        y=max(0,y-pad)
+        b=min(hand.y-part.y,b+pad)
+        patch=part.image.crop((0,y,part.image.width,b))
+        extra=max(1,round(.18*patch.height))
+        more=patch.resize((patch.width,patch.height+extra),Image.Resampling.LANCZOS)
+        return [layers.Part(OPEN,more,part.x,part.y+y-extra),
+                layers.Part(SHUT,patch,part.x,part.y+y)]
+    return None
+
+
 def pair(parts):
     """The parts with an open and a closed mouth, when one closed mouth is drawn."""
     own=[i for i,p in enumerate(parts) if p.name.strip().lower() in NAMES]
@@ -89,6 +145,23 @@ def pair(parts):
         return parts
     i=own[0]
     mouth=parts[i]
+    if mouth.visible and mouth.opacity==255 and i+1<len(parts):
+        hand=parts[i+1]
+        if hand.name=="handwear" and hand.visible and hand.x<mouth.x+mouth.image.width and mouth.x<hand.x+hand.image.width:
+            pair_layers=smile_pair(mouth,hand)
+            if pair_layers:
+                return [*parts[:i],*pair_layers,*parts[i+1:]]
+    if mouth.visible and mouth.opacity==255 and line(mouth) is None:
+        stroke=isolate(mouth)
+        if stroke is not None:
+            # Do not expose transparency if the face has a hole under the mouth.
+            for face in parts[:i]:
+                if face.name.strip().lower() in ("face","얼굴") and face.visible and face.opacity==255:
+                    x,y=mouth.x-face.x,mouth.y-face.y
+                    below=face.image.getchannel("A").crop((x,y,x+mouth.image.width,y+mouth.image.height))
+                    if below.getextrema()[0]>=248:
+                        mouth=stroke
+                        break
     other=opened(mouth) if mouth.visible and mouth.opacity==255 else None
     if other is None:
         return parts

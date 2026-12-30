@@ -47,7 +47,7 @@ def separate(config, source, dest,headwear=False):
     if config.get("managed"):
         env["HF_HUB_OFFLINE"]="1"
         cmd[cmd.index("--resolution")+1]="1024"
-        cmd.extend(["--no_group_offload"])
+        cmd.extend(["--num_inference_steps","30","--no_group_offload"])
         cmd.insert(1,str(Path(__file__).with_name("separation.py")))
         for key in engine.MODELS:
             cmd.extend(["--repo_id_"+key,str(engine.BASE/key)])

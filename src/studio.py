@@ -41,6 +41,7 @@ import panels as mb
 import external
 import rigging
 import layers
+import live
 import motion
 from activity import Activity,stop_job
 from creation import Creation, restore_hood
@@ -86,7 +87,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.past, self.future = [], []
         self.keys={"Ctrl+,":self.setup,"Ctrl+o":self.load,"Ctrl+s":lambda:self.export("lms"),
                    "Ctrl+z":self.undo,"Ctrl+y":self.redo,"Ctrl+Shift+z":self.redo,
-                   "Ctrl+e":self.exports,"Space":self.preview,"Delete":self.remove}
+                   "Ctrl+e":self.exports,"Space":self.preview,"Delete":self.remove,
+                   "[":lambda:self.inspector.step(-1),"]":lambda:self.inspector.step(1)}
         layout(self)
         self.activity=Activity(self)
         self.update_tools()
@@ -240,6 +242,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return b
         d.content.addWidget(label("현재 작업 저장",big=True))
         choice("GIF   ·   배경과 반복 포함",lambda:self.export("gif"),True).setEnabled(bool(self.frames))
+        if self.frames:
+            choice("PNG   ·   현재 프레임 전체",lambda:self.export("frame"))
         choice("PNG   ·   기본 자세",lambda:self.export("png"))
         choice("PSD   ·   파츠 레이어",lambda:self.export("psd"))
         d.content.addSpacing(12)
@@ -254,7 +258,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
         d.content.addStretch(1)
 
     def reset(self,size,parts,title,plate=None):
+        self.inspector.reset()
         self.stop_previews()
+        live.close(self)
         self.made=None  # The folder that the parts came from.
         self.seam_base=None
         self.sealed_copy=self.rigged_copy=self.composite=self.sending=None
@@ -335,6 +341,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.note("미리보기 배경은 저장되지 않아요. 결과물에 배경을 넣으려면 상단의 배경 합성을 누르세요.")
 
     def timeline(self):
+        self.inspector.timeline()
         self.clock.setText(f"{(self.phase or 0)*self.duration:.2f} / {self.duration:.2f} s" if self.frames else "")
         self.progress.update()
 
@@ -401,7 +408,10 @@ class Studio(Playback,Creation,Q.QMainWindow):
                 return
         else:
             im=self.still(self.scale*ratio)
-        if self.plate is not None:
+        if self.plate is not None and self.frames and self.inspector.zoom>1:
+            plate=self.plate.resize(im.size,Image.Resampling.BILINEAR,box=self.inspector.bounds(self.plate.size))
+            im=Image.alpha_composite(plate,im)
+        elif self.plate is not None:
             if self.plate_cache is None or self.plate_cache.size!=im.size:
                 self.plate_cache=self.plate.resize(im.size,Image.Resampling.LANCZOS)
             im=Image.alpha_composite(self.plate_cache,im)
@@ -418,8 +428,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if self.activity.active:
             return
         if self.frames:
-            self.edit_view()
-            self.note("파츠 편집으로 바꿨어요. 파츠를 끌어 옮기거나 미리보기를 눌러 모션을 다시 재생하세요.")
+            self.inspector.anchor=e.x,e.y,self.inspector.center
             return
         u=(e.x-self.sprite[0])/self.scale
         v=(e.y-self.sprite[1])/self.scale
@@ -434,6 +443,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.draw()
 
     def drag(self,e):
+        if self.frames and self.inspector.anchor:
+            self.inspector.pan(e)
+            return
         if not self.drag_at:
             return
         x,y,a,b,moving=self.drag_at
@@ -450,6 +462,12 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.draw()
 
     def end_drag(self,e):
+        if self.frames and self.inspector.anchor:
+            x,y,_=self.inspector.anchor
+            self.inspector.anchor=None
+            if abs(x-e.x)+abs(y-e.y)<4:
+                self.preview()
+            return
         moved=self.drag_at and self.drag_at[4]
         self.drag_at=None
         if moved:
@@ -515,6 +533,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
     def shutdown(self):
         self.quitting=True
         self.stop_previews()
+        live.close(self)
         self.activity.hide()
         self.play=False
         if self.timer:
@@ -622,9 +641,16 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if self.saving:
             self.note("GIF 저장이 진행 중입니다.")
             return
-        if kind=="gif" and not self.frames:
+        if kind in ("gif","frame") and not self.frames:
             self.note("먼저 모션을 만들어 재생하세요.")
             return
+        frame=None
+        if kind=="frame":
+            if self.play:
+                self.preview()
+            index=self.inspector.position()
+            frame=self.frames[index]
+            kind="png"
         if kind=="gif" and self.clip!="parts" and self.rig_version!=self.version and not prompt(
                 self,"이전 리깅 결과 저장","최근 파츠 수정은 이 GIF에 반영되지 않아요. 이전 모션을 저장할까요?",accept="저장"):
             return
@@ -635,7 +661,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return
         known=self.project or self.source
         stem=Path(known).stem if known else "character"
-        if kind!="lms" and self.source and self.source.suffix.lower()=="."+kind and stem==self.source.stem:
+        if frame:
+            stem+=f"-{self.clip}-{index+1:04d}"
+        elif kind!="lms" and self.source and self.source.suffix.lower()=="."+kind and stem==self.source.stem:
             stem+="-edit"
         folder=self.project.parent if kind=="lms" and self.project else self.folder
         path = mb.save_file(self,"프로젝트 저장" if kind=="lms" else kind.upper()+" 저장",
@@ -643,7 +671,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if not path:
             return
         dest = Path(path)
-        if dest.suffix.lower() != "."+kind or (kind!="lms" and dest in (self.origin,self.source)):
+        if dest.suffix.lower() != "."+kind or (kind!="lms" and dest in (self.origin,self.source)) or (frame and dest in self.frames):
             mb.showwarning("저장 위치 확인",f".{kind} 확장자를 쓰고 원본과 다른 파일명을 선택하세요.",parent=self)
             return
         if kind=="gif":
@@ -661,6 +689,13 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return
         size,parts,plate,version=self.size,self.parts,self.plate,self.version
         def write():
+            if frame:
+                with Image.open(frame) as im:
+                    full=im.convert("RGBA")
+                if plate is not None:
+                    full=Image.alpha_composite(plate.convert("RGBA").resize(full.size,Image.Resampling.LANCZOS),full)
+                self.write_file(dest,full.size,[layers.Part("frame",full)])
+                return
             rows=self.sealed() if kind=="png" else parts
             if plate is not None and kind in ("png","psd"):
                 rows=[layers.Part("background",plate),*rows]

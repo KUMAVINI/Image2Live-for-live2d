@@ -25,7 +25,8 @@ NATIVE={"headtilt":"HeadTilt","sway":"Sway","idlecute":"IdleCute","shy":"Shy",
         "wave":"Wave","cheer":"Cheer","crouch":"Crouch","weightshift":"WeightShift","legkick":"LegKick"}
 BASIC={"idle":"Idle","blink":"Blink","nod":"Nod","shake":"Shake","talk":"Talk"}
 # Motions of this app. Its talking replaces the one of PSD2Live, in which only the mouth moves.
-OWN={**NATIVE,"talk":"Talk"}
+PERFORMANCE={"listen":"Listen","wink":"Wink","startle":"Startle","giggle":"Giggle","ponder":"Ponder","drowse":"Drowse","search":"Search","thanks":"Thanks"}
+OWN={**NATIVE,"talk":"Talk",**PERFORMANCE}
 ARMS=("wave","cheer")
 LEGS=("crouch","weightshift","legkick")
 ANYONE=("headtilt","sway","idlecute","shy")
@@ -36,6 +37,67 @@ FADE=1.
 # Seconds, whether it repeats, blinks, and key poses (time, value) for each parameter.
 # The eyes lead, the head follows, then the body and at last the arms. Small and never quite still.
 ACTING={
+    "listen":(4.2,False,(.42,2.95),dict(
+        EyeBallX=((0,0),(.23,.32),(.65,.12),(1.03,0),(3.5,0)),
+        AngleX=((0,0),(.68,6),(1.3,4),(2.7,3),(3.9,0)),
+        AngleZ=((0,0),(.92,-5),(2.4,-4),(3.7,0)),
+        AngleY=((0,0),(.9,3),(1.35,-7),(1.73,1),(2.05,-4),(2.42,1),(3.9,0)),
+        Brow=((0,0),(.67,.32),(1.4,.08),(2,.25),(3,0)),
+        MouthForm=((0,0),(1.1,.25),(2.3,.6),(3.92,0)))),
+    "wink":(3.,False,(2.25,),dict(
+        AngleX=((0,0),(.5,-3),(1.04,7),(1.4,5.6),(2.5,0)),
+        AngleZ=((0,0),(.48,2),(1.,-9),(1.36,-7.3),(1.7,-8),(2.58,0)),
+        AngleY=((0,0),(.6,2),(1.1,-3.5),(1.62,1.5),(2.8,0)),
+        LeftLid=((0,1),(.76,1),(.9,0),(1.29,0),(1.56,1),(3,1)),
+        RightLid=((0,1),(.8,1),(1.1,.88),(1.5,1),(3,1)),
+        BrowRY=((0,0),(.86,.36),(1.6,.13),(2,0)),
+        MouthForm=((0,0),(.94,.85),(1.8,.7),(2.8,0)),
+        Cheek=((0,0),(1.2,.32),(2.6,0)),Smile=((0,0),(1,.52),(1.7,.28),(2.5,0)))),
+    "startle":(3.5,False,(.4,1.66,2.07),dict(
+        EyeBallX=((0,0),(.24,-.48),(.6,-.32),(1.1,-.28),(1.32,.09),(2.4,0)),
+        AngleX=((0,0),(.26,1),(.66,-10),(1,-7),(1.48,-8),(2.45,2),(3.3,0)),
+        AngleY=((0,0),(.34,-3),(.62,9),(.94,5),(1.5,6),(2.34,-3),(3.32,0)),
+        AngleZ=((0,0),(.72,5),(1,3),(1.88,4),(3.14,0)),
+        Brow=((0,0),(.31,-.22),(.6,.85),(1.41,.56),(2.41,-.2),(3.3,0)),
+        MouthOpenY=((0,0),(.48,0),(.72,.55),(1.2,.32),(1.64,.3),(2,0)),
+        MouthForm=((0,0),(.57,-.46),(1.5,-.32),(2.82,0)))),
+    "giggle":(3.8,False,(.38,2.92),dict(
+        AngleY=((0,0),(.73,4),(1.08,-6),(1.36,2),(1.63,-5),(1.9,1),(2.35,-2),(3.65,0)),
+        AngleZ=((0,0),(.78,4),(1.65,6.8),(2.2,5),(3.5,0)),
+        Lid=((0,1),(.73,.9),(.99,.08),(1.81,.05),(2.34,.84),(2.7,1)),
+        Smile=((0,0),(.9,.9),(1.86,1),(2.85,.36),(3.6,0)),
+        MouthForm=((0,0),(.78,.88),(2,.84),(3,.55),(3.65,0)),
+        MouthOpenY=((0,0),(.69,0),(.95,.58),(1.22,.11),(1.5,.47),(1.87,.1),(2.15,.25),(2.54,0)),
+        Cheek=((0,0),(1.5,.3),(3.6,0)))),
+    "ponder":(5.,False,(.58,3.12),dict(
+        EyeBallX=((0,0),(.3,.42),(1.8,.33),(2.06,.08),(2.78,.1),(3.06,0)),
+        EyeBallY=((0,0),(.34,.38),(2.7,.25),(3.18,0)),
+        AngleX=((0,0),(1.12,7),(2.82,5),(3.49,-2),(4.8,0)),
+        AngleZ=((0,0),(1.3,-7),(2.93,-8),(3.78,2),(4.8,0)),
+        AngleY=((0,0),(1.28,3),(2.7,1),(3.06,-3),(3.48,6),(4.11,2),(4.8,0)),
+        BrowLY=((0,0),(.9,.48),(2.95,.26),(3.5,.6),(4.5,0)),
+        BrowRY=((0,0),(1.15,-.2),(2.9,-.09),(3.55,.49),(4.5,0)),
+        MouthForm=((0,0),(1,-.28),(3,-.12),(3.65,.6),(4.9,0)))),
+    "drowse":(5.6,False,(4.24,4.65),dict(
+        Lid=((0,1),(.72,.48),(1.06,.81),(1.94,.29),(2.26,.52),(2.96,0),(3.59,0),(3.78,1),(5.6,1)),
+        AngleZ=((0,0),(1.9,-3),(3.38,-8),(3.92,2),(4.37,-1),(5.46,0)),
+        AngleY=((0,0),(.82,-4),(1.2,-1),(2.1,-6),(2.42,-4),(3.41,-13),(3.62,-12),(3.95,5),(4.3,-2),(5.4,0)),
+        Brow=((0,0),(2.95,-.24),(3.6,-.14),(3.92,.61),(5.2,0)),
+        EyeBallY=((0,0),(1.5,-.27),(3.44,-.3),(3.87,.12),(4.52,0)))),
+    "search":(4.6,False,(1.68,3.59),dict(
+        EyeBallX=((0,0),(.16,0),(.32,-.59),(.8,-.21),(1.4,-.26),(1.65,.56),(2.26,.23),(2.9,.29),(3.17,0)),
+        EyeBallY=((0,0),(.34,.12),(1.36,.08),(1.65,-.22),(2.86,-.11),(3.2,0)),
+        AngleX=((0,0),(.24,0),(.86,-11),(1.27,-9),(1.57,-9),(2.31,12),(2.72,10),(3.14,10),(3.91,-1),(4.5,0)),
+        AngleY=((0,0),(.8,3),(1.7,-1),(2.45,-4),(3.67,1),(4.5,0)),
+        AngleZ=((0,0),(1.1,3),(2.45,-5),(3.06,-4),(4.3,0)),
+        Brow=((0,0),(.56,.27),(1.7,0),(2.38,.39),(3.8,0)))),
+    "thanks":(4.,False,(3.42,),dict(
+        Lid=((0,1),(.67,1),(.94,0),(2.22,0),(2.61,1),(4,1)),
+        AngleY=((0,0),(.54,2),(1.43,-14),(1.98,-13),(2.85,2),(3.8,0)),
+        AngleZ=((0,0),(.46,-2),(1.52,.6),(2.27,0),(2.99,-3),(3.87,0)),
+        BodyAngleY=((0,0),(.67,1),(1.61,-6),(2.11,-5),(3.08,.7),(3.81,0)),
+        Smile=((0,0),(.71,.66),(2.45,.72),(3.9,0)),
+        MouthForm=((0,0),(.59,.73),(2.61,.66),(3.85,0)))),
     # Not marked as repeating, or PSD2Live files it with the idle motions.
     "talk":(6.,False,(.9,2.75,4.7),dict(
         # Two sentences. The mouth shuts between words, the head stresses some of them.
@@ -148,7 +210,7 @@ def ease(poses,seconds,times):
     return ((1+2*u)*(1-u)**2*v[i]+u*(1-u)**2*h*tangent[i]+u*u*(3-2*u)*v[i+1]+u*u*(u-1)*h*tangent[i+1])
 
 
-def gesture(key,known=None,hop=1.):
+def gesture(key,known=None,hop=1.,hood=False):
     """A motion clip of this app. `known` limits it to parameters the model has."""
     if key=="idlecute":
         # Repeats without a seam, so it is made of whole waves.
@@ -166,8 +228,22 @@ def gesture(key,known=None,hop=1.):
         lid=np.ones(len(times))
     else:
         seconds,loop,blinks,poses=ACTING[key]
-        times=np.arange(round(seconds*20)+1)/20
+        hz=30 if key in PERFORMANCE else 20
+        times=np.arange(round(seconds*hz)+1)/hz
         curves={name:ease(p,seconds,times) for name,p in poses.items()}
+        if key in PERFORMANCE:
+            # Keep the lining down behind the collar. Large rolls reveal its
+            # hidden lower edge on hooded portraits.
+            if hood:
+                for axis,gain in (("AngleZ",.42),("AngleX",.63)):
+                    if axis in curves:
+                        curves[axis]*=gain
+            # The torso settles after the head. Hair uses the rig's physics.
+            for axis,gain,lag in (("X",.32,.16),("Y",.29,.12),("Z",.34,.19)):
+                primary="Angle"+axis
+                if primary in curves and "Body"+primary not in curves:
+                    q=np.maximum(0,times-lag)*seconds/(seconds-lag)
+                    curves["Body"+primary]=np.interp(q,times,curves[primary])*gain
         lid=curves.pop("Lid",np.ones(len(times)))
         if "SkelHop" in curves:
             curves["SkelHop"]=curves["SkelHop"]*hop
@@ -176,11 +252,12 @@ def gesture(key,known=None,hop=1.):
         curves["Breath"]=(.5-.5*np.cos(2*np.pi*times*round(seconds/2.6)/seconds))
         for name,size,rate,lag in (("AngleX",.7,.37,.1),("AngleZ",.6,.29,.4),("BodyAngleX",.5,.31,.7)):
             curves[name]=curves.get(name,0)+calm*size*np.sin(2*np.pi*(rate*times+lag))
+    lids=(curves.pop("LeftLid",lid),curves.pop("RightLid",lid))
     values={}
     for name,line in curves.items():
         for full in dict(Smile=("EyeLSmile","EyeRSmile"),Brow=("BrowLY","BrowRY")).get(name,(name,)):
             values["Param"+full]=[(float(t),float(v)) for t,v in zip(times,line)]
-    for full,late in (("ParamEyeLOpen",0.),("ParamEyeROpen",.02)):
+    for full,late,lid in (("ParamEyeLOpen",0.,lids[0]),("ParamEyeROpen",.02,lids[1])):
         # Lids fall fast and rise slower.
         points={round(float(t),3):float(v) for t,v in zip(times,lid)}
         for b in blinks:
@@ -539,12 +616,44 @@ def elbow(part,size,bone):
     return result
 
 
+def drawn_smile(rows):
+    """Only the matching, bottom-aligned crops made by mouth.smile_pair."""
+    for a,b,c in zip(rows,rows[1:],rows[2:]):
+        if (a[0],b[0],c[0])!=("mouth_open","mouth_close","handwear"):
+            continue
+        extra=max(1,round(.18*b[3][1]))
+        if (a[1]==b[1] and a[2]+extra==b[2] and a[3]==(b[3][0],b[3][1]+extra)
+                and b[2]+b[3][1]<=c[2]):
+            return True
+    return False
+
+
+def preserve_smile(server):
+    """Blend geometry only. Leave the native lip visibility and timing intact."""
+    target="mesh:ArtMeshMouthOpen"
+    axes=server.call("workspace_inspect",scope="objects",target=target)["axes"]
+    if set(axes)!={"ParamMouthForm","ParamMouthOpenY","ParamMouthPressLipOpen"}:
+        return
+    if 1 not in axes["ParamMouthOpenY"] or 0 not in axes["ParamMouthPressLipOpen"]:
+        return
+    changes=[]
+    for form in axes["ParamMouthForm"]:
+        full=dict(ParamMouthForm=form,ParamMouthOpenY=1,ParamMouthPressLipOpen=0)
+        for value in axes["ParamMouthOpenY"]:
+            if 0<=value<1:
+                changes.append({"target":target,"op":"paste","from":full,"ratio":.72,
+                                "key":full|dict(ParamMouthOpenY=value),"channels":["geometry"]})
+    if changes:
+        server.edit("keyform_apply",changes=changes)
+
+
 def begin(server,source,percent,hood):
     """Import a PSD with the settings of the finished model, in place of what the server had loaded."""
     source=Path(source).resolve()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         parts=[]
-        if any(row[0]==people.NAME for row in layers.outline(source)[1]):
+        rows=layers.outline(source)[1]
+        if any(row[0]==people.NAME for row in rows):
             size,parts=layers.read(source)
             source=Path(tmp)/source.name
             layers.save(source,size,[p for p in parts if p.name!=people.NAME])
@@ -556,6 +665,11 @@ def begin(server,source,percent,hood):
         for entry in server.call("modifier_stack")["entries"]:
             if entry["type"] in ("eye.see-through","brow.see-through") and entry["enabled"]:
                 server.edit("modifier_enable",id=entry["id"],enabled=False)
+    if drawn_smile(rows):
+        try:
+            preserve_smile(server)
+        except (LookupError,RuntimeError) as exc:
+            print("Kept the fitted mouth:",exc,flush=True)
 
 
 def still(server,parts,file):
@@ -634,6 +748,7 @@ def put(server,clips,share=100):
     for name in [n for n in clips if n not in done]:
         try:
             clip=dict(clips[name])
+            clip.pop("file",None)
             clip["id"]=next((c["id"] for c in server.call("motion_list").get("clips",[]) if c["name"]==name),clip["id"])
             server.edit("motion_put",clip=clip)
             done.append(name)
@@ -697,7 +812,7 @@ def assemble(server,tmp,source,percent=100,hood=False,wanted=None,skip=(),share=
     joints=bones if len(halves)==2 and all(halves.values()) else None
     top=min((p.y for p in parts if p.visible),default=0)
     def fill(arms,legs,settings=(),joints=None):
-        return build(server,size,top,wanted,skip,arms,legs,settings,joints,share)
+        return build(server,size,top,wanted,skip,arms,legs,settings,joints,share,hood)
     for joints in (joints,None) if joints else (None,):
         if not moves and not joints:
             break
@@ -719,7 +834,7 @@ def assemble(server,tmp,source,percent=100,hood=False,wanted=None,skip=(),share=
     return fill(arms,legs and "bottomwear" not in names)
 
 
-def build(server,size,top,wanted,skip,arms,legs,settings,joints,share):
+def build(server,size,top,wanted,skip,arms,legs,settings,joints,share,hood=False):
     """Joints and motions for the loaded model."""
     server.edit("settings_update",changes=dict(atlasSize=2048))
     bones={}
@@ -741,7 +856,7 @@ def build(server,size,top,wanted,skip,arms,legs,settings,joints,share):
         cloth(server,settings)
     known=parameters(server)
     keys=[key for key in OWN if not (wanted is not None and key not in wanted or key in skip or key in ARMS and not arms or key in LEGS and not legs)]
-    done=put(server,[gesture(key,known,bounce(bones,size,top)) for key in keys],share)
+    done=put(server,[gesture(key,known,bounce(bones,size,top),hood) for key in keys],share)
     return [key for key in keys if OWN[key] in done]
 
 
@@ -864,7 +979,7 @@ def project_for(folder):
 
 def clip_name(source,clip):
     """A project lists its motions by name, a PSD by key."""
-    return {**BASIC,**NATIVE}.get(clip,clip) if Path(source).suffix.lower()==".psd2live" else clip
+    return {**BASIC,**OWN}.get(clip,clip) if Path(source).suffix.lower()==".psd2live" else clip
 
 
 def render(source,clip,dest,percent,fps):

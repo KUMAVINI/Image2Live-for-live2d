@@ -132,8 +132,23 @@ class Previews:
 
     def together(self,source,pool):
         """Draw the motions of one PSD with one server."""
+        if source.suffix.lower()==".psd2live":
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, rig_project.Server(Path(tmp)/"store") as server:
+                self.server=server
+                try:
+                    server.refresh()
+                    server.edit("project_open",path=str(source.resolve()))
+                    while (job:=self.next(source)):
+                        key,_,folder=job
+                        self.clear(folder)
+                        limbs.export(server,"png-sequence",folder,size=PREVIEW,fps=FPS,clip=limbs.clip_name(source,key))
+                        self.done(job,pool)
+                finally:
+                    self.server=None
+            return
         names=[row[0].strip().lower() for row in layers.outline(source)[1]]
-        hood="headwear hood" in names or "hood back" in names
+        hood="headwear hood" in names or "hood back" in names or (
+            "front hair" in names and layers.occluded(layers.read(source)[1]))
         apart=any(limbs.sided(names))
         plain,ready=False,set()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, rig_project.Server(Path(tmp)/"store") as server:

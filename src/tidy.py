@@ -116,8 +116,26 @@ def rejoin_hands(original,parts):
                 piece=np.isin(labels,low)
                 keep=np.isin(labels,rest)
                 break
+        q,body=under
         if piece is None:
-            continue
+            # Sometimes the separator paints one solid cheek patch, but
+            # also leaves the fingertip intact on the hand underneath.
+            if q.name.strip().lower()!="handwear" or parts.index(q)>=parts.index(face):
+                continue
+            labels,_=regions((body[:,:,3]>128)&mask)
+            ids,counts=np.unique(labels[last,xs],return_counts=True)
+            chosen=ids[counts.argmax()]
+            if not chosen or counts.max()<.65*len(xs):
+                continue
+            common=labels==chosen
+            top=np.flatnonzero(common.any(1))[0]
+            if top<rows[0]+.4*(last-rows[0]) or last-top<6*scale:
+                continue
+            match=np.abs(body[common,:3].astype(int)-color[common]).max(1)<40
+            if match.mean()<.7 or not (solid & common).any():
+                continue
+            piece=grow(common,max(1,round(scale))) & (data[:,:,3]>0)
+            keep=(data[:,:,3]>0)&~piece
         covered=data[:,:,3]>0
         while True:
             a=grow(piece) & covered & ~keep & ~piece
@@ -126,7 +144,6 @@ def rejoin_hands(original,parts):
                 break
             piece|=a
             keep|=b
-        q,body=under
         exposed=body[:,:,3]>=250
         for other in parts[parts.index(q)+1:]:
             if other.visible and other.opacity:

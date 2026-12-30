@@ -88,7 +88,11 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
             cover=(above>=250)|((above>0)&inner)
             data=np.array(ImageOps.expand(p.image,reach))
             ring=wider(data[:,:,3]>0,crack) if crack else np.zeros(cover.shape,bool)
-            cover&=(np.asarray(still.crop(box))>=250)|ring
+            # The bounding rectangle only limits growth at the four outer
+            # edges. Also bound inward corners (fingers, neckline, hair).
+            # Otherwise the extra propagation passes extrude dark outlines.
+            within=wider(data[:,:,3]>0,reach) if reach!=crack else ring
+            cover&=((np.asarray(still.crop(box))>=250)&within)|ring
             if cover.any():
                 filled=data[:,:,3]>192
                 soft=cover & filled & (data[:,:,3]<255)
