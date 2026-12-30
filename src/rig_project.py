@@ -18,18 +18,30 @@ import rigging
 NAME="adjusted.psd2live"
 
 
+def hides(source):
+    """Whether the hair or a hood covers an eye, as the model has it.
+
+    A preview copy may have its irises merged into the whites, so the layers of the model decide for it."""
+    import layers
+    source=Path(source)
+    if source.parent.parent.name=="previews":
+        source=rigging.source_for(source.parents[2])
+    names=[row[0].strip().lower() for row in layers.outline(source)[1]]
+    return ("hood back" in names or "headwear hood" in names or
+            "front hair" in names and layers.occluded(layers.read(source)[1]))
+
+
 def changes(folder,source,percent=None):
     """The settings that differ from PSD2Live's defaults. They match rigging.convert.
 
     percent takes the place of the movement range saved with the model."""
-    import layers
     import seams
     result={}
     if percent is None:
         percent=seams.strength(folder)
     if percent!=100:
         result.update(headStrength=percent/100,bodyStrength=percent/100)
-    if layers.occluded(layers.read(source)[1]):
+    if hides(source):
         result.update(seeThroughBrows=False,seeThroughEyes=False)
     return result
 

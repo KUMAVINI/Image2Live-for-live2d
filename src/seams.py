@@ -68,7 +68,7 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
     result=[]
     safe={"topwear","handwear","neck","face","ears","back hair","front hair","hood back",
           "legwear","bottomwear","neckwear","headwear","footwear"}
-    if any(p.name.strip().lower() in ("hood back","headwear hood") for p in parts):
+    if layers.hooded(parts):
         safe.discard("back hair")  # The hood closes the gap. Hair below the collar would show beside it.
     for p in reversed(parts):
         result.append(p)
@@ -91,7 +91,8 @@ def pad_hidden(size,parts,radius,crack=CRACK,every=False):
             # The bounding rectangle only limits growth at the four outer
             # edges. Also bound inward corners (fingers, neckline, hair).
             # Otherwise the extra propagation passes extrude dark outlines.
-            within=wider(data[:,:,3]>0,reach) if reach!=crack else ring
+            # The lining of a hood shows beside the hair when the head turns, so it goes further.
+            within=wider(data[:,:,3]>0,reach+8*(key=="hood back")) if reach!=crack else ring
             cover&=((np.asarray(still.crop(box))>=250)&within)|ring
             if cover.any():
                 filled=data[:,:,3]>192

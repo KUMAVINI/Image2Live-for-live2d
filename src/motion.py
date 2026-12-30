@@ -124,6 +124,23 @@ def own(folder):
     return sorted(result,key=lambda m:m["made"],reverse=True)
 
 
+def drafts(folder):
+    """New motions that were left unfinished, the last one first."""
+    return sorted(folder.glob("draft-motion*.json"),key=lambda p:p.stat().st_mtime,reverse=True) if folder else []
+
+
+def new_draft(folder):
+    """A file for the next unfinished motion."""
+    names=(f"draft-motion{end}.json" for end in ("",*(f"-{i}" for i in range(2,10000))))
+    return next(folder/n for n in names if not (folder/n).exists())
+
+
+def others(folder,most=12):
+    """Motions that can be edited from the other works, newest first, with the name of their character."""
+    found=[m|dict(work=called(place)) for place in recent() if place!=folder for m in own(place) if m["editable"]]
+    return sorted(found,key=lambda m:m["made"],reverse=True)[:most]
+
+
 def rename(folder,name):
     for file in ("selected.json","keys.json"):
         path=folder/file
@@ -132,9 +149,10 @@ def rename(folder,name):
 
 
 def recycle_motion(parent,folder):
-    """Move one motion of a model to the Recycle Bin."""
+    """Move one motion of a model, or an unfinished one, to the Recycle Bin."""
     folder=Path(folder).resolve()
-    if folder.parent==Path(parent).resolve() and folder.name.startswith("motion-") and folder.is_dir():
+    if folder.parent==Path(parent).resolve() and (folder.name.startswith("motion-") and folder.is_dir()
+            or folder.name.startswith("draft-motion") and folder.is_file()):
         _recycle(folder)
 
 

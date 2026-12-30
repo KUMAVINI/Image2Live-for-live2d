@@ -253,10 +253,15 @@ def preview_eyes(parts):
     return merged
 
 
+def hooded(parts):
+    return any(p.name.strip().lower() in ("hood back","headwear hood") for p in parts)
+
+
 def occluded(parts):
     """Respect opaque bangs covering an iris, just like a hood."""
-    if any(p.name.lower().strip() in ("hood back","headwear hood") for p in parts):
+    if hooded(parts):
         return True
+    parts=split_eye_pairs(parts)  # One covered eye counts, whether or not the two are apart already.
     for i,p in enumerate(parts):
         if "irides" not in p.name.lower() or not p.visible:
             continue

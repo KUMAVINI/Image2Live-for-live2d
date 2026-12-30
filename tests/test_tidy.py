@@ -74,6 +74,44 @@ class TidyTests(unittest.TestCase):
         hair.opacity=100
         self.assertFalse(layers.occluded([eye,hair]))
 
+    def test_previews_hide_the_eye_that_the_model_hides(self):
+        """Preview copies may have the irises merged into the whites."""
+        import tempfile
+        from pathlib import Path
+        import limbs,rig_project
+        white=part("eyewhite",(250,250,250,255),(60,70,90,100),(130,70,160,100))
+        iris=part("irides","red",(62,71,88,99),(132,71,158,99))
+        lash=part("eyelash","black",(60,66,90,72),(130,66,160,72))
+        for right,covered in ((165,True),(125,False)):
+            parts=[part("face",(230,200,180,255),(20,20,230,230)),white,iris,lash,part("front hair","blue",(100,40,right,110))]
+            self.assertEqual(layers.occluded(parts),covered)
+            self.assertEqual(layers.occluded(layers.rig_parts(parts)),covered)
+            with tempfile.TemporaryDirectory() as tmp:
+                source=Path(tmp)/"rig-source"/"character.psd"
+                copy=Path(tmp)/"previews"/"resting-stable-eyes"/"character.psd"
+                merged=layers.preview_eyes(parts)
+                self.assertNotIn("irides",[p.name for p in merged])
+                for path,rows in ((source,layers.rig_parts(parts)),(copy,merged)):
+                    path.parent.mkdir(parents=True)
+                    layers.save(path,SIZE,rows)
+                for path in (source,copy):
+                    self.assertEqual(rig_project.hides(path),covered)
+                    self.assertEqual("seeThroughEyes" in rig_project.changes(tmp,path,100),covered)
+        # Only a real hood asks for smaller turns of the head.
+        self.assertFalse(layers.hooded(parts))
+        def reach(**how):
+            return max(k["value"] for c in limbs.gesture("listen",**how)["curves"] if c["parameter"]=="ParamAngleX" for k in c["keys"])
+        self.assertLess(reach(hood=True),.75*reach())
+
+    def test_the_lining_of_a_hood_goes_on_behind_the_hair(self):
+        import seams
+        lining=part("hood back","orange",(10,10,60,230))
+        hair=part("front hair","blue",(50,10,200,230))
+        def right(name):
+            p=seams.pad_hidden(SIZE,[layers.Part(name,lining.image,lining.x,lining.y),hair],24)[0]
+            return p.x+p.image.width
+        self.assertGreater(right("hood back"),right("neck"))
+
     def test_no_extrusion_into_inner_corner(self):
         import seams
         body=part("topwear","black",(10,40,180,55),(10,55,30,180))

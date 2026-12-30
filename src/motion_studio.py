@@ -287,6 +287,8 @@ class MotionPage:
         self.past,self.future=[],[]
         self.last=None
         self.serial=self.kept=0  # Counts changes, and those that are on disk.
+        self.begun=self.worked=False  # Worked on: more than a ready motion that nobody changed.
+        self.place=None  # The file of this motion while it is unfinished.
         self.named=False
         self.copied=None
         self.pictures={}
@@ -409,6 +411,13 @@ class MotionPage:
                                            ("더 빠르게",lambda:self.whole_motion(kf.paced(self.doc,.8))))):
             grid.addWidget(button(title,action),i//2,i%2)
         c.addLayout(grid)
+        self.when=spin(0.,0,kf.LONGEST,.1,2)
+        self.when.wheelEvent=lambda event:event.ignore()
+        self.when.setMaximumWidth(84)
+        self.when.setKeyboardTracking(False)  # Only the finished number counts.
+        self.when.setToolTip(tr("아래에서 고른 자세가 나오는 시간입니다. 앞뒤 자세 사이에서 바꿀 수 있어요."))
+        self.when.valueChanged.connect(self.retime)
+        row(c,label("고른 자세의 시간(초)","dim"),None,self.when)
         row(c,label("길이(초)","dim"),None,self.length)
         self.loop=check("끝나면 처음 자세로 이어지기",True,lambda:self.option("loop",self.loop.isChecked()))
         self.life=check("숨쉬기와 눈 깜빡임 자동",True,lambda:self.option("life",self.life.isChecked()))
@@ -500,7 +509,7 @@ class MotionPage:
     def model_ready(self):
         self.activity.hide()
         self.params=self.live.params
-        again=self.ready
+        again=self.begun
         self.ready=True
         if not again:
             self.find_spots()
@@ -511,6 +520,7 @@ class MotionPage:
                 self.close()
                 mb.showwarning("모션 확인",str(exc),parent=self.app)
                 return
+            self.begun=True
         else:
             self.say("캐릭터를 다시 불러왔어요. 자세는 그대로 있습니다.")
         self.enable()
@@ -536,25 +546,25 @@ class MotionPage:
             self.close()
 
     def first_motion(self):
-        """What the page starts with. Unfinished work comes back."""
-        draft=self.draft()
-        if self.start and draft.is_file():
+        """What the page starts with. Unfinished work comes back, and another start leaves it alone."""
+        root=self.app.completed
+        waiting=[self.start] if isinstance(self.start,Path) and self.start.is_file() else motion.drafts(root) if self.start is None else []
+        if self.folder:
+            waiting=[self.draft()]
+        for place in waiting:
             try:
-                self.doc=kf.load(draft,self.params)
-                self.remember()  # Undo brings it back.
-            except ValueError:
-                pass
-        if self.start is None and draft.is_file():
-            try:
-                self.doc=kf.load(draft,self.params)
-                self.named=True
+                self.doc=kf.load(place,self.params)
+                self.place=place
+                self.named=self.worked=True
                 self.at=0.
                 self.serial+=1  # Not saved as a motion yet.
                 self.kept=self.serial
-                self.say("만들던 모션을 이어서 열었어요. 처음부터 하려면 왼쪽에서 시작 모션을 고르세요.")
+                self.say("만들던 모션을 이어서 열었어요. 왼쪽에서 시작 모션을 골라도 이 모션은 보관됩니다." if not self.folder else
+                         "바꾸던 내용을 이어서 열었어요. 저장하면 이 모션이 바뀝니다.")
                 return
             except ValueError:
-                draft.unlink(missing_ok=True)
+                pass
+        self.place=motion.new_draft(root)
         if self.folder:
             path=next((self.folder/n for n in ("keys.json","take.json") if (self.folder/n).is_file()),None)
             if path is None:
@@ -565,15 +575,17 @@ class MotionPage:
             self.at=0.
             self.say("자세를 고르고 캐릭터를 끌어 바꾸세요. 저장하면 이 모션이 바뀝니다.")
             self.go_on()
-        elif isinstance(self.start,Path):
-            self.doc=kf.load(next(self.start/n for n in ("keys.json","take.json") if (self.start/n).is_file()),self.params)
+        elif isinstance(self.start,Path) and self.start.is_dir():
+            mine=self.start.parent==root
+            self.doc=kf.load(next(self.start/n for n in ("keys.json","take.json") if (self.start/n).is_file()),self.params,mine)
             self.doc["name"]=self.fresh_name(Raw(motion.title(self.start) or self.doc["name"]))
             self.named=True
             self.at=0.
             self.serial+=1
-            self.say("복제한 모션입니다. 바꾼 뒤 저장하면 원래 모션과 따로 보관됩니다.")
+            self.say("복제한 모션입니다. 바꾼 뒤 저장하면 원래 모션과 따로 보관됩니다." if mine else
+                     "다른 작업의 모션을 가져왔어요. 이 캐릭터에 없는 움직임은 빠집니다. 저장하면 이 캐릭터의 모션이 됩니다.")
             self.go_on()
-        elif self.start:
+        elif self.start and not isinstance(self.start,Path):
             self.begin(self.start,False)
         else:
             self.doc["name"]=self.fresh_name("내 모션")
@@ -590,7 +602,7 @@ class MotionPage:
         return name
 
     def hood(self):
-        return any("hood" in p.name.lower() for p in self.app.parts)
+        return layers.hooded(self.app.parts)
 
     def fit_controls(self):
         """Only what this character can do."""
@@ -658,13 +670,14 @@ class MotionPage:
     def remember(self,tag=None):
         """One undo step for each control, even while it moves."""
         if tag is None or tag!=self.last:
-            self.past.append((deepcopy(self.doc),self.at))
+            self.past.append((deepcopy(self.doc),self.at,self.place,self.worked))
             self.past=self.past[-100:]
             self.future.clear()
         self.last=tag
 
     def edited(self):
         self.serial+=1
+        self.worked=True
         self.path=None
         self.keeper.start(700)
         self.ahead.start(250 if self.playing else 900)
@@ -676,11 +689,14 @@ class MotionPage:
         if not source:
             self.say(empty)
             return
-        target.append((self.doc,self.at))
-        self.doc,self.at=source.pop()
-        self.last=None
         self.pause()
+        self.keep()
+        target.append((self.doc,self.at,self.place,self.worked))
+        before=self.place
+        self.doc,self.at,self.place,worked=source.pop()
+        self.last=None
         self.edited()
+        self.worked=worked or self.place==before
         self.say(done)
 
     def undo(self):
@@ -689,17 +705,25 @@ class MotionPage:
     def redo(self):
         self.travel(self.future,self.past,"다시 실행할 변경이 없습니다.","변경을 다시 실행했습니다.")
 
+    def set_aside(self):
+        """Something else takes the place of this motion. What was worked on stays in its file."""
+        self.pause()
+        self.remember()
+        self.keep()
+        if self.worked and not self.folder and self.place.is_file():
+            self.place=motion.new_draft(self.app.completed)
+
     def begin(self,key,tell=True):
         """Start over with a ready motion. Undo brings the old one back."""
-        self.pause()
         if tell:
-            self.remember()
+            self.set_aside()
         old=self.doc
         self.doc=deepcopy(self.docs.get(key) or (kf.fresh() if key=="blank" else kf.starter(key,self.params,self.hood())))
         self.doc.update(fps=old["fps"],life=old["life"])
         self.doc["name"]=old["name"] if self.named else self.fresh_name("내 모션" if key=="blank" else motion.CLIPS[key][0])
         self.at=.7 if key=="blank" else 0.
         self.edited()
+        self.worked=bool(self.folder)
         self.say("캐릭터를 끌어 자세를 만드세요. 다음 자세를 누르면 움직임이 이어집니다." if key=="blank" else
                  "마음에 들면 바로 저장하세요. 아래 그림을 누르면 그 자세를 바꿀 수 있어요.")
         if key!="blank":
@@ -815,6 +839,13 @@ class MotionPage:
         self.edited()
         return to
 
+    def retime(self,seconds):
+        """The time of the chosen pose as a number."""
+        t=self.selected()
+        if t:
+            self.move_pose(t,seconds,"when")
+        self.show_dials()  # A neighbour may have stopped it.
+
     def insert(self,pose):
         """A pose after the current one. Later ones make room when it gets tight."""
         self.pause()
@@ -892,6 +923,7 @@ class MotionPage:
         self.named=bool(text.strip())
         self.doc["name"]=text.strip()
         self.serial+=1
+        self.worked=True
         self.keeper.start(700)
 
     # ------------------------------------------------------------ show
@@ -935,6 +967,10 @@ class MotionPage:
             self.faces[key].set(selected=not self.playing and mine==kf.neat(face,self.params))
         here=self.selected()
         self.bin.setEnabled(self.ready and not self.busy and here not in (None,0.))
+        self.when.blockSignals(True)
+        self.when.setValue(self.at)
+        self.when.blockSignals(False)
+        self.when.setEnabled(here not in (None,0.))
         self.adder.set(primary=False)
         self.show_time()
 
@@ -1338,13 +1374,17 @@ class MotionPage:
 
     def draft(self):
         """Where work in progress is kept."""
-        return self.folder/"draft.json" if self.folder else self.app.completed/"draft-motion.json"
+        return self.folder/"draft.json" if self.folder else self.place
 
     def keep(self):
         """Nothing is lost by leaving, or when the program ends."""
         self.keeper.stop()
-        if self.params and self.serial!=self.kept:
+        if self.params and self.worked and self.serial!=self.kept:
             try:
+                if not self.folder and not kf.moving(self.doc,self.params):
+                    self.draft().unlink(missing_ok=True)  # Nothing to come back to.
+                    self.kept=self.serial
+                    return
                 self.draft().write_text(json.dumps(kf.write(dict(self.doc,name=self.doc["name"] or tr("내 모션")),self.params),ensure_ascii=False),"utf8")
                 self.kept=self.serial
             except OSError as exc:
@@ -1358,8 +1398,7 @@ class MotionPage:
             except ValueError as exc:
                 mb.showwarning("키프레임 파일 확인",str(exc),parent=self.win)
                 return
-            self.pause()
-            self.remember()
+            self.set_aside()
             self.doc=doc
             self.named=True
             self.at=0.
@@ -1466,6 +1505,6 @@ class MotionPage:
             return
         self.keep()
         self.finish()
-        if self.draft().is_file():
+        if self.draft() and self.draft().is_file():
             self.app.note("만들던 모션은 보관했어요. 모션 만들기를 누르면 이어서 할 수 있습니다." if not self.folder else
                           "바꾸던 내용은 보관했어요. 이 모션을 다시 편집하면 이어서 할 수 있습니다.")

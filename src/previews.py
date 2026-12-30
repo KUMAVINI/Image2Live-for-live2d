@@ -147,8 +147,8 @@ class Previews:
                     self.server=None
             return
         names=[row[0].strip().lower() for row in layers.outline(source)[1]]
-        hood="headwear hood" in names or "hood back" in names or (
-            "front hair" in names and layers.occluded(layers.read(source)[1]))
+        hood=rig_project.hides(source)
+        real="headwear hood" in names or "hood back" in names
         apart=any(limbs.sided(names))
         plain,ready=False,set()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, rig_project.Server(Path(tmp)/"store") as server:
@@ -167,7 +167,7 @@ class Previews:
                             if not plain:
                                 limbs.begin(server,source,100,hood)
                                 plain,ready=True,set()
-                            ready|=self.bring(server,own if key in own else [key])
+                            ready|=self.bring(server,own if key in own else [key],real)
                     if key not in ready:
                         raise LookupError("motion not available")
                     self.clear(folder)
@@ -176,11 +176,11 @@ class Previews:
             finally:
                 self.server=None
 
-    def bring(self,server,keys):
+    def bring(self,server,keys,hood=False):
         """Bring motions of a model without joints to the strength of the finished one. Returns those it has."""
         known=limbs.parameters(server)
         own=[k for k in keys if k in limbs.OWN]
-        added=limbs.put(server,[limbs.gesture(k,known) for k in own],self.percent)
+        added=limbs.put(server,[limbs.gesture(k,known,hood=hood) for k in own],self.percent)
         found=limbs.motions(server)
         native=[k for k in keys if k not in own and limbs.BASIC[k] in found]
         if self.percent!=100:

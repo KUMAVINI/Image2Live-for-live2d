@@ -879,7 +879,7 @@ def layout(a):
     a.help=label("","dim",wrap=True)
     stack(c,a.step,a.state_ai,a.quick,a.prepare_row,a.split,a.help)
     a.guide=box(spacing=2)
-    for title,detail in [("01   그림 준비","이미지 한 장 또는 레이어 PSD를 열어요."),
+    for title,detail in [("01   그림 준비","이미지 한 장이나 레이어 PSD를 창에 끌어다 놓거나, 복사한 그림을 Ctrl+V로 붙여넣으세요."),
                          ("02   모델 만들기","파츠 위치를 확인하고 리깅하세요."),
                          ("03   모션 만들기","파츠 모션, 기본 모션, 키프레임, 음성을 사용할 수 있어요."),
                          ("04   내보내기","GIF, 영상, Live2D 모델로 저장하세요.")]:

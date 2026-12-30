@@ -63,6 +63,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Image2Live.Live2D.Studio")
         self.setWindowIcon(QtGui.QIcon(str(Path(__file__).with_name("image2live.ico"))))
         self.setWindowTitle("Image2Live for Live2D   /   "+VERSION)
+        self.setAcceptDrops(True)
         self.configs = external.settings()
         self.folder = Path.home()
         self.source = None  # What the work was made from. Unlike origin, it stays when the AI has made the parts.
@@ -85,7 +86,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if self.backdrop not in (0,1,2):
             self.backdrop = 0
         self.past, self.future = [], []
-        self.keys={"Ctrl+,":self.setup,"Ctrl+o":self.load,"Ctrl+s":lambda:self.export("lms"),
+        self.keys={"Ctrl+,":self.setup,"Ctrl+o":self.load,"Ctrl+v":self.paste,"Ctrl+s":lambda:self.export("lms"),
                    "Ctrl+z":self.undo,"Ctrl+y":self.redo,"Ctrl+Shift+z":self.redo,
                    "Ctrl+e":self.exports,"Space":self.preview,"Delete":self.remove,
                    "[":lambda:self.inspector.step(-1),"]":lambda:self.inspector.step(1)}
@@ -101,6 +102,41 @@ class Studio(Playback,Creation,Q.QMainWindow):
     def keyPressEvent(self,event):
         if not mb.dispatch(self,event,self.keys):
             super().keyPressEvent(event)
+
+    @staticmethod
+    def carried(data):
+        """The first file that can be opened among those that were dropped or copied."""
+        paths=[Path(url.toLocalFile()) for url in data.urls() if url.isLocalFile()] if data else []
+        kinds={".lms",".psd",*(kind[1:] for kind in mb.IMAGES.split())}
+        return next((p for p in paths if p.suffix.lower() in kinds and p.is_file()),None)
+
+    def dragEnterEvent(self,event):
+        if self.carried(event.mimeData()):
+            event.acceptProposedAction()
+
+    def dropEvent(self,event):
+        path=self.carried(event.mimeData())
+        if path:
+            event.acceptProposedAction()
+            # Explorer waits until this event is over. Questions come after it.
+            self.after(0,mb.through(self,lambda:self.load(path=path)))
+
+    def paste(self):
+        """Open a copied picture, or a picture file that was copied in Explorer."""
+        data=Q.QApplication.clipboard().mimeData()
+        path=self.carried(data)
+        image=QtGui.QImage(data.imageData()) if not path and data and data.hasImage() else None
+        if path:
+            self.load(path=path)
+        elif image is None or image.isNull():
+            self.note("복사한 그림이 없어요. 그림이나 그림 파일을 복사한 뒤 Ctrl+V를 누르세요.")
+        else:
+            folder=self.folder
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                path=Path(tmp)/(tr("붙여넣은 그림")+".png")
+                image.save(str(path))
+                self.load(path=path)
+            self.folder=folder  # Files are not saved next to a copy that is gone.
 
     def arrangement(self):
         """Identifies the visible stack. Holds the images, so an id is never reused."""
@@ -242,6 +278,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return b
         d.content.addWidget(label("현재 작업 저장",big=True))
         choice("GIF   ·   배경과 반복 포함",lambda:self.export("gif"),True).setEnabled(bool(self.frames))
+        choice("WebP   ·   더 선명한 움짤, 투명 배경",lambda:self.export("webp")).setEnabled(bool(self.frames))
         if self.frames:
             choice("PNG   ·   현재 프레임 전체",lambda:self.export("frame"))
         choice("PNG   ·   기본 자세",lambda:self.export("png"))
@@ -639,9 +676,10 @@ class Studio(Playback,Creation,Q.QMainWindow):
 
     def export(self,kind):
         if self.saving:
-            self.note("GIF 저장이 진행 중입니다.")
+            self.note("저장이 진행 중입니다.")
             return
-        if kind in ("gif","frame") and not self.frames:
+        moving=kind in ("gif","webp")
+        if (moving or kind=="frame") and not self.frames:
             self.note("먼저 모션을 만들어 재생하세요.")
             return
         frame=None
@@ -651,10 +689,10 @@ class Studio(Playback,Creation,Q.QMainWindow):
             index=self.inspector.position()
             frame=self.frames[index]
             kind="png"
-        if kind=="gif" and self.clip!="parts" and self.rig_version!=self.version and not prompt(
-                self,"이전 리깅 결과 저장","최근 파츠 수정은 이 GIF에 반영되지 않아요. 이전 모션을 저장할까요?",accept="저장"):
+        if moving and self.clip!="parts" and self.rig_version!=self.version and not prompt(
+                self,"이전 리깅 결과 저장","최근 파츠 수정은 이 모션에 반영되지 않아요. 이전 모션을 저장할까요?",accept="저장"):
             return
-        if kind=="gif" and not self.gallery.timing():
+        if moving and not self.gallery.timing():
             return
         if kind=="lms" and max(w*h for w,h in (self.size,*(p.image.size for p in self.parts)))>layers.LIMIT:
             mb.showwarning("프로젝트 저장","그림이 너무 커서 LMS로 저장하면 다시 열 수 없어요. PSD로 저장하세요.",parent=self)
@@ -674,7 +712,7 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if dest.suffix.lower() != "."+kind or (kind!="lms" and dest in (self.origin,self.source)) or (frame and dest in self.frames):
             mb.showwarning("저장 위치 확인",f".{kind} 확장자를 쓰고 원본과 다른 파일명을 선택하세요.",parent=self)
             return
-        if kind=="gif":
+        if moving:
             if self.play:
                 self.preview()
             from concurrent.futures import ThreadPoolExecutor
@@ -682,9 +720,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.saving=pool.submit(write_clip,dest,tuple(self.frames),self.duration,self.repeat,self.plate)
             self.workflow()
             if not self.job:
-                self.activity.show("GIF 저장","프레임 저장 중")
+                self.activity.show(kind.upper()+" 저장","프레임 저장 중")
             pool.shutdown(wait=False)
-            self.note("GIF 만드는 중…")
+            self.note("프레임 저장 중")
             self.after(100,self.check_export,dest)
             return
         size,parts,plate,version=self.size,self.parts,self.plate,self.version
@@ -760,8 +798,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
             mb.showerror("저장하지 못했어요",f"{dest}\n{exc}",parent=self)
             return
         self.folder=dest.parent
-        self.note("GIF 저장 완료   ·   "+str(dest))
-        self.activity.celebrate("GIF 저장 완료")
+        done=dest.suffix[1:].upper()+" 저장 완료"
+        self.note(done+"   ·   "+str(dest))
+        self.activity.celebrate(done)
 
     def save_scene(self):
         """Copy the finished Live2D package of a part motion."""

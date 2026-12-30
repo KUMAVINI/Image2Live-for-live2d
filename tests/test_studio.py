@@ -1474,6 +1474,18 @@ class TestStudio(unittest.TestCase):
             with Image.open(node/"clip.gif") as gif:
                 self.assertEqual(gif.info["loop"],1)
                 self.assertEqual(sum((gif.seek(i) or gif.info["duration"]) for i in range(gif.n_frames)),1200)
+            # WebP keeps what is clear, unless there is a background.
+            clear=Image.new("RGBA",(900,900))
+            clear.paste("red",(300,300,600,600))
+            for i,path in enumerate(frames):
+                clear.save(path)
+                clear=clear.rotate(20)
+            for plate,corner in ((None,0),(Image.new("RGBA",(32,32),"blue"),255)):
+                write_clip(node/"clip.webp",frames,1.2,2,plate)
+                with Image.open(node/"clip.webp") as clip:
+                    self.assertEqual((clip.n_frames,clip.info["loop"],clip.size),(3,2,(768,768)))
+                    self.assertEqual(sum((clip.seek(i) or clip.load() and clip.info["duration"]) for i in range(3)),1200)
+                    self.assertEqual(clip.convert("RGBA").getpixel((2,2))[3],corner)
 
     def test_roundtrip(self):
         size, parts = layers.demo()
@@ -1863,7 +1875,7 @@ class PreviewTests(unittest.TestCase):
         def server(store):
             yield Mock()
         for target,name,value in ((previews.rig_project,"Server",server),(previews.limbs,"begin",Mock()),
-                (previews.Previews,"bring",lambda _,server,keys:set(keys)),
+                (previews.Previews,"bring",lambda _,server,keys,hood:set(keys)),
                 (previews.limbs,"export",lambda server,target,folder,clip,**_:draw("shared",clip.lower(),folder,shared)),
                 (previews.seams,"render",lambda source,key,folder,percent,fps:draw("alone",key,folder,alone))):
             patcher=patch.object(target,name,value)
@@ -2068,6 +2080,48 @@ class PreviewTests(unittest.TestCase):
         app.toggle()
         self.assertNotEqual(app.version,version)
         app.job=None
+
+    def test_pictures_are_dropped_or_pasted_into_the_window(self):
+        from PySide6 import QtCore,QtGui
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        app.folder=self.root
+        picture,text=self.root/"고양이.png",self.root/"a.txt"
+        Image.new("RGBA",(40,30),"red").save(picture)
+        text.write_text("x")
+        def carry(*paths):
+            data=QtCore.QMimeData()
+            data.setUrls([QtCore.QUrl.fromLocalFile(str(p)) for p in paths])
+            return data
+        def drag(data,handler=app.dropEvent):
+            event=Mock(mimeData=lambda:data)
+            handler(event)
+            settle()
+            return event.acceptProposedAction.called
+        before=app.parts
+        self.assertTrue(app.acceptDrops())
+        self.assertFalse(drag(carry(text),app.dragEnterEvent))
+        self.assertFalse(drag(carry(text)))
+        self.assertIs(app.parts,before)
+        self.assertTrue(drag(carry(text,picture),app.dragEnterEvent))
+        self.assertTrue(drag(carry(text,picture)))
+        self.assertEqual((app.size,app.origin),((40,30),picture))
+        # An open page is left first.
+        app.history()
+        app.reset((8,8),[layers.Part("a",Image.new("RGBA",(8,8),"red"))],"a")
+        drag(carry(picture))
+        self.assertEqual((app.size,app.tool_pages),((40,30),[]))
+        image=QtCore.QMimeData()
+        shot=QtGui.QImage(50,60,QtGui.QImage.Format.Format_ARGB32)
+        shot.fill(0x80ff0000)
+        image.setImageData(shot)
+        for data,size in ((image,(50,60)),(carry(picture),(40,30)),(QtCore.QMimeData(),(40,30))):
+            with patch("studio.Q.QApplication.clipboard",return_value=Mock(mimeData=lambda data=data:data)):
+                app.paste()
+            self.assertEqual((app.size,app.folder),(size,self.root))
+            if data is image:
+                self.assertEqual((app.source.name,app.parts[0].image.getpixel((3,3))),("붙여넣은 그림.png",(255,0,0,128)))
+        self.assertIn("복사한 그림이 없어요",app.status.full)
 
     def test_failed_files_are_explained(self):
         import cutout,external,json,zipfile

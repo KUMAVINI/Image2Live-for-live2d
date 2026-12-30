@@ -243,8 +243,10 @@ def write(doc,params):
                 samples=[dict(time=t,values={n:pose.get(n,params[n]["default"]) for n in used}) for t,pose in keys.items()])
 
 
-def read(data,params):
-    """A motion from its file. Raises ValueError when it does not fit the model."""
+def read(data,params,strict=True):
+    """A motion from its file. Raises ValueError when it does not fit the model.
+
+    Not strict: the motion of another character leaves out what this one cannot move."""
     try:
         keys={}
         for sample in data["samples"]:
@@ -259,7 +261,7 @@ def read(data,params):
     except (KeyError,TypeError,ValueError,AttributeError,OverflowError):
         raise ValueError("모션 파일이 아니거나 내용이 손상됐어요.") from None
     unknown=next((n for pose in keys.values() for n in pose if n not in params),None)
-    if unknown:
+    if unknown and strict:
         raise ValueError("이 모델에 없는 파라미터가 있어요. "+unknown)
     curve=data.get("curve")
     doc=dict(name=name,fps=fps,length=max(keys),curve=curve if curve in CURVES else "linear",loop=False,
@@ -273,9 +275,17 @@ def read(data,params):
     return doc if data.get("loop") is False else ends(doc)
 
 
-def load(path,params):
+def name(path):
+    """The name in the file of a motion."""
+    try:
+        return str(json.loads(path.read_text("utf-8-sig"))["name"])[:64] or path.stem
+    except (OSError,ValueError,LookupError,TypeError):
+        return path.stem
+
+
+def load(path,params,strict=True):
     try:
         data=json.loads(path.read_text("utf-8-sig"))
     except (OSError,ValueError):
         raise ValueError("모션 파일을 읽을 수 없어요.") from None
-    return read(data,params)
+    return read(data,params,strict)

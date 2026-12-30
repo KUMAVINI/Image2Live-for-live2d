@@ -648,7 +648,9 @@ def preserve_smile(server):
 
 
 def begin(server,source,percent,hood):
-    """Import a PSD with the settings of the finished model, in place of what the server had loaded."""
+    """Import a PSD with the settings of the finished model, in place of what the server had loaded.
+
+    hood keeps covered eyes from showing through, also under hair."""
     source=Path(source).resolve()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         parts=[]
@@ -812,7 +814,7 @@ def assemble(server,tmp,source,percent=100,hood=False,wanted=None,skip=(),share=
     joints=bones if len(halves)==2 and all(halves.values()) else None
     top=min((p.y for p in parts if p.visible),default=0)
     def fill(arms,legs,settings=(),joints=None):
-        return build(server,size,top,wanted,skip,arms,legs,settings,joints,share,hood)
+        return build(server,size,top,wanted,skip,arms,legs,settings,joints,share,layers.hooded(parts))
     for joints in (joints,None) if joints else (None,):
         if not moves and not joints:
             break

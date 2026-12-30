@@ -22,6 +22,7 @@ import panels as mb
 from language import Raw,tr
 
 GIF=512
+WEBP=768
 WRITING=Lock()
 
 
@@ -130,6 +131,23 @@ def write_clip(dest,frames,seconds,repeat,plate=None):
     delays=[10*(round((i+1)*seconds*100/count)-round(i*seconds*100/count)) for i in range(count)]
     with tempfile.TemporaryDirectory(dir=dest.parent,ignore_cleanup_errors=True) as tmp:
         target=Path(tmp)/dest.name
+        if dest.suffix.lower()==".webp":
+            # All colours and soft edges, so without a background of its own it stays clear.
+            def pictures():
+                base=None
+                for i in range(count):
+                    with Image.open(frames[round(i*(len(frames)-1)/max(1,count-1))]) as im:
+                        rgba=im.convert("RGBA")
+                    rgba.thumbnail((WEBP,WEBP),Image.Resampling.LANCZOS)
+                    if plate is not None:
+                        if base is None or base.size!=rgba.size:
+                            base=plate.convert("RGBA").resize(rgba.size,Image.Resampling.LANCZOS)
+                        rgba=Image.alpha_composite(base,rgba)
+                    yield rgba
+            stream=pictures()
+            next(stream).save(target,save_all=True,append_images=stream,duration=delays,loop=repeat,quality=88,method=0)
+            target.replace(dest)
+            return
         # Use one palette across the clip to avoid frame-to-frame color flicker.
         sample=Image.new("RGB",(512,512),"#25283a")
         base=background((128,128))

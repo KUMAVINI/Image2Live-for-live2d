@@ -3,12 +3,14 @@
 """All motions of a character as moving pictures: play, change, name, save as GIF or delete them."""
 from concurrent.futures import ThreadPoolExecutor
 import os
+from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
 from activity import Task
 import keyframes as kf
+import layers
 import live
 import motion
 import panels as mb
@@ -164,7 +166,7 @@ class Library:
         from motion_lab import open_tool,tools
         self.more=button("고급 도구",lambda:self.leave(lambda:open_tool(app,tools)))
         self.more.setToolTip("PSD2Live 프로젝트 안의 모션, 물리 굽기, 템플릿")
-        row(c,button("＋ 새 모션 만들기",lambda:self.make(),True),self.search,None,self.more,spacing=10)
+        row(c,button("＋ 새 모션 만들기",lambda:self.make("blank"),True),self.search,None,self.more,spacing=10)
         self.status=label("그림 위에 마우스를 올리면 움직이고, 누르면 크게 재생합니다.","mint",elide=True)
         c.addWidget(self.status)
         inner=box("panel",(0,0,8,0),10)
@@ -174,6 +176,10 @@ class Library:
         inner.column.addWidget(self.empty)
         self.mine=Flow()
         inner.column.addWidget(self.mine)
+        self.others_title=label("다른 작업에서 만든 모션",big=True)
+        inner.column.addWidget(self.others_title)
+        self.others=Flow()
+        inner.column.addWidget(self.others)
         inner.column.addSpacing(8)
         self.base_title=label("기본 모션",big=True)
         inner.column.addWidget(self.base_title)
@@ -187,12 +193,22 @@ class Library:
         self.fill_mine()
         self.fill_base()
         self.filter()
+        self.find_others()
 
     # ------------------------------------------------------------ cards
 
     def fill_mine(self):
         app=self.app
         items=[]
+        self.waiting=motion.drafts(app.completed)
+        for path in self.waiting:
+            name=kf.name(path)
+            bin=button("삭제",lambda f=path,n=name:self.delete(f,n),small=True)
+            tile=Tile(name,"만들던 모션",False,((button("이어서 만들기",lambda f=path:self.make(f),small=True),1),bin))
+            tile.picture.setToolTip(tr("이어서 만들기"))
+            tile.picture.action=lambda f=path:self.make(f)
+            self.connect(path,tile,[])
+            items.append(tile)
         found=motion.own(app.completed)
         for m in found:
             folder=m["folder"]
@@ -214,6 +230,28 @@ class Library:
         self.mine.fill(items)
         self.mine_title.setText(f"내가 만든 모션   {len(items)}")
         self.empty.setVisible(not items)
+        if self.live and self.live.params:
+            self.pose(self.waiting)
+
+    def find_others(self):
+        """What was made for other characters. Reading many folders takes a moment."""
+        task=Task(lambda:[(m,sorted((m["folder"]/"frames").glob("*.png"))) for m in motion.others(self.app.completed)])
+        def show():
+            if task.poll() is None:
+                self.win.after(40,show)
+                return
+            items=[]
+            for m,frames in task.result.result() if task.poll()==0 else ():
+                use=button("이 캐릭터에 쓰기",lambda f=m["folder"]:self.make(f),small=True)
+                use.setToolTip("같은 자세를 이 캐릭터로 옮겨서 엽니다. 원래 모션은 그대로 있습니다.")
+                tile=Tile(m["name"],Raw((m["work"].stem+" · " if m["work"] else "")+tr(f"{m['seconds']:.1f}초")),False,((use,1),))
+                tile.picture.setToolTip(tr("이 캐릭터에 쓰기"))
+                tile.picture.action=lambda f=m["folder"]:self.make(f)
+                self.connect(m["folder"],tile,frames)
+                items.append(tile)
+            self.others.fill(items)
+            self.filter()
+        self.win.after(0,show)
 
     def fill_base(self):
         """The motions that every model has, from the frames that are drawn already."""
@@ -237,7 +275,7 @@ class Library:
             items.append(tile)
         self.base.fill(items)
         self.bare=bare
-        if self.bare and rigging.ready():
+        if (self.bare or self.waiting) and rigging.ready():
             # Motions that nobody has played yet are posed by the model itself.
             self.live=live.model(app,self)
             if self.live.params:
@@ -273,14 +311,22 @@ class Library:
             tile.picture.show_picture(image)
         elif index<len(tile.picture.frames):
             tile.picture.frames[index]=image
-            seconds=self.app.available.get(key) or len(self.frames[key])/20
+            seconds=self.app.available.get(key) or (self.docs[key]["length"] if key in self.docs else len(self.frames[key])/20)
             tile.picture.run(max(40,round(1000*seconds/len(tile.picture.frames))))
 
     def model_ready(self):
+        self.pose([*self.waiting,*self.bare])
+
+    def pose(self,keys):
+        """Pictures for motions that have no frames."""
         params=self.live.params
-        hood=any("hood" in p.name.lower() for p in self.app.parts)
-        for key in self.bare:
-            self.docs[key]=kf.starter(key,params,hood) if key in kf.STARTERS else kf.glimpse(key,params)
+        hood=layers.hooded(self.app.parts)
+        for key in keys:
+            try:
+                self.docs[key]=(kf.load(key,params) if isinstance(key,Path) else
+                                kf.starter(key,params,hood) if key in kf.STARTERS else kf.glimpse(key,params))
+            except ValueError:
+                continue
             self.live.small((key,-1),kf.peak(self.docs[key],params),(0,0,*self.app.size),SIDE)
 
     def model_drew(self,key,image):
@@ -291,11 +337,13 @@ class Library:
 
     def filter(self,*_):
         query=self.search.text().casefold().strip()
-        mine,base=self.mine.filter(query),self.base.filter(query)
+        mine,others,base=(flow.filter(query) for flow in (self.mine,self.others,self.base))
         self.mine_title.setVisible(bool(mine) or not query)
         self.empty.setVisible(not self.mine.items and not query)
+        self.others_title.setVisible(bool(others))
+        self.others.setVisible(bool(others))
         self.base_title.setVisible(bool(base))
-        self.nothing.setVisible(bool(query) and not mine and not base)
+        self.nothing.setVisible(bool(query) and not mine and not others and not base)
 
     # ------------------------------------------------------------ actions
 

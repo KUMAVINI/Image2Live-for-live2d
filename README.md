@@ -62,7 +62,7 @@ This example uses **Nod** with a length of **1.58 seconds** and **5 repeats**. E
 
 ### 5. Export a GIF
 
-Click **Save GIF** at the top, or choose **Export** → **GIF**. Use **Save** to keep the parts as an LMS file. To edit a motion you made again later, use **Save Key File** or keep the result folder with it.
+Click **Save GIF** at the top, or choose **Export** → **GIF**. For a sharper picture or a clear background, choose **Export** → **WebP**. Use **Save** to keep the parts as an LMS file. To edit a motion you made again later, use **Save Key File** or keep the result folder with it.
 
 | Save the current work | Choose a PSD2Live output format |
 |:---:|:---:|
@@ -137,7 +137,7 @@ For a bright interface, choose **Monochrome Paper** and press **Save**.
 ## Create from a single image
 
 1. Check the required items in **Settings** → **AI Setup**. The full AI install prepares Python 3.12, PyTorch for CUDA 12.8, inference packages, PSD2Live 3.15.0, See-through, two NF4 models and the scheduler settings. The models alone are about 5.7 GB, and at least 25 GB of free space is recommended to allow for install caches. You need an NVIDIA GPU with a compatible driver, Windows' curl.exe and an internet connection. Read each model's terms before installing.
-2. Press **Open File** and choose a PNG, JPG or WEBP of a character. Pictures with [other people](#pictures-with-other-people) work too. For a file that is already open, choose **Remove Background and Create** or **Fix Background**. Once installed, the default engine is set up to run offline. Front-facing illustrations with a simple background and little overlap work best. The AI estimates the body, face and depth and creates a PSD. The program corrects the separation, rigs it with PSD2Live and plays the idle motion. Depending on the complexity of the picture, parts may be missing or colors may change.
+2. Drop a PNG, JPG or WEBP of a character on the window. You can also choose it with **Open File**, or paste a copied picture with Ctrl+V. Pictures with [other people](#pictures-with-other-people) work too. For a file that is already open, choose **Remove Background and Create** or **Fix Background**. Once installed, the default engine is set up to run offline. Front-facing illustrations with a simple background and little overlap work best. The AI estimates the body, face and depth and creates a PSD. The program corrects the separation, rigs it with PSD2Live and plays the idle motion. Depending on the complexity of the picture, parts may be missing or colors may change.
 3. **Fine-tuning**
    Select a part in the list or picture and drag it. The eye icon shows or hides it, and the arrows change its order. Double-click a name to rename it. To move parts from the rigged preview, press **Back to Part Editing**. After editing, choosing a motion rigs the character again into a new result folder and plays that motion. Find the new files with **Result Folder**. Ctrl+Z and Ctrl+Y undo and redo recent edits.
 4. **Saving and sharing**
@@ -201,7 +201,7 @@ After rigging, press **Create Motion** on the right. The first time, loading the
 | To do this | Do that |
 |---|---|
 | Preview | **Play** or Space. Hair and clothes swing as well. |
-| Change when a pose comes | Drag its picture on the timeline |
+| Change when a pose comes | Drag its picture on the timeline, or enter the **Time of the chosen pose** |
 | Change the length | Drag the last picture, or enter a **Length** |
 | Duplicate, delete, copy or paste a pose | **Duplicate**, **Delete**, Ctrl+C, Ctrl+V, or right-click its picture |
 | Undo or redo | Ctrl+Z, Ctrl+Y |
@@ -209,7 +209,7 @@ After rigging, press **Create Motion** on the right. The first time, loading the
 | Zoom in on the face | **Zoom face** or the mouse wheel |
 
 - Breathing, blinks and a body that follows the head are added for you. Turn off **Breathe and blink on its own** if you do not want them.
-- Closing without saving keeps the motion you were making. Press **Create Motion** again to carry on.
+- Closing without saving keeps the motion you were making. Press **Create Motion** again to carry on. Starting another motion leaves it in the **Motion Library**.
 - **Advanced** holds the movement between poses, the frame rate, every parameter of the model, and opening or saving key files. Try the [Kuma greeting key file](docs/kuma-greeting.json). Supported parameters vary by model.
 
 ### Motion Library
@@ -218,12 +218,14 @@ Your own motions and the built-in ones appear as moving pictures. Point at one t
 
 - **Edit** opens the saved poses again. When you save, the previous version goes to the Recycle Bin. To keep both, press **Save as a new motion**.
 - **Make it mine** starts from a built-in motion such as Nod and lets you change its poses. The built-in motion stays as it is.
+- **Carry on** opens a motion that you have not saved yet.
+- **Use here** under **From my other works** brings a motion of another character over. What this character cannot move is left out, and the original stays as it is.
 - **GIF** saves one right away. **⋯** renames, duplicates or deletes a motion. Deleted motions go to the Recycle Bin.
 - **Advanced tools** opens the PSD2Live project, saves a clip as a template for other models, or records physics and secondary motion into a new clip. Templates and key files are different formats.
 
 ![Motion library with pictures of your own and the built-in motions](docs/fresh-library.png)
 
-Find the generated project with **Result Folder**. **Export** → **Convert Model / Video / Image** uses the original PSD2Live project. To keep the background, length and repeats you see on screen, use **Save GIF**. MP4, MOV, WebM, APNG and WebP use FFmpeg. If no installed executable is found, the app offers to install it or let you choose one.
+Find the generated project with **Result Folder**. **Export** → **Convert Model / Video / Image** uses the original PSD2Live project. To keep the background, length and repeats you see on screen, use **Save GIF** or **Export** → **WebP**, which do not need FFmpeg. On the convert page, MP4, MOV, WebM, APNG and WebP use FFmpeg. If no installed executable is found, the app offers to install it or let you choose one.
 
 ## Separating the background and hat
 
@@ -323,14 +325,14 @@ The manual tools in the [part editor](src/part_editor.py) work without a model. 
 
 - The [motion list](src/gallery.py) shows only supported motions found in the [PSD2Live output](src/motion.py). It stays available after you edit parts. Choosing a motion rigs the edited parts again.
 - Every model gets idle, nod, head shake, talk, head tilt and shy motions. For a full-body picture with lowered arms and both legs visible, the arms and legs are separated by side and get joints, which adds wave and cheer. If the pose or the separation does not suit, only the motions that work are added. If a check fails, the model stays as it was before. Advanced does not separate arms and legs.
-- When the border between hood and front hair is confirmed, the fur lining and front hair are made to overlap slightly. In the rigging copy, the hood is treated as a head accessory and the front hair's see-through effect is turned off.
+- When the border between hood and front hair is confirmed, the fur lining and front hair are made to overlap slightly. In the rigging copy, the hood is treated as a head accessory and the front hair's see-through effect is turned off. The effect is also off when the bangs cover most of an eye, so that the covered eye does not show through.
 - If a picture's eyes are separated into two, the rigging copy connects the left and right eyes individually. To reduce large irises being cut off after a blink, the iris and eye white move together, only in normal motion previews and GIFs. The eyelids still move, but the pupil does not move on its own. The editable PSD and Cubism export keep independent irises.
 - If the mouth is drawn only as a closed line, that line is kept and an open mouth is made in the same place and color, shown only while talking. A mouth that is already open, or one made of several parts, is not changed. Models from earlier versions get this when you create them again.
 - **WAV Lip Sync** uses [PSD2Live's bake-lip](src/director.py). GIFs do not contain sound.
 - [Previews and GIFs](src/playback.py) use PSD2Live's PNG sequence. Changing length or repeats does not modify the Cubism model. The [progress panel](src/activity.py) shows the state of separation and rendering.
 
 - PSD files keep only basic pixel layers, position, visibility and opacity. Groups, masks, effects, blend modes, vectors and color profiles may change. Keep your original separately.
-- PNG is a still, combined image. GIFs include your fixed background and number of repeats. Without a fixed background, they are saved on a dark color.
+- PNG is a still, combined image. GIFs include your fixed background and number of repeats. Without a fixed background, they are saved on a dark color. **Export** → **WebP** saves up to 768px on the long side and stays clear without a fixed background.
 
 ## Results and troubleshooting
 

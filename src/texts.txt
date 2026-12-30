@@ -782,6 +782,7 @@ Layer Motion Studio 실행 오류¦Layer Motion Studio error¦Layer Motion Studi
 기본 일러스트¦built-in illustration¦標準イラスト
 파일을 열고 자동 제작 또는 직접 배경 제거를 선택하세요. PSD는 현재 파츠로 리깅할 수 있어요.¦Open a file and create automatically or remove the background yourself. A PSD can be rigged with its current parts.¦ファイルを開いて、自動制作か背景の手動除去を選んでください。PSDは現在のパーツでリギングできます。
 현재 작업 저장¦Save current work¦現在の作業を保存
+WebP   ·   더 선명한 움짤, 투명 배경¦WebP   ·   sharper, with a clear background¦WebP   ·   より鮮明、背景は透明
 GIF   ·   배경과 반복 포함¦GIF   ·   with background and repeats¦GIF   ·   背景と繰り返しを含む
 PNG   ·   기본 자세¦PNG   ·   default pose¦PNG   ·   標準ポーズ
 PSD   ·   파츠 레이어¦PSD   ·   part layers¦PSD   ·   パーツレイヤー
@@ -822,20 +823,19 @@ PSD는 픽셀 레이어 중심으로 읽습니다. 그룹 · 효과 · 마스크
 그림이 너무 커서 LMS로 저장하면 다시 열 수 없어요. PSD로 저장하세요.¦The picture is too large for an LMS file, which could not be opened again. Save it as a PSD.¦絵が大きすぎるため、LMSで保存すると開けなくなります。PSDで保存してください。
 파일 저장¦Saving File¦ファイルの保存
 큰 그림은 몇 초 걸릴 수 있어요¦A large picture can take a few seconds¦大きな絵は数秒かかることがあります
-GIF 저장이 진행 중입니다.¦A GIF is being saved.¦GIFを保存しています。
+저장이 진행 중입니다.¦Still saving.¦保存しています。
 먼저 모션을 만들어 재생하세요.¦Create and play a motion first.¦先にモーションを作って再生してください。
 이전 리깅 결과 저장¦Save the earlier rig¦以前のリギング結果を保存
-최근 파츠 수정은 이 GIF에 반영되지 않아요. 이전 모션을 저장할까요?¦Your recent part edits are not in this GIF. Save the earlier motion?¦最近のパーツの修正はこのGIFに反映されません。以前のモーションを保存しますか？
+최근 파츠 수정은 이 모션에 반영되지 않아요. 이전 모션을 저장할까요?¦Your recent part edits are not in this motion. Save the earlier motion?¦最近のパーツの修正はこのモーションに反映されません。以前のモーションを保存しますか？
 프로젝트 저장¦Save project¦プロジェクトを保存
 {} 저장¦Save {}¦{}を保存
 저장 위치 확인¦Check the save location¦保存先を確認
 .{} 확장자를 쓰고 원본과 다른 파일명을 선택하세요.¦Use the .{} extension and a file name different from the original.¦拡張子.{}を使い、原本と異なるファイル名を選んでください。
 GIF 저장¦Save GIF¦GIFを保存
 프레임 저장 중¦Saving frames¦フレームを保存中
-GIF 만드는 중…¦Creating the GIF…¦GIFを作成中…
 저장 완료   ·   ¦Saved¦保存完了
-GIF 저장 완료   ·   ¦GIF saved¦GIFの保存完了
-GIF 저장 완료¦GIF saved¦GIFの保存完了
+{} 저장 완료   ·   ¦{} saved¦{}の保存完了
+{} 저장 완료¦{} saved¦{}の保存完了
 파츠 모션 Live2D 모델 저장¦Save part motion Live2D model¦パーツモーションのLive2Dモデルを保存
 Live2D 모델¦Live2D model¦Live2Dモデル
 파츠 불투명도¦Part opacity¦パーツの不透明度
@@ -870,7 +870,9 @@ LMS 프로젝트 저장   Ctrl+S¦Save LMS project   Ctrl+S¦LMSプロジェク�
 배경 직접 보정¦Fix Background¦背景を手動補正
 파츠 분리만¦Separate Only¦パーツ分離のみ
 01   그림 준비¦01   Prepare the picture¦01   絵の準備
-이미지 한 장 또는 레이어 PSD를 열어요.¦Open one image or a layered PSD.¦画像1枚かレイヤーPSDを開きます。
+이미지 한 장이나 레이어 PSD를 창에 끌어다 놓거나, 복사한 그림을 Ctrl+V로 붙여넣으세요.¦Drop one image or a layered PSD on the window, or paste a copied picture with Ctrl+V.¦画像1枚かレイヤーPSDをウィンドウにドロップするか、コピーした絵をCtrl+Vで貼り付けます。
+복사한 그림이 없어요. 그림이나 그림 파일을 복사한 뒤 Ctrl+V를 누르세요.¦No picture is copied. Copy a picture or a picture file, then press Ctrl+V.¦コピーした絵がありません。絵か画像ファイルをコピーしてからCtrl+Vを押してください。
+붙여넣은 그림¦Pasted picture¦貼り付けた絵
 02   모델 만들기¦02   Create a model¦02   モデルを作成
 파츠 위치를 확인하고 리깅하세요.¦Check the part positions and rig.¦パーツの位置を確認してリギングします。
 03   모션 만들기¦03   Create a motion¦03   モーションを作成
@@ -1028,7 +1030,11 @@ GPU 메모리가 부족합니다. GPU를 쓰는 다른 프로그램을 닫고 �
 캐릭터를 다시 불러왔어요. 자세는 그대로 있습니다.¦The character is loaded again. Your poses are still here.¦キャラクターを読み込み直しました。ポーズはそのままです。
 캐릭터를 불러오지 못했어요. 만들던 모션은 보관했습니다.¦Could not load the character. Your motion is kept.¦キャラクターを読み込めませんでした。作成中のモーションは保管しました。
 캐릭터를 불러오지 못했어요¦Could not load the character¦キャラクターを読み込めませんでした
-만들던 모션을 이어서 열었어요. 처음부터 하려면 왼쪽에서 시작 모션을 고르세요.¦Your unfinished motion is open. To start over, pick a motion on the left.¦作成中のモーションを開きました。最初から作るには、左でモーションを選んでください。
+만들던 모션을 이어서 열었어요. 왼쪽에서 시작 모션을 골라도 이 모션은 보관됩니다.¦Your unfinished motion is open. It is kept even if you pick another one on the left.¦作成中のモーションを開きました。左で別のモーションを選んでも、このモーションは保管されます。
+바꾸던 내용을 이어서 열었어요. 저장하면 이 모션이 바뀝니다.¦Your unsaved changes are open. Saving changes this motion.¦変更途中の内容を開きました。保存するとこのモーションが変わります。
+다른 작업의 모션을 가져왔어요. 이 캐릭터에 없는 움직임은 빠집니다. 저장하면 이 캐릭터의 모션이 됩니다.¦This motion comes from another work. What this character cannot move is left out. Save it to make it a motion of this character.¦別の作業のモーションです。このキャラクターにない動きは省かれます。保存するとこのキャラクターのモーションになります。
+고른 자세의 시간(초)¦Time of the chosen pose¦選んだポーズの時間(秒)
+아래에서 고른 자세가 나오는 시간입니다. 앞뒤 자세 사이에서 바꿀 수 있어요.¦When the pose chosen below appears. It stays between its neighbors.¦下で選んだポーズの時間です。前後のポーズの間で変えられます。
 자세 정보가 없는 모션이라 편집할 수 없어요.¦This motion has no poses to edit.¦ポーズ情報のないモーションなので編集できません。
 자세를 고르고 캐릭터를 끌어 바꾸세요. 저장하면 이 모션이 바뀝니다.¦Pick a pose and drag the character. Saving changes this motion.¦ポーズを選び、キャラクターをドラッグして変えてください。保存するとこのモーションが変わります。
 복제한 모션입니다. 바꾼 뒤 저장하면 원래 모션과 따로 보관됩니다.¦This is a copy. It is saved separately from the original.¦複製したモーションです。保存すると元のモーションとは別に保管されます。
@@ -1075,6 +1081,11 @@ PSD2Live 프로젝트 안의 모션, 물리 굽기, 템플릿¦Motions in the PS
 아직 만든 모션이 없어요. 새 모션 만들기를 누르거나 아래 기본 모션을 바꿔 보세요.¦No motions of your own yet. Press New motion, or change one of the built-in ones below.¦まだ作ったモーションがありません。「新しいモーション」を押すか、下の標準モーションを変えてみてください。
 일치하는 모션이 없습니다.¦No motion matches.¦一致するモーションがありません。
 내가 만든 모션¦My motions¦自分のモーション
+만들던 모션¦Unfinished¦作成中
+이어서 만들기¦Carry on¦続きを作る
+다른 작업에서 만든 모션¦From my other works¦別の作業のモーション
+이 캐릭터에 쓰기¦Use here¦ここで使う
+같은 자세를 이 캐릭터로 옮겨서 엽니다. 원래 모션은 그대로 있습니다.¦Opens the same poses with this character. The original stays as it is.¦同じポーズをこのキャラクターで開きます。元のモーションはそのまま残ります。
 기본 모션¦Built-in motions¦標準モーション
 음성 립싱크¦Voice lip sync¦音声リップシンク
 음성이나 고급 도구로 만든 모션은 자세를 편집할 수 없어요.¦Motions made from a voice or with the advanced tools have no poses to edit.¦音声や詳細ツールで作ったモーションはポーズを編集できません。

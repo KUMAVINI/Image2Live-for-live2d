@@ -220,9 +220,98 @@ class MotionPageTests(unittest.TestCase):
         self.assertFalse(self.app.tool_pages)
         page=self.editor()
         self.assertEqual(page.doc["keys"][.7]["ParamMouthOpenY"],.6)
-        page.begin("blank")
+        page.go(.7)
+        page.clear_pose()  # Nothing is left to come back to.
         page.close()
         self.assertEqual(self.editor().doc["keys"],{0.:{},.7:{}})
+
+    def test_another_start_leaves_the_unfinished_motion_alone(self):
+        import motion,motion_library
+        def laughs(doc):
+            return doc["keys"].get(.7,{}).get("ParamMouthOpenY")==.6
+        page=self.editor()
+        page.face("laugh")
+        page.name.setText("첫 모션")
+        page.name.textEdited.emit("첫 모션")
+        page.close()
+        first,=motion.drafts(self.root)
+        # From the library, and from the ready motions on the page. Looking at one makes no new file.
+        page=self.editor(None,"nod")
+        page.begin("shake")
+        page.close()
+        self.assertEqual(motion.drafts(self.root),[first])
+        page=self.editor()
+        self.assertTrue(laughs(page.doc))
+        page.begin("nod")
+        page.face("shy")
+        page.close()
+        self.assertEqual(len(motion.drafts(self.root)),2)
+        self.assertTrue(laughs(kf.load(first,PARAMS)))
+        # Undo goes back to the first one and to its file.
+        page=self.editor(None,first)
+        page.begin("nod")
+        page.undo()
+        self.assertEqual((laughs(page.doc),page.draft()),(True,first))
+        page.close()
+        self.assertEqual(len(motion.drafts(self.root)),2)
+        motion_library.open_library(self.app)
+        settle()
+        library=self.app.tool_pages[-1].library
+        self.assertEqual({t.title.full for t in library.mine.items},{"첫 모션",kf.name(next(d for d in motion.drafts(self.root) if d!=first))})
+        until(lambda:library.tiles[first].picture.image)
+        with patch("panels.ask",return_value=True),patch.object(motion,"_recycle",lambda path:path.unlink()):
+            library.delete(first,"첫 모션")
+            until(lambda:len(library.mine.items)==1)
+        library.make("blank")
+        settle()
+        page=self.app.tool_pages[-1].studio
+        self.assertEqual(page.doc["keys"],{0.:{},.7:{}})
+        page.face("laugh")
+        page.save()
+        until(lambda:not self.app.tool_pages)
+        self.assertEqual(len(motion.drafts(self.root)),1)
+
+    def test_the_time_of_a_pose_can_be_typed(self):
+        page=self.editor()
+        page.begin("nod")
+        page.go(0.)
+        self.assertFalse(page.when.isEnabled())
+        a,b,c=sorted(page.doc["keys"])[1:4]
+        page.go(b)
+        self.assertTrue(page.when.isEnabled())
+        page.when.setValue(round(b+.06,2))
+        self.assertEqual(sorted(page.doc["keys"])[1:4],[a,round(b+.06,2),c])
+        page.when.setValue(50)  # Not past the next one.
+        self.assertAlmostEqual(page.when.value(),c-.05,places=2)
+        page.undo()
+        self.assertEqual(sorted(page.doc["keys"])[1:4],[a,b,c])
+
+    def test_motions_of_another_character_can_be_used(self):
+        import motion,motion_library
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            other=Path(tmp)
+            place=other/"motion-far"
+            (place/"frames").mkdir(parents=True)
+            for i in range(3):
+                Image.new("RGBA",(8,8),"red").save(place/"frames"/f"{i}.png")
+            (place/"selected.json").write_text(json.dumps(dict(clip="c",name="먼 인사")),"utf8")
+            (place/"sequence.json").write_text(json.dumps(dict(mode="keys",name="먼 인사",fps=2,frame_count=3,seconds=1.)),"utf8")
+            samples=[dict(time=t,values=dict(ParamAngleX=x,ParamTail=x)) for t,x in ((0,0),(.5,9),(1,0))]
+            (place/"keys.json").write_text(json.dumps(dict(name="먼 인사",fps=2,samples=samples)),"utf8")
+            (other/"name.txt").write_text("토끼.png","utf8")
+            with patch.object(motion,"recent",return_value=[self.root,other]):
+                motion_library.open_library(self.app)
+                library=self.app.tool_pages[-1].library
+                until(lambda:library.others.items)
+                self.assertTrue(library.others_title.isVisibleTo(library.win))
+                library.make(place)
+                settle()
+            page=self.app.tool_pages[-1].studio
+            self.assertEqual((page.doc["name"],page.doc["keys"]),("먼 인사",{0.:{},.5:{"ParamAngleX":9.}}))
+            page.save()
+            until(lambda:not self.app.tool_pages)
+            self.assertEqual([m["name"] for m in motion.own(self.root)],["먼 인사"])
+            self.assertTrue((place/"keys.json").is_file())
 
     def test_a_stopped_save_leaves_nothing_behind(self):
         self.model.slow=.03
