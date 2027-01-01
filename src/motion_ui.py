@@ -15,6 +15,7 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
 from activity import Activity, Task, stop_job
+from animate import scene_over, swap
 import engine
 import panels as mb
 import part_motion as pm
@@ -115,6 +116,8 @@ class PartRows(Rows):
             color=QtGui.QColor(T.tint(COLORS[group]))
             if index in page.unit if page.easy else group==page.current:
                 p.fillRect(0,y,w,44,QtGui.QColor(T.SELECT))
+            else:
+                self.glow(p,n)
             p.fillRect(0,y,3,44,color if group else QtGui.QColor(T.SOFT))
             image=self.thumbnail(part)
             size=image.deviceIndependentSize()
@@ -205,7 +208,8 @@ class Page:
         self.chips=[]
         for i in range(1,pm.GROUPS+1):
             chip=button("",lambda i=i:self.choose(i))
-            chip.setStyleSheet(f"color:{T.tint(COLORS[i])};padding-left:2px;padding-right:2px")
+            chip.setStyleSheet("padding-left:2px;padding-right:2px")
+            chip.ink=T.tint(COLORS[i])
             self.chips.append(chip)
         self.another=button("＋ 새 움직임",self.add)
         self.places=Q.QGridLayout()
@@ -305,6 +309,7 @@ class Page:
 
     def switch(self,easy):
         if not self.busy and easy!=self.easy:
+            swap(self.win.side)
             self.easy=self.app.motion_easy=easy
             self.unit=[]
             self.picking=False
@@ -640,7 +645,8 @@ class Page:
                 self.draw()
         if self.playing and not self.busy and any(self.cfg["assign"]):
             self.phase=(started-self.since)/self.cfg["seconds"]%1
-            self.draw()
+            if not scene_over(self.view):  # Nobody sees it before the page is open.
+                self.draw()
         self.win.after(max(8,45-round((time.monotonic()-started)*1000)),self.tick)
 
     def toggle(self):

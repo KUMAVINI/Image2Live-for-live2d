@@ -13,6 +13,7 @@ from threading import Lock
 from PIL import Image
 from PySide6.QtCore import Qt
 
+from animate import deal,swap
 import rigging
 import limbs
 from motion import CLIPS,catalog,recent,separations,trash
@@ -292,6 +293,7 @@ class Playback:
                 listings[folder]=container,(folder.name+" "+(title.name if title else "")).casefold()
             rows.column.addStretch(1)
             filter_rows()
+            deal(rows.parentWidget(),[container for container,_ in listings.values()])
 
         def select_all():
             shown=[c for f,c in chosen.items() if not listings[f][0].isHidden()]
@@ -396,6 +398,12 @@ class Playback:
         idle=not self.job
         self.quick.set(text=action,enabled=idle,primary=not valid)
         start=single and not self.frames
+        # The side turns to another step as a whole.
+        shape=start,bool(tip),not done and not self.frames and single,bool(done or self.frames)
+        turned=getattr(self.side,"shape",shape)
+        self.side.shape=shape
+        if shape!=turned:
+            swap(self.side)
         for widget in (self.prepare_row,self.split,self.state_ai):
             widget.setVisible(start)
         for widget in (self.manual,self.parts_only):
@@ -418,6 +426,8 @@ class Playback:
         self.redo_btn.setEnabled(page or bool(self.future))
         self.canvas.setCursor(Qt.CursorShape.ArrowCursor if self.frames or self.job else Qt.CursorShape.SizeAllCursor)
         self.gallery.update(done)
+        if shape[3] and not turned[3]:
+            deal(self.gallery.view.viewport(),[*self.gallery.own_cards,*self.gallery.cards])
         self.inspector.update()
         title="모션 선택" if not self.clip else Raw(getattr(self,"custom_name",tr("내 모션"))) if self.clip=="custom" else "파츠 모션" if self.clip=="parts" else CLIPS[self.clip][0]
         if done and not valid and self.clip!="parts":

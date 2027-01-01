@@ -9,6 +9,7 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
 from activity import Task
+from animate import deal, follow, mix, swap
 import keyframes as kf
 import layers
 import live
@@ -16,8 +17,9 @@ import motion
 import panels as mb
 from previews import finished
 import rigging
+import themes as T
 from language import Raw, tr
-from workspace import Picture, box, button, entry, label, prompt, row, scrolled
+from workspace import Picture, box, button, entry, label, line_pen, prompt, row, scrolled
 
 SIDE=176
 STEPS=14
@@ -130,7 +132,7 @@ class Tile(Q.QFrame):
         super().__init__()
         self.gone=False
         self.words=name.casefold()
-        self.setProperty("surface","soft")
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setFixedWidth(SIDE+20)
         column=Q.QVBoxLayout(self)
         column.setContentsMargins(10,10,10,8)
@@ -146,6 +148,16 @@ class Tile(Q.QFrame):
         column.addWidget(label(detail,"dim",elide=True))
         row(column,*buttons,spacing=5)
         column.addStretch(1)
+
+    def paintEvent(self,event):
+        """The card under the pointer lights up as a whole."""
+        over=follow(self,"over",self.isEnabled() and self.underMouse(),.18)
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.setPen(line_pen(mix(T.SOFT,T.ACC,.55*over)))
+        p.setBrush(mix(T.SOFT,T.HOVER,.5*over))
+        p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(.5,.5,-.5,-.5),8,8)
+        p.end()
 
 
 class Library:
@@ -193,6 +205,7 @@ class Library:
         self.fill_mine()
         self.fill_base()
         self.filter()
+        deal(self.area.viewport(),[*self.mine.items,*self.base.items])
         self.find_others()
 
     # ------------------------------------------------------------ cards
@@ -249,8 +262,11 @@ class Library:
                 tile.picture.action=lambda f=m["folder"]:self.make(f)
                 self.connect(m["folder"],tile,frames)
                 items.append(tile)
+            if items:
+                swap(self.area.viewport())
             self.others.fill(items)
             self.filter()
+            deal(self.area.viewport(),items)
         self.win.after(0,show)
 
     def fill_base(self):

@@ -91,9 +91,11 @@
 !/tests/test_language.py
 !/tests/test_part_motion.py
 !/tests/test_motions.py
+!/tests/test_animate.py
 !/tools/package.py
 !/tools/shortcut.ps1
 !/src/themes.py
+!/src/animate.py
 !/src/image2live.ico
 !/docs/fresh-studio.png
 !/docs/kuma-greeting.gif

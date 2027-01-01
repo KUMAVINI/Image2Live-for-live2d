@@ -9,13 +9,14 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 import language
 import themes as T
+from animate import allowed, calm, follow, jump, mix, roll, scene_over, spring
 from language import tr
 
 Point = namedtuple("Point","x y")
 
 
 def stylesheet():
-    """Only simple surfaces use QSS. Fusion draws inputs and scroll bars from the palette."""
+    """Only simple surfaces use QSS. Fusion draws inputs and scroll bars from the palette, Button paints itself."""
     return f"""
     QFrame[surface="bg"] {{ background:{T.BG}; }}
     QFrame[surface="panel"] {{ background:{T.PANEL}; }}
@@ -28,18 +29,8 @@ def stylesheet():
     QLabel[role="mint"] {{ color:{T.MINT}; }}
     QLabel[role="warn"] {{ color:{T.WARN}; }}
     QLabel[big="true"] {{ font-size:17px; font-weight:bold; }}
-    QPushButton {{ background:{T.SOFT}; color:{T.FG}; border:1px solid transparent; border-radius:6px;
-                   padding:6px 10px; font-weight:bold; }}
+    QPushButton {{ border:1px solid transparent; padding:6px 10px; font-weight:bold; }}
     QPushButton[small="true"] {{ padding:3px 6px; }}
-    QPushButton[left="true"] {{ text-align:left; }}
-    QPushButton:hover {{ background:{T.HOVER}; }}
-    QPushButton:focus {{ border:1px solid {T.ACC}; }}
-    QPushButton[primary="true"] {{ background:{T.ACC}; color:{T.BG}; }}
-    QPushButton[primary="true"]:hover {{ background:{T.MINT}; }}
-    QPushButton[primary="true"]:focus {{ border:1px solid {T.FG}; }}
-    QPushButton[selected="true"] {{ background:{T.SELECT}; color:{T.ACC}; }}
-    QPushButton:disabled, QPushButton[primary="true"]:disabled {{ background:{T.SOFT}; color:{T.OFF}; }}
-    QPushButton::menu-indicator {{ image:none; width:0; }}
     QMenu {{ background:{T.PANEL}; color:{T.FG}; border:1px solid {T.DOT}; padding:4px; }}
     QMenu::item {{ padding:6px 22px; }}
     QMenu::item:selected {{ background:{T.SELECT}; color:{T.ACC}; }}
@@ -73,6 +64,8 @@ class Look(Q.QProxyStyle):
             return
         S=Q.QStyle.StateFlag
         on=bool(option.state&S.State_On)
+        if isinstance(widget,(Q.QCheckBox,Q.QRadioButton)):
+            on=follow(widget,"on",on,.2 if on else .12)
         enabled=bool(option.state&S.State_Enabled)
         active=bool(option.state&(S.State_HasFocus|S.State_MouseOver))
         fill=T.ACC if enabled else T.OFF
@@ -81,18 +74,21 @@ class Look(Q.QProxyStyle):
         area.moveCenter(QtCore.QRectF(option.rect).center())
         painter.save()
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        painter.setPen(line_pen(fill if on or active and enabled else T.DIM if enabled else T.OFF))
-        painter.setBrush(QtGui.QColor(fill if on and not radio else T.BG))
+        edge=fill if active and enabled else T.DIM if enabled else T.OFF
+        painter.setPen(line_pen(mix(edge,fill,on)))
+        painter.setBrush(mix(T.BG,T.BG if radio else fill,on))
         radius=side/2 if radio else 3
         painter.drawRoundedRect(area,radius,radius)
         if on and radio:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QtGui.QColor(fill))
-            painter.drawEllipse(area.center(),side*.26,side*.26)
+            painter.drawEllipse(area.center(),side*.26*on,side*.26*on)
         elif on:
-            x,y=area.x(),area.y()
+            # The tick is written from its short end to its long one.
+            a,b,c=(area.topLeft()+QtCore.QPointF(side*u,side*v) for u,v in ((.24,.53),(.43,.71),(.77,.31)))
+            first,second=min(1.,on/.35),max(0.,on-.35)/.65
             painter.setPen(line_pen(T.BG,2))
-            painter.drawPolyline([QtCore.QPointF(x+side*a,y+side*b) for a,b in ((.24,.53),(.43,.71),(.77,.31))])
+            painter.drawPolyline([a,a+(b-a)*first,*([b+(c-b)*second] if second else [])])
         painter.restore()
 
 
@@ -193,7 +189,12 @@ def label(text="",role="",big=False,wrap=False,elide=False):
 
 
 class Button(Q.QPushButton):
-    """Takes focus from Tab only, so Space keeps controlling playback after a click."""
+    """Takes focus from Tab only, so Space keeps controlling playback after a click.
+
+    Its colours glide from one state to the next, and it gives way under the pointer."""
+    ink=None  # A text colour of its own.
+    indent=0
+
     def __init__(self,text,action,primary=False,small=False):
         super().__init__(tr(text))
         self.action=action
@@ -228,6 +229,58 @@ class Button(Q.QPushButton):
         if action is not None:
             self.action=action
 
+    def colors(self):
+        """Surface, surface under the pointer and text. Then surface and text while it cannot be used."""
+        main=follow(self,"main",bool(self.property("primary")))
+        chosen=follow(self,"chosen",bool(self.property("selected")),.2)
+        back=mix(mix(T.SOFT,T.ACC,main),T.SELECT,chosen)
+        # A choice stays recognizable under the pointer.
+        over=mix(mix(T.HOVER,T.MINT,main),mix(T.SELECT,T.ACC,.12),chosen)
+        return back,over,QtGui.QColor(self.ink) if self.ink else mix(mix(T.FG,T.BG,main),T.ACC,chosen),T.SOFT,T.OFF
+
+    def paintEvent(self,event):
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        on=self.isEnabled()
+        over=follow(self,"over",on and self.underMouse(),.14)
+        focus=follow(self,"focus",self.hasFocus())
+        off=follow(self,"off",not on,.2)
+        down=sink(self,p)
+        back,lit,ink,dull,faint=self.colors()
+        back=mix(mix(mix(back,lit,over),"black",.13*down),dull,off)
+        area=QtCore.QRectF(self.rect())
+        if focus:
+            edge=QtGui.QColor(T.FG if self.property("primary") else T.ACC)
+            edge.setAlphaF(focus)
+            p.setPen(line_pen(edge))
+            area.adjust(.5,.5,-.5,-.5)
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(back)
+        p.drawRoundedRect(area,6,6)
+        if self.text():
+            side=7 if self.property("small") else 11
+            p.setFont(self.font())
+            p.setPen(mix(ink,faint,off))
+            p.drawText(self.rect().adjusted(side+self.indent,0,-side,0) if self.property("left") else self.rect(),
+                       Qt.AlignmentFlag.AlignVCenter|Qt.TextFlag.TextHideMnemonic|
+                       (Qt.AlignmentFlag.AlignLeft if self.property("left") else Qt.AlignmentFlag.AlignHCenter),self.text())
+        p.end()
+
+
+def sink(item,p):
+    """Let a button give way while it is held, and spring back. Returns how far it is down."""
+    held=item.isDown()
+    down=follow(item,"down",held,.07 if held else .26,curve=calm if held else spring,whole=True)
+    if down:
+        # A few pixels, however wide it is.
+        size=1-min(.04,6/max(1,item.width()))*down
+        middle=QtCore.QRectF(item.rect()).center()
+        p.translate(middle.x(),middle.y()+.7*down)
+        p.scale(size,size)
+        p.translate(-middle)
+    return max(0.,down)
+
 
 class Picture(Q.QAbstractButton):
     """A picture that works like a button and moves while the pointer is over it."""
@@ -251,6 +304,10 @@ class Picture(Q.QAbstractButton):
     def show_picture(self,image):
         self.image=image
         self.update()
+        scene=scene_over(self)
+        if scene:
+            jump(self,"seen",True)
+            scene.renew(self)
 
     def run(self,pause):
         """Play the frames once all of them are here."""
@@ -278,24 +335,35 @@ class Picture(Q.QAbstractButton):
         p=QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform)
-        over=self.isEnabled() and (self.underMouse() or self.hasFocus())
-        p.setPen(line_pen(T.ACC if over or self.chosen else T.DOT,2 if over or self.chosen else 1))
+        over=follow(self,"over",self.isEnabled() and (self.underMouse() or self.hasFocus()),.18)
+        lit=max(over,follow(self,"chosen",self.chosen,.2))
+        sink(self,p)
+        p.setPen(line_pen(mix(T.DOT,T.ACC,lit),1+lit))
         p.setBrush(QtGui.QColor(T.STAGE))
         p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(1,1,-1,-1),8,8)
         room=QtCore.QRectF(self.rect()).adjusted(4,4,-4,-22 if self.caption else -4)
         image=self.frames[self.at] if self.timer.isActive() and self.at<len(self.frames) else self.image
-        if not self.isEnabled():
-            p.setOpacity(.5)
-        if image is not None and not image.isNull():
+        full=1. if self.isEnabled() else .5
+        here=image is not None and not image.isNull()
+        seen=follow(self,"seen",here,.3)
+        if here:
             size=image.size().scaled(room.size().toSize(),Qt.AspectRatioMode.KeepAspectRatio)
-            target=QtCore.QRectF(0,0,size.width(),size.height())
+            # It comes a little closer under the pointer.
+            near=1+.05*over
+            target=QtCore.QRectF(0,0,size.width()*near,size.height()*near)
             target.moveCenter(room.center())
+            p.save()
+            p.setClipRect(room)
+            p.setOpacity(full*seen)
             p.drawImage(target,image)
+            p.restore()
         else:
+            p.setOpacity(full)
             p.setPen(QtGui.QColor(T.DIM))
             p.drawText(room,Qt.AlignmentFlag.AlignCenter,"▶")
+        p.setOpacity(full)
         if self.caption:
-            p.setPen(QtGui.QColor(T.ACC if over or self.chosen else T.FG))
+            p.setPen(mix(T.FG,T.ACC,lit))
             line=QtCore.QRect(4,self.height()-22,self.width()-8,18)
             p.drawText(line,Qt.AlignmentFlag.AlignCenter,self.fontMetrics().elidedText(self.caption,Qt.TextElideMode.ElideRight,line.width()))
         p.end()
@@ -346,9 +414,22 @@ def rule():
     return line
 
 
+class Scroll(Q.QScrollArea):
+    """The wheel rolls the content instead of jumping from line to line."""
+    def wheelEvent(self,event):
+        turn=event.angleDelta().y()
+        bar=self.verticalScrollBar()
+        # Touch pads send small steps that are smooth already.
+        if abs(turn)<120 or event.modifiers() or bar.minimum()==bar.maximum() or not allowed():
+            super().wheelEvent(event)
+            return
+        roll(bar,-turn/120*Q.QApplication.wheelScrollLines()*bar.singleStep())
+        event.accept()
+
+
 def scrolled(content,width=None):
     """Keep every control reachable in a short window."""
-    area=Q.QScrollArea()
+    area=Scroll()
     area.setWidget(content)
     area.setWidgetResizable(True)
     area.setFrameShape(Q.QFrame.Shape.NoFrame)
@@ -424,6 +505,35 @@ class Slider(Q.QSlider):
 
     def wheelEvent(self,event):
         event.ignore()  # Scrolling a panel must not change its settings.
+
+    def paintEvent(self,event):
+        option=Q.QStyleOptionSlider()
+        self.initStyleOption(option)
+        C=Q.QStyle.ComplexControl.CC_Slider
+        at=self.style().subControlRect(C,option,Q.QStyle.SubControl.SC_SliderHandle,self).center().x()+.5
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        knob(self,p,at,self.height()/2,3,self.width()-3,self.isSliderDown(),self.hasFocus())
+        p.end()
+
+
+def knob(item,p,x,y,begin,end,held=False,focus=False):
+    """A line with a round handle. A halo grows around the handle under the pointer and while it is held."""
+    on=item.isEnabled()
+    over=follow(item,"over",on and (item.underMouse() or focus))
+    down=follow(item,"down",held,.12)
+    color=QtGui.QColor(T.ACC if on else T.OFF)
+    p.setPen(line_pen(T.SOFT,4))
+    p.drawLine(QtCore.QPointF(begin,y),QtCore.QPointF(end,y))
+    p.setPen(line_pen(color,4))
+    p.drawLine(QtCore.QPointF(begin,y),QtCore.QPointF(max(begin,x),y))
+    p.setPen(Qt.PenStyle.NoPen)
+    halo=QtGui.QColor(color)
+    halo.setAlphaF(.14*over+.14*down)
+    p.setBrush(halo)
+    p.drawEllipse(QtCore.QPointF(x,y),6+1.3*over+1.3*down,6+1.3*over+1.3*down)
+    p.setBrush(color)
+    p.drawEllipse(QtCore.QPointF(x,y),5.5+.7*over,5.5+.7*over)
 
 
 class Dial(Q.QWidget):
@@ -656,25 +766,23 @@ class Timeline(Q.QWidget):
         self.app=app
         self.setFixedHeight(30)
         self.setMinimumWidth(80)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
 
     def paintEvent(self,event):
         p=QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         w=self.width()
-        p.setPen(line_pen(T.SOFT,4))
-        p.drawLine(5,15,w-5,15)
         if self.app.frames:
-            x=5+(w-10)*(self.app.phase or 0)
-            p.setPen(line_pen(T.ACC,4))
-            p.drawLine(QtCore.QPointF(5,15),QtCore.QPointF(x,15))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QtGui.QColor(T.ACC))
-            p.drawEllipse(QtCore.QPointF(x,15),6,6)
+            held=self.underMouse() and bool(Q.QApplication.mouseButtons()&Qt.MouseButton.LeftButton)
+            knob(self,p,9+(w-18)*(self.app.phase or 0),15,5,w-5,held)
+        else:
+            p.setPen(line_pen(T.SOFT,4))
+            p.drawLine(5,15,w-5,15)
         p.end()
 
     def mousePressEvent(self,event):
         if self.app.frames:
-            self.app.seek((event.position().x()-5)/max(1,self.width()-10))
+            self.app.seek((event.position().x()-9)/max(1,self.width()-18))
 
     def mouseMoveEvent(self,event):
         if event.buttons() & Qt.MouseButton.LeftButton:
@@ -689,6 +797,8 @@ class Rows(Q.QWidget):
         self.app=app
         self.owner=owner
         self.cache={}
+        self.over=None
+        self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -726,6 +836,24 @@ class Rows(Q.QWidget):
         if event.button()==Qt.MouseButton.LeftButton:
             self.double(event.position().x(),event.position().y())
 
+    def mouseMoveEvent(self,event):
+        row=int(event.position().y()//self.HEIGHT)
+        if row!=self.over:
+            self.over=row
+            self.update()
+
+    def leaveEvent(self,event):
+        self.over=None
+        self.update()
+
+    def glow(self,p,row):
+        """Light up the row under the pointer."""
+        lit=follow(self,row,self.isEnabled() and row==self.over,.12 if row==self.over else .3)
+        if lit:
+            color=QtGui.QColor(T.HOVER)
+            color.setAlphaF(.5*lit)
+            p.fillRect(0,row*self.HEIGHT,self.width(),44,color)
+
     def thumbnail(self,part):
         key=id(part.image)
         if key not in self.cache:
@@ -743,13 +871,16 @@ class Rows(Q.QWidget):
         name.setPixelSize(14)
         small=QtGui.QFont(self.font())
         small.setPixelSize(11)
+        # The mark slides to the chosen part.
+        y=follow(self,"chosen",(len(self.app.parts)-1-self.app.idx)*self.HEIGHT,.2)
+        p.fillRect(QtCore.QRectF(0,y,w,44),QtGui.QColor(T.SELECT))
+        p.fillRect(QtCore.QRectF(0,y,3,44),QtGui.QColor(T.ACC))
         for n,part in enumerate(reversed(self.app.parts)):
             y=n*self.HEIGHT
             if not event.rect().intersects(QtCore.QRect(0,y,w,self.HEIGHT)):
                 continue
-            if part is self.app.part:
-                p.fillRect(0,y,w,44,QtGui.QColor(T.SELECT))
-                p.fillRect(0,y,3,44,QtGui.QColor(T.ACC))
+            if part is not self.app.part:
+                self.glow(p,n)
             image=self.thumbnail(part)
             size=image.deviceIndependentSize()
             p.drawPixmap(QtCore.QPointF(25-size.width()/2,y+22-size.height()/2),image)
@@ -775,7 +906,7 @@ class Rows(Q.QWidget):
         p.end()
 
 
-class Stack(Q.QScrollArea):
+class Stack(Scroll):
     def __init__(self,app):
         super().__init__()
         self.app=app

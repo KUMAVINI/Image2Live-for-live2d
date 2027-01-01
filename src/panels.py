@@ -7,6 +7,7 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 import shiboken6
 
+from animate import SHADE,turn_page
 from language import Raw,tr
 
 
@@ -66,7 +67,7 @@ class Scrim(Q.QWidget):
 
     def paintEvent(self,event):
         painter=QtGui.QPainter(self)
-        painter.fillRect(self.rect(),QtGui.QColor(0,0,0,105))
+        painter.fillRect(self.rect(),QtGui.QColor(0,0,0,SHADE))
         painter.end()
 
     def mousePressEvent(self,event):
@@ -82,6 +83,7 @@ class Panel(Q.QFrame):
         from workspace import button,label,row
         root=parent.window()
         super().__init__(root)
+        turn_page(root,self,True)
         self.root=root
         self.width_hint=width
         self.area=area
@@ -182,6 +184,8 @@ class Panel(Q.QFrame):
     def dismiss(self):
         if self.closed:
             return
+        if not getattr(self.root,"quitting",False):
+            turn_page(self.root,self,False)
         self.closed=True
         current=active(self.root) is self
         self.root.tool_pages.remove(self)

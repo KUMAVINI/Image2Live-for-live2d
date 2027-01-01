@@ -8,11 +8,12 @@ import webbrowser
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
+from animate import deal, follow, mix, swap
 import engine, external, language, rigging
 import panels as messagebox
 import themes as T
 from language import tr
-from workspace import Button, box, button, entry, label, line_pen, mark, row, scrolled, stack
+from workspace import Button, box, button, entry, label, line_pen, mark, row, scrolled, sink, stack
 
 PAGES=("일반","AI 설치","외부 도구","라이선스")
 
@@ -40,9 +41,11 @@ class ThemeCard(Button):
             p.setPen(line_pen(edge) if edge else Qt.PenStyle.NoPen)
             p.setBrush(QtGui.QColor(color))
             p.drawRoundedRect(QtCore.QRectF(x,y,w,h),radius,radius)
-        active=self.chosen or self.hasFocus()
-        fill(.5,.5,self.width()-1,self.height()-1,T.SELECT if self.chosen else T.SOFT if self.underMouse() else T.BG,
-             8,T.ACC if active else T.DOT)
+        chosen=follow(self,"chosen",self.chosen,.2)
+        over=follow(self,"over",self.underMouse(),.16)
+        active=max(chosen,follow(self,"focus",self.hasFocus()))
+        sink(self,p)
+        fill(.5,.5,self.width()-1,self.height()-1,mix(mix(T.BG,T.SOFT,over),T.SELECT,chosen),8,mix(T.DOT,T.ACC,max(active,.45*over)))
         c=self.colors
         frame=QtGui.QPainterPath()
         frame.addRoundedRect(QtCore.QRectF(11,14,86,58),5,5)
@@ -68,9 +71,10 @@ class ThemeCard(Button):
                        QtGui.QFontMetrics(font).elidedText(text,Qt.TextElideMode.ElideRight,space))
         for i,key in enumerate(("BG","SOFT","ACC")):
             fill(109+i*14,61,10,10,c[key],5,T.DIM if key!="ACC" else c[key])
-        if self.chosen:
+        if chosen:
             x=self.width()-27
-            fill(x,11,16,16,T.ACC,8)
+            p.setOpacity(chosen)
+            fill(x+8-8*chosen,19-8*chosen,16*chosen,16*chosen,T.ACC,8*chosen)
             p.setPen(line_pen(T.BG,2))
             p.drawPolyline([QtCore.QPointF(x+4.5,19),QtCore.QPointF(x+7,21.7),QtCore.QPointF(x+11.7,16.3)])
         p.end()
@@ -96,6 +100,7 @@ def open_settings(app, initial="일반"):
     tabs={}
     columns={}
     def go(name):
+        swap(body)
         for key,tab in tabs.items():
             tab.set(selected=key==name)
         heading.setText(name)
@@ -371,3 +376,4 @@ def open_settings(app, initial="일반"):
         app.note("설정을 저장했어요.")
     row(body.column,None,button("닫기",lambda:win.back()),button("저장",save,True))
     go(initial)
+    deal(body,cards.values())

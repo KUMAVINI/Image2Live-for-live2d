@@ -13,6 +13,7 @@ from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
 
 from activity import Activity, Task
+from animate import Drawer, deal, follow
 import keyframes as kf
 import layers
 import limbs
@@ -25,8 +26,8 @@ import rigging
 import seams
 import themes as T
 from language import Raw, tr
-from workspace import (Dial, Picture, Radios, View, box, button, check, entry, label, line_pen, pixmap, row, scrolled,
-                       spin, stack)
+from workspace import (Button, Dial, Picture, Radios, View, box, button, check, entry, label, line_pen, pixmap, row,
+                       scrolled, spin, stack)
 
 # One dial for each thing that people want to move. Left and right go together where a face does so.
 CONTROLS=(
@@ -255,24 +256,45 @@ class Strip(Q.QWidget):
         p.drawEllipse(QtCore.QPointF(x,self.LINE),3.5,3.5)
 
 
+class Heading(Button):
+    """Its arrow turns down when the part below it opens."""
+    indent=16
+    opened=False
+
+    def paintEvent(self,event):
+        super().paintEvent(event)
+        p=QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.translate(12,self.height()/2)
+        p.rotate(90*follow(self,"opened",self.opened,.22))
+        p.setPen(line_pen(T.FG if self.isEnabled() else T.OFF,1.8))
+        p.drawPolyline([QtCore.QPointF(x,y) for x,y in ((-1.8,-3.6),(1.8,0),(-1.8,3.6))])
+        p.end()
+
+
 class Fold(Q.QWidget):
     """A heading that opens and closes what is below it."""
     def __init__(self,title,shown=False):
         super().__init__()
-        self.title=title
         column=Q.QVBoxLayout(self)
         column.setContentsMargins(0,0,0,0)
-        column.setSpacing(6)
-        self.head=button("",lambda:self.open(self.body.isHidden()),small=True)
+        column.setSpacing(0)
+        self.head=Heading(title,lambda:self.open(not self.shown),small=True)
         self.head.setProperty("left",True)
         column.addWidget(self.head)
-        self.body=box(spacing=6,margins=(4,0,0,4))
-        column.addWidget(self.body)
-        self.open(shown)
+        self.body=box(spacing=6,margins=(4,6,0,4))
+        self.drawer=Drawer(self.body,shown)
+        column.addWidget(self.drawer)
+        self.head.opened=shown
+
+    @property
+    def shown(self):
+        return self.drawer.shown
 
     def open(self,shown=True):
-        self.body.setVisible(shown)
-        self.head.setText(Raw(("▾   " if shown else "▸   ")+tr(self.title)))
+        self.head.opened=shown
+        self.head.update()
+        self.drawer.open(shown)
 
 
 class MotionPage:
@@ -630,6 +652,7 @@ class MotionPage:
             tile.entered=lambda k=key:self.act(k)
             self.grid.addWidget(tile,i//2,i%2)
             self.live.small(("tile",key),kf.peak(self.docs[key],self.params),self.bust,176)
+        deal(self.shelf.parentWidget(),self.tiles.values())
 
     def act(self,key):
         """Let the character in a small picture perform its motion."""
@@ -1208,7 +1231,7 @@ class MotionPage:
 
     def reveal(self,group):
         fold=self.folds[group]
-        if fold.body.isHidden():
+        if not fold.shown:
             for key,other in self.folds.items():
                 if key!="more":
                     other.open(key==group)

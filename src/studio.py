@@ -45,6 +45,7 @@ import layers
 import live
 import motion
 from activity import Activity,stop_job
+from animate import scene_over
 from creation import Creation, restore_hood
 from director import direct
 from playback import Playback, write_clip
@@ -428,7 +429,8 @@ class Studio(Playback,Creation,Q.QMainWindow):
             return
         self.phase=elapsed%1
         before=time.monotonic()
-        self.draw()
+        if not scene_over(self.canvas):  # Nobody sees it while a page opens or closes.
+            self.draw()
         pause=(round(1000/self.clip_fps) if self.frames else 33)-round((time.monotonic()-before)*1000)
         self.timer=self.after(max(5,pause),self.tick)
 

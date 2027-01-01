@@ -10,10 +10,10 @@ from math import cos, sin
 
 from PySide6 import QtCore, QtGui, QtWidgets as Q
 from PySide6.QtCore import Qt
+from animate import swap
 import themes as T
 from language import tr
-from workspace import after, line_pen
-
+from workspace import Button, after, line_pen
 
 
 def current_stage(path):
@@ -96,6 +96,12 @@ def measure(text):
             re.sub(r"\s{2,}","  ",detail).strip(" ·"),None if value is None else min(100,value))
 
 
+class Stop(Button):
+    """Warm colours that stand out from the progress in every theme."""
+    def colors(self):
+        return "#493046","#69354d",QtGui.QColor("#ffd0db"),"#33283a","#a58f9c"
+
+
 class Activity(Q.QWidget):
     """Live progress over a preview. The picture lights up as the current stage advances."""
     HEIGHT=132
@@ -114,13 +120,9 @@ class Activity(Q.QWidget):
         self.clock=QtCore.QTimer(self)
         self.clock.setInterval(40)
         self.clock.timeout.connect(self.refresh)
-        self.stop=Q.QPushButton(tr("작업 중단"),self)
-        self.stop.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.stop.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.stop.setStyleSheet("QPushButton{background:#493046;color:#ffd0db;padding:3px 10px}"
-                                "QPushButton:hover{background:#69354d;color:white}"
-                                "QPushButton:disabled{background:#33283a;color:#a58f9c}")
-        self.stop.clicked.connect(lambda *_:stop() if stop else stop_job(app,app.job,app.note))
+        self.stop=Stop("작업 중단",lambda:stop() if stop else stop_job(app,app.job,app.note))
+        self.stop.setParent(self)
+        self.stop.setStyleSheet("padding:3px 10px")
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.view.installEventFilter(self)
         super().hide()
@@ -143,6 +145,7 @@ class Activity(Q.QWidget):
         self.step,self.desc,found=measure(desc)
         self.percent=found if percent is None else percent
         if not self.active:
+            swap(self.view)
             self.active=True
             self.cheer=""
             self.shown=0.
@@ -154,6 +157,8 @@ class Activity(Q.QWidget):
         self.refresh()
 
     def hide(self):
+        if self.active:
+            swap(self.view)
         self.active=False
         if not self.cheer:
             self.clock.stop()
@@ -190,7 +195,7 @@ class Activity(Q.QWidget):
         state=self.state() if self.active else None
         self.stop.setVisible(state is not None)
         if state is not None:
-            self.stop.setText(tr("중단 중…" if state else "작업 중단"))
+            self.stop.setText("중단 중…" if state else "작업 중단")
             self.stop.setEnabled(not state)
             size=self.stop.sizeHint()
             card=self.card()
