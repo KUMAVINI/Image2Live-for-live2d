@@ -17,6 +17,7 @@ import engine
 import external
 import layers
 import cutout
+import live
 import people
 import rigging
 import setup_tools
@@ -854,6 +855,8 @@ class Creation:
         if self.job or not self.reachable():
             return
         engine.BASE.mkdir(parents=True,exist_ok=True)
+        if mode=="repair":
+            self.free_rigger()
         exe=Path(sys.executable).with_name("python.exe")
         self.install_title={"ai":"파츠 분리 AI 설치","ffmpeg":"FFmpeg 설치","basic":"기본 도구 설치","repair":"설치 복구","full":"필수 구성 요소 설치"}[mode]
         log=engine.BASE/"install.log"
@@ -870,6 +873,11 @@ class Creation:
         self.update_tools()
         self.note(self.install_title+"   ·   설치 상태를 확인합니다.")
         self.after(800,self.poll)
+
+    def free_rigger(self):
+        """End what runs in the background with PSD2Live, so that its files can be replaced."""
+        self.stop_previews()
+        live.close(self)
 
     def rigger(self,then,approved=False):
         """True when PSD2Live is ready. Otherwise offer to install it and continue with then."""
@@ -889,6 +897,7 @@ class Creation:
         if self.job or not self.reachable():
             return
         self.rig_folder=rigging.BASE
+        self.free_rigger()
         self.activity.show("PSD2Live 설치","포터블판 다운로드 및 검증")
         self.job=rigging.start(self.rig_folder)
         self.update_tools()
@@ -976,7 +985,7 @@ class Creation:
             reason=next((s.strip()[:160] for s in report.splitlines()
                          if "Exception in thread" in s or "Error:" in s),"rigging.log 확인")
             if install_only:
-                reason="인터넷 연결과 저장 공간을 확인한 뒤 다시 시도하세요."
+                reason=rigging.BUSY if rigging.BUSY in report else "인터넷 연결과 저장 공간을 확인한 뒤 다시 시도하세요."
             if "FittedEyeMotion" in report:
                 reason="눈꺼풀 움직임 계산 오류 · 눈 파츠의 위치와 분리 상태를 확인하세요."
             message="설치에 실패했습니다." if install_only else "리깅에 실패했습니다. PSD와 LMS는 보존했습니다.\n파츠 조정 후 다시 리깅할 수 있어요."

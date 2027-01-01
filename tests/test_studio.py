@@ -159,6 +159,101 @@ class InstallerTests(unittest.TestCase):
             rig.assert_not_called()
             ai.assert_not_called()
 
+    def test_a_download_goes_on_where_it_stopped(self):
+        import engine,hashlib
+        from subprocess import CalledProcessError
+        data=bytes(range(256))*40
+        digest=hashlib.sha256(data).hexdigest()
+        calls=[]
+        def server(steps):
+            steps=iter(steps)
+            def run(*args,**_):
+                part=Path(args[args.index("-o")+1])
+                have=part.stat().st_size if part.is_file() else 0
+                resumed="-C" in args
+                calls.append(have if resumed else None)
+                upto,code,status=next(steps)
+                if upto is not None:
+                    with part.open("ab" if resumed else "wb") as f:
+                        f.write(data[have if resumed else 0:upto])
+                if code:
+                    raise CalledProcessError(code,"curl",output=status)
+            return run
+        with tempfile.TemporaryDirectory() as d,patch.object(engine.time,"sleep"):
+            path=Path(d)/"model.bin"
+            part=Path(d)/"model.bin.part"
+            def get(steps,**more):
+                calls.clear()
+                with patch.object(engine,"run",server(steps)):
+                    engine.get("https://example.invalid/model.bin",path,**more)
+            # A line that keeps breaking still brings the file as long as something arrives.
+            get([(1000,18,b""),(2000,56,b""),(3000,28,b""),(4000,18,b""),(None,0,b"")][:4]+[(len(data),0,b"")],digest=digest,size=len(data))
+            self.assertEqual((calls,path.read_bytes()==data,part.exists()),([0,1000,2000,3000,4000],True,False))
+            path.unlink()
+            # Without a connection it gives up and keeps what is there for the next time.
+            part.write_bytes(data[:500])
+            with self.assertRaises(CalledProcessError):
+                get([(None,6,b"")]*3,digest=digest,size=len(data))
+            self.assertEqual((calls,part.stat().st_size),([500]*3,500))
+            # A server that cannot go on, and a part that does not belong to the file.
+            get([(None,33,b"200"),(len(data),0,b"")],digest=digest)
+            self.assertEqual(calls,[500,0])
+            path.unlink()
+            part.write_bytes(b"x"*500)
+            get([(len(data),0,b""),(len(data),0,b"")],digest=digest,size=len(data))
+            self.assertEqual((calls,path.read_bytes()==data),([500,0],True))
+            path.unlink()
+            # Everything arrived, and only the check was missing.
+            part.write_bytes(data)
+            get([],digest=digest,size=len(data))
+            self.assertEqual((calls,path.read_bytes()==data),([],True))
+            # Without a checksum nobody could tell a wrong mix, so it starts over.
+            path.unlink()
+            part.write_bytes(data[:500])
+            get([(len(data),0,b"")])
+            self.assertEqual((calls,path.read_bytes()==data),([None],True))
+
+    def test_repair_waits_for_psd2live_to_end(self):
+        import os,rigging,subprocess,zipfile
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            root=Path(d)/"portable"
+            java=root/"runtime/bin/java.exe"
+            java.parent.mkdir(parents=True)
+            java.write_bytes((Path(os.environ["SystemRoot"])/"System32/PING.EXE").read_bytes())
+            with zipfile.ZipFile(Path(d)/"normal.zip","w") as z:
+                z.writestr("runtime/bin/java.exe",b"new")
+            with patch.object(rigging,"BASE",Path(d)),patch.object(rigging,"ROOT",root),patch.object(rigging,"JAVA",java), \
+                    patch.object(rigging,"EDITOR",root/"PSD2Live.exe"),patch.object(rigging.engine,"get"),patch.object(rigging,"ready",return_value=True):
+                def busy(seconds):
+                    return subprocess.Popen([java,"-n",str(seconds+1),"127.0.0.1"],stdout=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+                proc=busy(20)
+                try:
+                    with patch("time.sleep"),self.assertRaisesRegex(RuntimeError,"PSD2Live가 실행 중"):
+                        rigging.install()
+                finally:
+                    proc.kill()
+                    proc.wait()
+                proc=busy(1)
+                rigging.install()
+                proc.wait()
+            self.assertEqual(java.read_bytes(),b"new")
+        app=open_studio()
+        try:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d,patch("creation.engine.BASE",Path(d)),patch("creation.subprocess.Popen") as popen, \
+                    patch.object(app,"free_rigger") as free,patch.object(app,"after"):
+                popen.return_value.poll.return_value=None
+                for mode,ended in (("ai",0),("repair",1)):
+                    app.start_install(mode)
+                    self.assertEqual(free.call_count,ended)
+                    app.job,app.installing=None,False
+            drawing=app.drawing=Mock()
+            loaded=app.live=Mock()
+            app.free_rigger()
+            self.assertTrue(drawing.close.called and loaded.close.called)
+            self.assertEqual((app.drawing,app.live),(None,None))
+        finally:
+            app.shutdown()
+
     def test_verified_engine_skips_package_and_weight_downloads(self):
         import engine
         with tempfile.TemporaryDirectory() as d, patch.object(engine,"BASE",Path(d)), \
@@ -451,6 +546,27 @@ class BackgroundTests(unittest.TestCase):
                 self.page().close()
                 ask.assert_called_once()
 
+    def test_a_model_download_can_be_stopped(self):
+        import cutout
+        self.picture()
+        page=self.page()
+        proc=Mock(stop_requested=False,returncode=1,**{"poll.return_value":None})
+        with patch.object(cutout.subprocess,"Popen",return_value=proc),patch.object(cutout,"stop_job") as stop:
+            page.fetch("biref","BiRefNet",self.fail)
+            settle()
+            self.assertEqual((page.activity.stop.isVisibleTo(page.view),page.activity.stop.isEnabled()),(True,True))
+            page.leave()
+            self.assertIn("작업 중단으로",page.note.text())
+            page.activity.stop.click()
+            self.assertIs(stop.call_args.args[1],proc)
+            proc.stop_requested=True
+            proc.poll.return_value=1
+            until(lambda:not page.busy)
+        self.assertIn("이어서 받습니다",page.note.text())
+        self.assertIsNone(page.proc)
+        page.leave()
+        self.assertEqual(self.app.tool_pages,[])
+
     def test_a_downloaded_model_goes_on_with_the_picture(self):
         import cutout
         import panels
@@ -629,11 +745,49 @@ class DriveTests(unittest.TestCase):
             app.shutdown()
 
     def test_size_ignores_vanishing_files(self):
+        import contextlib
         import setup_tools
-        gone=Mock()
-        gone.is_file.return_value=True
-        gone.stat.side_effect=FileNotFoundError
-        self.assertEqual(setup_tools.used(Mock(rglob=lambda _:[gone])),0)
+        gone=Mock(**{"is_dir.return_value":False,"stat.side_effect":FileNotFoundError})
+        with patch.object(setup_tools.os,"scandir",return_value=contextlib.nullcontext([gone])):
+            self.assertEqual(setup_tools.used(Path("x")),0)
+
+    def test_storage_is_shown_and_previews_are_cleared(self):
+        import preferences
+        import setup_tools
+        with tempfile.TemporaryDirectory() as tmp,patch.object(setup_tools,"ROOT",Path(tmp)):
+            root=Path(tmp)
+            def put(name,megabytes):
+                (root/name).parent.mkdir(parents=True,exist_ok=True)
+                with (root/name).open("wb") as f:
+                    f.truncate(megabytes*2**20)
+            for name,size in (("engine/a.bin",100),("results/one/character.lms",50),("results/one/previews/idle/character_0.png",200),
+                              ("results/two/previews/idle/character_0.png",300),("results/two/motion-a/frames/0.png",40),("part-motions/p/0.png",60)):
+                put(name,size)
+            self.assertEqual([round(v*1024) for v in setup_tools.storage()],[100,90,500,60])
+            app=open_studio()
+            try:
+                app.completed=root/"results"/"one"
+                with patch("external.settings",return_value={}):
+                    preferences.open_settings(app)
+                    page=app.preferences
+                    from PySide6 import QtWidgets as Q
+                    tidy=next(b for b in page.findChildren(Q.QPushButton) if b.text()=="미리보기 정리")
+                    def shown():
+                        return next((w.text() for w in page.findChildren(Q.QLabel) if w.text().startswith("도구 ")),"")
+                    until(shown)
+                    self.assertEqual((shown(),tidy.isEnabled()),("도구 0.1 GB   ·   작업 0.1 GB   ·   미리보기 0.5 GB   ·   파츠 모션 0.1 GB",True))
+                    with patch.object(preferences.messagebox,"askyesno",return_value=False):
+                        tidy.click()
+                    self.assertTrue((root/"results/two/previews").is_dir())
+                    with patch.object(preferences.messagebox,"askyesno",return_value=True):
+                        tidy.click()
+                    until(shown)
+                # The open work keeps its previews, and nothing else is touched.
+                self.assertEqual([(root/n).exists() for n in ("results/one/previews/idle/character_0.png","results/two/previews",
+                                  "results/two/motion-a/frames/0.png","results/one/character.lms","part-motions/p/0.png")],[True,False,True,True,True])
+                self.assertIn("미리보기 0.2 GB",shown())
+            finally:
+                app.shutdown()
 
 
 class RecentWorkTests(unittest.TestCase):
@@ -1117,6 +1271,49 @@ class TestStudio(unittest.TestCase):
             red=layer.numpy("color")[5,12-layer.left,0]
             self.assertGreater(red,.5)
 
+    def test_data_folder_name(self):
+        """New computers get Image2Live, earlier installations stay where they are. Both scripts agree with the app."""
+        import os,subprocess,paths
+        batch=(SRC.parent/"install.cmd").read_text("utf8")
+        batch="@echo off\n"+batch[batch.index('set "DATA='):batch.index('set "UV_HASH=')]+"echo %UV%\n"
+        script=(SRC.parent/"tools"/"shortcut.ps1").read_text("utf8")
+        script=script[script.index("$data ="):script.index("$cached =")]+"$cache"
+        for made,name in (((),"Image2Live"),(("LayerMotionStudio",),"LayerMotionStudio"),
+                          (("Image2Live",),"Image2Live"),(("Image2Live","LayerMotionStudio"),"Image2Live")):
+            with tempfile.TemporaryDirectory() as tmp,patch.dict("os.environ",{"LOCALAPPDATA":tmp}):
+                for folder in made:
+                    (Path(tmp)/folder).mkdir()
+                self.assertEqual(paths.home(),Path(tmp)/name)
+                check=Path(tmp)/"check.cmd"
+                check.write_bytes(batch.replace("\n","\r\n").encode())
+                for command,end in ((["cmd","/d","/c",str(check)],"engine/tools/bin/uv.exe"),
+                                    (["powershell","-NoProfile","-NonInteractive","-Command",script],"icons")):
+                    said=subprocess.run(command,capture_output=True,text=True,env=dict(os.environ)).stdout.strip()
+                    self.assertEqual(Path(said),Path(tmp)/name/end)
+
+    def test_the_shortcut_opens_the_version_that_was_added_last(self):
+        import os,shutil,subprocess
+        script=(SRC.parent/"tools"/"shortcut.ps1").read_text("utf8")
+        find='[Environment]::GetFolderPath("DesktopDirectory")'
+        self.assertIn(find,script)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            base=Path(tmp)
+            (base/"desktop").mkdir()
+            script=script.replace(find,"'"+str(base/"desktop")+"'")
+            for name in ("v1","v2"):
+                for folder in ("tools","src",".venv"):
+                    (base/name/folder).mkdir(parents=True)
+                shutil.copyfile(SRC/"image2live.ico",base/name/"src"/"image2live.ico")
+                (base/name/"start.cmd").touch()
+                (base/name/"tools"/"shortcut.ps1").write_text(script,"utf8")
+            steps="\n".join(f"& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File '{base/name/'tools'/'shortcut.ps1'}'\n"
+                            f"(New-Object -ComObject WScript.Shell).CreateShortcut('{base/'desktop'/'Image2Live for Live2D.lnk'}').TargetPath"
+                            for name in ("v1","v2","v1"))
+            said=subprocess.run(["powershell","-NoProfile","-NonInteractive","-Command",steps],capture_output=True,text=True,
+                                env=dict(os.environ,LOCALAPPDATA=str(base/"local"))).stdout.split("\n")
+            # An older copy that is started again does not take it back.
+            self.assertEqual([Path(line.strip()).parent.name for line in said if line.strip()],["v1","v2","v2"])
+
     def test_install_location(self):
         import paths
         with tempfile.TemporaryDirectory() as tmp:
@@ -1431,9 +1628,9 @@ class TestStudio(unittest.TestCase):
         subprocess.run([sys.executable,"-c",code,str(SRC)],check=True)
 
     def test_unhandled_errors_are_shown(self):
-        import panels
+        import panels,paths
         with patch("external.settings",return_value={}),tempfile.TemporaryDirectory() as tmp, \
-                patch.dict("os.environ",{"LOCALAPPDATA":tmp}):
+                patch.object(paths,"APPDATA",Path(tmp)):
             app=open_studio()
             try:
                 with patch.object(panels,"showerror") as shown:
@@ -1441,6 +1638,7 @@ class TestStudio(unittest.TestCase):
                     settle()
                     shown.assert_called_once()
                     self.assertIn("sample",shown.call_args.args[1])
+                self.assertIn("sample",(Path(tmp)/"last-error.log").read_text("utf8"))
             finally:
                 app.shutdown()
 
@@ -1806,6 +2004,46 @@ class PreviewTests(unittest.TestCase):
         for i in range(3):
             Image.new("RGBA",(16,16),"red").save(folder/f"character_{i}.png")
 
+    def test_a_motion_is_found_after_its_work_was_moved(self):
+        import json,motion,motion_lab
+        old,new=self.root/"old"/"work",self.root/"new"/"work"
+        for name in ("motion-a","motion-b"):
+            (old/name).mkdir(parents=True)
+        for file in ("motion-a/motion.psd2live","body.psd2live"):
+            (old/file).write_bytes(b"x")
+        (old/"motion-a/selected.json").write_text(json.dumps(dict(clip="c",name="Audio Lip Sync",project=str(old/"motion-a/motion.psd2live"))),"utf8")
+        (old/"motion-a/sequence.json").write_text(json.dumps(dict(wav="C:"+"/x/인사말.wav",fps=2)),"utf8")
+        new.parent.mkdir()
+        old.rename(new)
+        def found(folder):
+            return motion_lab.project(Mock(clip="custom",custom_folder=new/folder,completed=new))[0]
+        self.assertEqual(found("motion-a"),new/"motion-a/motion.psd2live")
+        # A motion may also play one of another project.
+        for project in ("motion-a/motion.psd2live","body.psd2live"):
+            (new/"motion-b/selected.json").write_text(json.dumps(dict(clip="c",name="n",project=str(old/project))),"utf8")
+            self.assertEqual(found("motion-b"),new/project)
+        # A voice has the name of its file everywhere.
+        self.assertEqual(motion.title(new/"motion-a"),"인사말")
+
+    def test_seams_that_cannot_be_closed_are_left(self):
+        import seams,sys,time
+        app=open_studio()
+        self.addCleanup(app.shutdown)
+        errors=[]
+        with patch.object(seams,"seal",side_effect=MemoryError) as seal,patch.object(sys,"excepthook",lambda *a:errors.append(a[0])):
+            app.reset(self.size,self.parts,"test")
+            until(lambda:seal.called and not app.sealing)
+            for _ in range(3):
+                app.draw()
+                end=time.monotonic()+.25
+                until(lambda:time.monotonic()>end)
+            self.assertEqual((seal.call_count,errors),(1,[]))
+        app.record()
+        app.parts[0].x+=3
+        app.touch()
+        app.draw()
+        until(lambda:app.sealed_copy and app.same(app.sealed_copy[0]))  # An edit tries again.
+
     def test_review_zoom_compare_step_and_saved_timing(self):
         import gallery,paths
         from types import SimpleNamespace
@@ -2106,6 +2344,11 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(drag(carry(text,picture),app.dragEnterEvent))
         self.assertTrue(drag(carry(text,picture)))
         self.assertEqual((app.size,app.origin),((40,30),picture))
+        # What browsers save.
+        for name,kind in (("a.jfif","JPEG"),("a.avif","AVIF"),("a.gif","GIF"),("a.bmp","BMP")):
+            Image.new("RGB",(20,10),"red").save(self.root/name,kind)
+            self.assertTrue(drag(carry(self.root/name)),name)
+            self.assertEqual((app.size,app.origin.name),((20,10),name))
         # An open page is left first.
         app.history()
         app.reset((8,8),[layers.Part("a",Image.new("RGBA",(8,8),"red"))],"a")
@@ -2164,6 +2407,20 @@ class PreviewTests(unittest.TestCase):
             app.open_result()
         self.assertIn("결과 폴더를 열 수 없어요",app.status.full)
         app.completed=None
+        # A program that is gone.
+        app.configs=dict(app.configs,editor=str(self.root/"gone.exe"))
+        with patch("studio.mb.showerror") as error:
+            app.launch()
+        self.assertIn("PSD2Live 실행 파일",error.call_args.args[1])
+        # Damaged pictures raise other errors than files that are missing.
+        for kind in ("PNG","GIF","WEBP","BMP"):
+            path=self.root/("half."+kind.lower())
+            Image.effect_noise((64,64),90).convert("RGB").save(path,kind)
+            path.write_bytes(path.read_bytes()[:60])
+            with self.assertRaises(OSError):
+                layers.picture(path)
+        with patch.object(layers.Image,"open",side_effect=SyntaxError("broken PNG file")),self.assertRaises(OSError):
+            layers.picture(path)
         # A settings file with something else in it.
         config=self.root/"tools.json"
         with patch.object(external,"CONFIG",config):

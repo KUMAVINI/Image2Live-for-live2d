@@ -175,8 +175,8 @@ def create(app,spec,source=None,callback=None,destination=None):
             mb.showerror(title+" 실패",why[:220]+"\n"+str(path),parent=app)
             return
         if app.version==version:
-            selected=json.loads((folder/"selected.json").read_text("utf8"))
-            app.custom_name=selected["name"]
+            import motion
+            app.custom_name=motion.title(folder)
             app.custom_folder=folder
             app.use_clip("custom",frames,spec["fps"])
             app.note("모션 저장 완료   ·   "+str(folder))

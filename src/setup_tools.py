@@ -100,15 +100,44 @@ def ensure_ffmpeg():
 
 
 def used(folder):
-    """GB already stored under folder."""
+    """GB already stored under folder. Links are not followed."""
     total=0
-    for path in folder.rglob("*"):
+    waiting=[folder]
+    while waiting:
         try:
-            if path.is_file():
-                total+=path.stat().st_size
+            with os.scandir(waiting.pop()) as rows:
+                for entry in rows:
+                    if entry.is_dir(follow_symlinks=False):
+                        if not entry.is_junction():
+                            waiting.append(entry.path)
+                    else:
+                        total+=entry.stat(follow_symlinks=False).st_size
         except OSError:
             pass  # A stopped install may still be removing its temporary files.
     return total/2**30
+
+
+def storage():
+    """GB of the tools, the results without their previews, the previews and the part motions."""
+    parts=used(ROOT/"part-motions")
+    previews=sum(used(folder/"previews") for folder in works())
+    results=used(ROOT/"results")
+    return max(0,used(ROOT)-results-parts),max(0,results-previews),previews,parts
+
+
+def works():
+    try:
+        return [d for d in (ROOT/"results").iterdir() if d.is_dir() and not d.is_symlink() and not d.is_junction()]
+    except OSError:
+        return []
+
+
+def clean_previews(keep=None):
+    """Delete the previews of every work but the open one. They are drawn again when a motion is watched."""
+    for folder in works():
+        previews=folder/"previews"
+        if folder!=keep and previews.is_dir() and not previews.is_symlink() and not previews.is_junction():
+            shutil.rmtree(previews,ignore_errors=True)
 
 
 def shortage(mode):

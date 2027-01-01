@@ -71,9 +71,12 @@ class LanguageTests(unittest.TestCase):
     def test_window_changes_language_and_keeps_the_work(self):
         from PySide6 import QtWidgets as Q
         import external
+        import tempfile
+        import themes
+        from pathlib import Path
         from preferences import open_settings
         saved={}
-        with patch.object(external,"configure",saved.update):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(external,"configure",saved.update),patch.object(themes,"FILE",Path(tmp)/"theme.txt"):
             app=open_studio()
             app.record()
             app.part.name="회전"

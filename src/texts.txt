@@ -141,6 +141,7 @@ BiRefNet HR-Matting (444 MB) 및 timm¦BiRefNet HR-Matting (444 MB) and timm¦Bi
 {} 설치 중…¦Installing {}…¦{}をインストール中…
 AI 환경의 Python 실행 경로를 확인하세요.¦Check the path of the AI environment's Python.¦AI環境のPythonの実行パスを確認してください。
 모델 설치 실패 · 인터넷 연결과 저장 공간을 확인하고 다시 선택하세요.¦Could not install the model · Check your connection and free space, then choose it again.¦モデルのインストールに失敗 · 接続と空き容量を確認して、もう一度選んでください。
+설치를 중단했어요. 모델을 다시 선택하면 이어서 받습니다.¦Stopped. Choose the model again and the download goes on from there.¦インストールを中断しました。モデルをもう一度選ぶと、続きからダウンロードします。
 Anime · 애니 캐릭터 전용¦Anime · for anime characters¦Anime · アニメキャラクター専用
 BiRefNet · 고정밀 경계¦BiRefNet · precise borders¦BiRefNet · 高精度の境界
 기본 · OpenCV¦Basic · OpenCV¦基本 · OpenCV
@@ -149,7 +150,7 @@ BiRefNet · 고정밀 경계¦BiRefNet · precise borders¦BiRefNet · 高精度
 기본 방식으로 계속¦Continue with Basic¦基本方式で続ける
 이번 창에서만 선택한 모델을 사용합니다.¦The chosen model is used in this window only.¦選んだモデルはこの画面でのみ使います。
 환경 설정 → AI 설치에서 엔진을 설치한 후 이용하세요.¦Install the engine in Settings → AI Setup first.¦環境設定 → AIインストールでエンジンを入れてからご利用ください。
-작업이 끝나면 닫을 수 있어요. 자동 분리 중에는 작업 중단을 누르세요.¦You can close this when the work finishes. Press Stop to cancel automatic separation.¦作業が終わると閉じられます。自動分離中は「作業を中断」を押してください。
+작업이 끝나면 닫을 수 있어요.¦You can close this when the work finishes.¦作業が終わると閉じられます。
 빠진 머리카락이나 옷을 칠해 복원하세요.¦Paint missing hair or clothes to restore them.¦欠けた髪や服を塗って復元してください。
 지우려는 곳만 칠하세요. 실수한 부분은 복원 브러시로 되돌릴 수 있어요.¦Paint only what you want to erase. The restore brush brings back mistakes.¦消したい部分だけを塗ってください。間違えた部分は復元ブラシで戻せます。
 지울 영역을 둘러 그린 뒤 놓으세요. 시작점과 끝점을 연결해 안쪽만 지웁니다.¦Draw around the area to erase and release. The ends are joined and only the inside is erased.¦消す領域を囲んで離してください。始点と終点をつなぎ、内側だけを消します。
@@ -660,6 +661,16 @@ GIF와 원본 이미지에는 적용되지 않습니다.¦Not applied to GIFs or
 AI 엔진¦AI engine¦AIエンジン
 설치 상태와 필요한 파일을 확인합니다.¦Check the install and required files.¦インストール状態と必要なファイルを確認します。
 설치 관리  ›¦Manage  ›¦インストール管理  ›
+저장 공간¦Storage¦ストレージ
+저장 공간을 확인하는 중…¦Checking the storage…¦ストレージを確認中…
+도구 {#} GB¦Tools {} GB¦ツール {} GB
+작업 {#} GB¦Works {} GB¦作品 {} GB
+미리보기 {#} GB¦Previews {} GB¦プレビュー {} GB
+파츠 모션 {#} GB¦Part motions {} GB¦パーツモーション {} GB
+미리보기 정리¦Clear Previews¦プレビューを整理
+지금 열린 작업을 뺀 모든 작업의 미리보기 그림을 지울까요?¦Delete the preview pictures of every work except the open one?¦開いている作品以外の、すべてのプレビュー画像を削除しますか？
+모델과 직접 만든 모션은 그대로 있습니다. 지운 미리보기는 모션을 다시 볼 때 새로 만듭니다.¦Models and your own motions stay. Deleted previews are drawn again when you watch a motion.¦モデルと自作のモーションはそのまま残ります。削除したプレビューは、モーションを見るときに作り直します。
+미리보기를 지우는 중…¦Deleting previews…¦プレビューを削除中…
 AI 엔진 · 모델 · PSD2Live · FFmpeg · 결과를 둘 폴더¦Folder for the AI engine · models · PSD2Live · FFmpeg · results¦AIエンジン · モデル · PSD2Live · FFmpeg · 結果を置くフォルダー
 설치 위치¦Install location¦インストール先
 남은 공간 {#} GB · 처음 설치 시 25 GB 이상 권장¦Free space {} GB · 25 GB or more recommended for the first install¦空き容量 {} GB · 初回は25 GB以上を推奨
@@ -771,13 +782,14 @@ FFmpeg 다운로드 및 무결성 확인¦Downloading and checking FFmpeg¦FFmpe
 FFmpeg 실행 또는 파일 검증 실패¦FFmpeg failed to run or did not pass the check¦FFmpegの実行またはファイル検証に失敗
 설치 상태 확인¦Checking the install¦インストール状態を確認
 NVIDIA GPU와 드라이버 확인¦Checking the NVIDIA GPU and driver¦NVIDIA GPUとドライバーを確認
+PSD2Live가 실행 중이라 파일을 바꿀 수 없어요. PSD2Live와 다른 Image2Live 창을 닫고 다시 시도하세요.¦PSD2Live is running, so its files cannot be replaced. Close PSD2Live and other Image2Live windows, then try again.¦PSD2Liveが実行中のため、ファイルを置き換えられません。PSD2Liveと他のImage2Liveのウィンドウを閉じて、もう一度お試しください。
 PSD2Live 설치 및 파일 확인¦Installing PSD2Live and checking its files¦PSD2Liveのインストールとファイル確認
 설치 완료¦Installed¦インストール完了
 설치 준비¦Preparing to install¦インストールの準備
 네트워크, 디스크 공간 및 설치 로그를 확인하세요.¦Check your network, disk space and the install log.¦ネットワーク、ディスク容量、インストールログを確認してください。
 오류 기록: {}¦Error log: {}¦エラー記録: {}
 오류 기록을 저장할 수 없습니다.¦The error log could not be saved.¦エラー記録を保存できません。
-Layer Motion Studio 실행 오류¦Layer Motion Studio error¦Layer Motion Studio 実行エラー
+Image2Live 실행 오류¦Image2Live error¦Image2Live 実行エラー
 쿠마   /   기본 일러스트¦Kuma   /   built-in illustration¦クマ   /   標準イラスト
 기본 일러스트¦built-in illustration¦標準イラスト
 파일을 열고 자동 제작 또는 직접 배경 제거를 선택하세요. PSD는 현재 파츠로 리깅할 수 있어요.¦Open a file and create automatically or remove the background yourself. A PSD can be rigged with its current parts.¦ファイルを開いて、自動制作か背景の手動除去を選んでください。PSDは現在のパーツでリギングできます。

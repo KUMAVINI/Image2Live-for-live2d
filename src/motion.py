@@ -94,10 +94,14 @@ def signature(size,parts):
 
 def title(folder):
     """The name of a motion that was made for a model."""
-    try:
-        return str(json.loads((folder/"selected.json").read_text("utf8"))["name"])
-    except (OSError,ValueError,KeyError,TypeError):
-        return ""
+    def read(file,key):
+        try:
+            return str(json.loads((folder/file).read_text("utf8"))[key])
+        except (OSError,ValueError,KeyError,TypeError):
+            return ""
+    name=read("selected.json","name")
+    # PSD2Live gives every motion from a voice the same name.
+    return name if name not in ("","Audio Lip Sync") else Path(read("sequence.json","wav")).stem or name
 
 
 def own(folder):
@@ -112,10 +116,8 @@ def own(folder):
             if (place/"unfinished").exists() or not frames or frames<.9*spec.get("frame_count",0):
                 continue
             name,sound=title(place),spec.get("wav")
-            if not name and not sound:
+            if not name:
                 continue
-            if sound and name in ("","Audio Lip Sync"):
-                name=Path(sound).stem
             result.append(dict(folder=place,name=name,seconds=float(spec.get("seconds") or max(1,frames-1)/spec["fps"]),
                                voice=bool(sound),loop=spec.get("loop",False),
                                editable=any((place/n).is_file() for n in ("keys.json","take.json")),made=meta.stat().st_mtime))

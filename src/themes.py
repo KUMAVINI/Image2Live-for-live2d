@@ -1,11 +1,9 @@
 # SPDX-FileCopyrightText: 2026 KUMAVINI
 # SPDX-License-Identifier: GPL-3.0-only
 """Colour palettes. Kept free of Qt so worker processes can import it."""
-import os
-from pathlib import Path
+from paths import APPDATA
 
-
-FILE = Path(os.getenv("LOCALAPPDATA") or Path.home())/"LayerMotionStudio"/"theme.txt"
+FILE = APPDATA/"theme.txt"
 KEYS = "BG PANEL SOFT FG DIM ACC MINT HOVER SELECT STAGE DOT HALO".split()
 PALETTES = {
     "모노크롬 누아르": "0b0b0c 131314 222225 f5f5f6 a6a6ad ffffff d4d4d8 343438 2c2c30 101011 303034 1c1c1f",

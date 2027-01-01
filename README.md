@@ -98,7 +98,7 @@ This is a **separate editing example** using the same Kuma picture. It is not ne
 
 ## Getting started
 
-1. On Windows 10/11 x64, download the [latest source ZIP](https://github.com/KUMAVINI/Image2Live-for-live2d/archive/refs/heads/main.zip) and **extract everything** into a writable folder. The first install needs an internet connection plus PowerShell and curl.exe, which come with Windows.
+1. On Windows 10/11 x64, download the ZIP of the [latest release](https://github.com/KUMAVINI/Image2Live-for-live2d/releases/latest) and **extract everything** into a writable folder. The first install needs an internet connection plus PowerShell and curl.exe, which come with Windows.
 2. Run **start.cmd**. If a compatible Python 3.14 is not available, uv downloads a private copy for your user account. GUI packages go into the project's .venv, and your system Python and PATH are not changed. A desktop shortcut is created.
 3. The **AI Setup** page opens first. Read the model terms, then press **Install AI + Basic Tools**. You can return to this page through **Settings** → **AI Setup**.
 
@@ -109,13 +109,14 @@ This is a **separate editing example** using the same Kuma picture. It is not ne
    | ![Progress page during the PyTorch step](docs/install-progress.png) | ![Page with every item marked as installed](docs/install-after.png) |
 
    - If your system drive is short on space, choose another drive before installing with **Install location** → **Change Folder** at the top. The AI engine, models, PSD2Live, FFmpeg, SAM, Big-LaMa and your results are stored in that folder. The app restarts, and then you can start the install. The path may contain only English (ASCII) characters.
-   - You can also switch locations later with **Change Folder**. The existing install and work files stay in the old folder. Install again any tools missing from the new location. Choosing the old folder again brings back the earlier install. Theme, path settings and the GUI's Python stay in `%LOCALAPPDATA%\LayerMotionStudio`.
+   - You can also switch locations later with **Change Folder**. The existing install and work files stay in the old folder. Install again any tools missing from the new location. Choosing the old folder again brings back the earlier install. Theme, path settings and the GUI's Python stay in `%LOCALAPPDATA%\Image2Live`. A PC that was set up with version 2.5 or earlier keeps using the folder under its old name, `LayerMotionStudio`.
    - **Install Separation AI Only** skips PSD2Live and FFmpeg. Open one picture and press **Separate Only**. The background is removed, the picture is split into parts, and it stops at part editing without automatic rigging. Save the layers with **Export** → **PSD**, or continue later with **Create Model**.
    - During background processing, AI separation, rigging or motion generation, **Stop** stops the work before the next step. Finished files are kept, and temporary files from the interrupted step may remain.
    - With an NVIDIA GPU, the installer first checks the CUDA driver and then tests a PyTorch calculation. It never changes the driver. Update it through the NVIDIA link in the settings if needed. At least 25 GB of free space is recommended on the install drive for the first setup. The install stops before downloading if the drive clearly cannot hold it. If Windows lacks the Visual C++ runtime, the copy that came with the app is used. A GPU with 8 GB of memory or more is recommended. Tested on an RTX 5070 12 GB.
    - **Install Basic Tools Only** prepares PSD2Live and FFmpeg. Even without an NVIDIA GPU, you can open a layered PSD, rig it and export it.
    - The Anime model that removes backgrounds (204 MB) and SAM 2.1 Tiny (156 MB), which tells people and parts apart, are installed together with the AI. BiRefNet and Big-LaMa are installed separately the first time you use those features.
-4. If the install is interrupted, choose **Try Again**. Valid files are reused. If the problem continues, **Repair Install** reinstalls the AI packages and rigging tool and checks the model files. If the GUI does not open, run **install.cmd** and read the error message.
+4. If the install is interrupted, choose **Try Again**. Valid files are reused, and large files go on from where the download stopped. If the problem continues, **Repair Install** reinstalls the AI packages and rigging tool and checks the model files. If the GUI does not open, run **install.cmd** and read the error message.
+5. To move to a new version, extract the new ZIP into a **new folder** and run its **start.cmd**. The desktop shortcut then opens the new version. The installed AI and your works carry over. You can delete the folder of the old version unless you saved files of your own in it.
 
 ## Settings
 
@@ -129,7 +130,7 @@ For a bright interface, choose **Monochrome Paper** and press **Save**.
 
 | Page | What you can do |
 |---|---|
-| **General** | Choose a theme card: Monochrome Noir, Monochrome Paper, Deep Emerald, Midnight Ocean, Obsidian Amber or Nebula Aurora. Choose the interface language and the preview backdrop, and open the result folder |
+| **General** | Choose a theme card: Monochrome Noir, Monochrome Paper, Deep Emerald, Midnight Ocean, Obsidian Amber or Nebula Aurora. Choose the interface language and the preview backdrop, open the result folder, check the storage and clear previews |
 | **AI Setup** | Check the GPU, driver and free space, install everything, install only the basic tools, repair the install |
 | **External Tools** | Use existing install paths, and choose NF4 or BF16 for models you installed yourself |
 | **License** | Read the copyright, full GPL text and terms of the external tools and default models |
@@ -231,7 +232,6 @@ Find the generated project with **Result Folder**. **Export** → **Convert Mode
 
 If the hood and collar were separated together in earlier work, use **Recent Work** → **Correct Again** to process the original separated PSD again, then press **Create Model**. This is shown only when the AI original and its metadata remain. Manual edits are not carried over to the new version, and the old folder is kept.
 
-
 Whichever button you start with, a background that is still there is removed first. Open **Background / Hat** to check the result. Press **Anime**, **BiRefNet** or **Basic** to redo it that way from the same original and compare. Press **Reset** to clear brush marks and return to the original.
 
 - **Anime** · for anime characters, 1024 input, about 204 MB
@@ -256,7 +256,7 @@ Models marked with ↓ can be installed from their button after the default AI e
 - **Hat H** · Paint only the visible surface of a hat brim or hairpin. The marked area is added on top as a separate part. **Keep hat and hair accessory colors** applies the original colors to the hat area the engine found. In this case the work stops before automatic rigging. Adjust the visibility and order of overlapping parts, then press **Create Model**.
 - **Apply Background to Current Parts** · Replaces or removes the background image in a separated project. No new rigging is needed. Save the LMS with Ctrl+S afterwards.
 
-The fixed background is included in the preview, GIF, PNG and exported PSD. It is stored separately in the LMS and is not included in the Cubism model. The [separation page](src/cutout.py) and [local background processing](src/matte.py) use OpenCV and NumPy from the installed image engine. No additional model is required to separate a background.
+The fixed background is included in the preview, GIF, PNG and exported PSD. It is stored separately in the LMS and is not included in the Cubism model. The [separation page](src/cutout.py) and [local background processing](src/matte.py) use OpenCV and NumPy from the installed image engine. **Basic** needs no additional model. **Anime** and **BiRefNet** download theirs once.
 
 ### Pictures with other people
 
@@ -338,9 +338,9 @@ The manual tools in the [part editor](src/part_editor.py) work without a model. 
 
 - If PSD2Live stops with a FittedEyeMotion range error while calculating the eyelids, eye parts with a gap between them are split and rigging is tried once more. If it succeeds, the rigging PSD is saved separately in rig-source in the result folder, and your editable PSD and LMS are kept.
 
-- Results are saved in separate folders under results in the install location. The default location is %LOCALAPPDATA%\LayerMotionStudio. Open the result folder from **Settings** → **General**. The input PNG, intermediate results, logs, input.psd and character.lms stay on your PC. If you open another file or edit while work is running, results are not applied automatically, to protect your work. In that case, open input.psd and press **Create Model**.
+- Results are saved in separate folders under results in the install location. The default location is %LOCALAPPDATA%\Image2Live (LayerMotionStudio if it was installed with version 2.5 or earlier). Open the result folder from **Settings** → **General**. The input PNG, intermediate results, logs, input.psd and character.lms stay on your PC. If you open another file or edit while work is running, results are not applied automatically, to protect your work. In that case, open input.psd and press **Create Model**.
 - The engine is in the engine folder of the install location. If something goes wrong, check install.log or run.log in the result folder, then use **Repair Install**. Check logs for personal paths before sharing them.
-- Ctrl+O opens PSD, PNG, JPG, WEBP and LMS files. Adding a part keeps the current canvas size.
+- Ctrl+O opens PSD, PNG, JPG, WEBP, AVIF, GIF, BMP and LMS files. A GIF opens with its first frame. Adding a part keeps the current canvas size.
 
 ## PSD2Live automatic rigging
 
@@ -435,7 +435,6 @@ Run these in PowerShell from the project root. The tests simulate calls to exter
 .venv\Scripts\python.exe -X utf8 tools\package.py
 ~~~
 
-The [distribution script](tools/package.py) collects only the listed files into `dist/LayerMotionStudio-source.zip`. Include LICENSE and the NOTICE files when distributing.
-
+The [distribution script](tools/package.py) collects only the listed files into `dist/Image2Live-source.zip`. Include LICENSE and the NOTICE files when distributing.
 
 The source ZIP contains the install and integration code and documentation. Except for the public Kuma example, it does not contain personal pictures or results, external programs, AI models or personal settings. If you distribute an installed engine or model separately, check the license and notices of each original.

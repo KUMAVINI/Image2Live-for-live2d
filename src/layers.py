@@ -51,6 +51,11 @@ def picture(path):
             return im.convert("RGBA")
     except Image.DecompressionBombError as exc:
         raise OSError("그림이 너무 커서 열 수 없어요. 약 1억 7,800만 픽셀(예: 13,300 × 13,300)까지 열 수 있어요.") from exc
+    except (OSError, MemoryError):
+        raise
+    except Exception as exc:
+        # Damaged pictures raise all kinds of errors.
+        raise OSError("파일이 손상됐거나 읽을 수 없는 형식입니다.") from exc
 
 
 def demo():

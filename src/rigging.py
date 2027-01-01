@@ -25,12 +25,28 @@ def ready():
     return JAVA.is_file() and EDITOR.is_file() and any((ROOT/"app").glob(f"psd2live-{VERSION}-*.jar"))
 
 
+BUSY="PSD2Live가 실행 중이라 파일을 바꿀 수 없어요. PSD2Live와 다른 Image2Live 창을 닫고 다시 시도하세요."
+
+
 def install():
+    import time
     BASE.mkdir(parents=True,exist_ok=True)
     archive=BASE/"normal.zip"
     engine.get(URL,archive,SHA)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(ROOT)
+    # Windows does not replace a running program. Previews that were just stopped need a moment to end.
+    for trial in range(40):
+        try:
+            for path in (JAVA,EDITOR):
+                if path.is_file():
+                    path.open("r+b").close()
+            break
+        except PermissionError:
+            time.sleep(.25)
+    try:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(ROOT)
+    except PermissionError as exc:
+        raise RuntimeError(BUSY) from exc
     if not ready():
         raise RuntimeError("PSD2Live installation incomplete")
 

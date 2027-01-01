@@ -159,12 +159,41 @@ def open_settings(app, initial="일반"):
         os.startfile(path)
     setting(general,"제작 결과","자동 저장된 모델과 파츠를 확인합니다.",button("폴더 열기  ↗",open_folder))
     setting(general,"AI 엔진","설치 상태와 필요한 파일을 확인합니다.",button("설치 관리  ›",lambda:go("AI 설치")))
-    columns["일반"].addStretch(1)
 
     import background_ai
     import setup_tools
     import paths
     from concurrent.futures import ThreadPoolExecutor
+    usage=label("저장 공간을 확인하는 중…","dim",wrap=True)
+    def measure():
+        """A folder with many files takes a moment, so the window does not wait for it."""
+        pool=ThreadPoolExecutor(max_workers=1)
+        task=pool.submit(setup_tools.storage)
+        pool.shutdown(wait=False)
+        def show():
+            if not task.done():
+                win.after(100,show)
+                return
+            tools,results,previews,parts=task.result()
+            usage.setText(f"도구 {tools:.1f} GB   ·   작업 {results:.1f} GB   ·   미리보기 {previews:.1f} GB   ·   파츠 모션 {parts:.1f} GB")
+            tidy.setEnabled(previews>=.05 and not app.job)
+        show()
+    def clean():
+        if app.job or app.saving or not messagebox.askyesno("미리보기 정리",
+                "지금 열린 작업을 뺀 모든 작업의 미리보기 그림을 지울까요?\n\n모델과 직접 만든 모션은 그대로 있습니다. 지운 미리보기는 모션을 다시 볼 때 새로 만듭니다.",parent=win):
+            return
+        tidy.setEnabled(False)
+        usage.setText("미리보기를 지우는 중…")
+        app.aside("미리보기 정리","미리보기를 지우는 중…",lambda:setup_tools.clean_previews(app.completed))
+        if not win.closed:
+            measure()
+    tidy=button("미리보기 정리",clean)
+    tidy.setEnabled(False)
+    words=box(spacing=1)
+    stack(words.column,label("저장 공간"),usage)
+    row(general,(words,1),tidy,spacing=14)
+    measure()
+    columns["일반"].addStretch(1)
     install=columns["AI 설치"]
     status=card("AI 설치")
     def relocate():

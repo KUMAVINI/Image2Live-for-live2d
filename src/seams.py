@@ -446,7 +446,7 @@ def background(app):
         app.draw()
         app.note("배경을 바꿨어요. Ctrl+S로 LMS 프로젝트에 저장하세요." if image is not None else "배경을 제거했어요.")
     def choose():
-        path=open_file(win,"모션에 사용할 배경",app.folder,[("배경 이미지",IMAGES+" *.bmp")])
+        path=open_file(win,"모션에 사용할 배경",app.folder,[("배경 이미지",IMAGES)])
         if not path:
             return
         try:

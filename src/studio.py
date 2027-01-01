@@ -14,17 +14,18 @@ if __name__ == "__main__":
             from language import tr
         except Exception:
             tr = str
-        log = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "LayerMotionStudio" / "startup.log"
         try:
+            from paths import APPDATA
+            log = APPDATA/"startup.log"
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text("".join(traceback.format_exception(kind, error, tb)), encoding="utf8")
             detail = f"오류 기록: {log}"
-        except OSError:
+        except (ImportError, OSError):
             detail = "오류 기록을 저장할 수 없습니다."
         if sys.stderr is not None:
             traceback.print_exception(kind, error, tb)
         if os.name == "nt":
-            ctypes.windll.user32.MessageBoxW(0, tr(f"{error}\n\n{detail}"), tr("Layer Motion Studio 실행 오류"), 16)
+            ctypes.windll.user32.MessageBoxW(0, tr(f"{error}\n\n{detail}"), tr("Image2Live 실행 오류"), 16)
 
     sys.excepthook = startup_error
 
@@ -50,7 +51,7 @@ from playback import Playback, write_clip
 from workspace import after, application, button, label, layout, pixmap, prompt, speak, stack
 from language import Raw, tr
 
-VERSION="2.5"
+VERSION="2.6"
 
 
 class Studio(Playback,Creation,Q.QMainWindow):
@@ -178,10 +179,11 @@ class Studio(Playback,Creation,Q.QMainWindow):
             self.rigged_copy=version,parts
         return [copy(p) for p in self.rigged_copy[1]]
 
+    unsealed=None  # The parts whose seams could not be closed, for example because memory ran out.
     def seal_soon(self):
         """Close the seams of the picture on screen without delaying the edit."""
         if (len(self.parts)<2 or self.sealing or self.seam_base and self.seam_base[0]==self.version
-                or self.sealed_copy and self.same(self.sealed_copy[0])):
+                or self.sealed_copy and self.same(self.sealed_copy[0]) or self.same(self.unsealed)):
             return
         if self.seal_timer:
             self.seal_timer.stop()
@@ -202,7 +204,10 @@ class Studio(Playback,Creation,Q.QMainWindow):
                 self.after(40,check)
                 return
             task,self.sealing=self.sealing,None
-            if self.same(key):
+            if task.exception():
+                print("Seams:",repr(task.exception()),flush=True)
+                self.unsealed=key  # The picture stays as it is instead of failing at every redraw.
+            elif self.same(key):
                 self.sealed_copy=key,task.result()
                 self.composite=None
             if not self.frames:
@@ -514,8 +519,9 @@ class Studio(Playback,Creation,Q.QMainWindow):
         self.status.setText(text)
 
     def report_error(self, typ, exc, tb):
+        import paths
         import traceback
-        log=Path(os.environ.get("LOCALAPPDATA") or Path.home())/"LayerMotionStudio"/"last-error.log"
+        log=paths.APPDATA/"last-error.log"
         try:
             log.parent.mkdir(parents=True,exist_ok=True)
             log.write_text("".join(traceback.format_exception(typ,exc,tb)),encoding="utf8")
@@ -830,16 +836,17 @@ class Studio(Playback,Creation,Q.QMainWindow):
         if not self.configs.get("editor") and not self.rigger(self.launch):
             return
         exe=self.configs.get("editor") or rigging.EDITOR
+        model=None
         if self.completed:
             if self.clip=="custom":
                 from motion_lab import project
                 model=project(self)[0]
             else:
                 model=self.completed/"Cubism/character.cmo3"
-            if model.is_file():
-                external.launch_editor(exe,model)
-                return
-        external.launch_editor(exe)
+        try:
+            external.launch_editor(exe,model if model and model.is_file() else None)
+        except (ValueError,OSError) as exc:  # The chosen program was moved or removed.
+            mb.showerror("PSD2Live 편집기",str(exc),parent=self)
 
     def set_opacity(self,percent):
         value=round(percent*255/100)

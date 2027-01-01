@@ -56,14 +56,22 @@ def alone():
 
 
 def get(url,dest,digest=None,size=None):
+    """Download a file and check it. One with a checksum goes on where an earlier download stopped."""
     dest.parent.mkdir(parents=True,exist_ok=True)
     tmp=dest.with_suffix(dest.suffix+".part")
-    for trial in range(3):
+    def there():
+        return tmp.stat().st_size if tmp.is_file() else 0
+    failures=0
+    while True:
+        before=there() if digest else 0
         try:
-            if not dest.exists() or trial or (size and dest.stat().st_size!=size):
-                run(Path(os.environ["SystemRoot"])/"System32/curl.exe","-q","-fsSL","--proto","=https","--retry","3","--connect-timeout","25",
-                    "--speed-time","90","--speed-limit","512",url,"-o",tmp)
+            if not dest.exists() or failures or (size and dest.stat().st_size!=size):
                 path=tmp
+                if not (size and before==size):
+                    # curl's own retry would throw away what has arrived.
+                    way=("-C","-") if digest else ("--retry","3")
+                    run(Path(os.environ["SystemRoot"])/"System32/curl.exe","-q","-fsSL","--proto","=https",*way,"--connect-timeout","25",
+                        "--speed-time","90","--speed-limit","512",url,"-o",tmp,"-w","%{http_code}",stdout=subprocess.PIPE)
             else:
                 path=dest
             if size and path.stat().st_size!=size:
@@ -75,10 +83,18 @@ def get(url,dest,digest=None,size=None):
             if path==tmp:
                 tmp.replace(dest)
             return
-        except (OSError,ValueError,subprocess.CalledProcessError):
-            if trial==2:
+        except (OSError,ValueError,subprocess.CalledProcessError) as exc:
+            failures+=1
+            if isinstance(exc,subprocess.CalledProcessError):
+                if exc.returncode==33 or (exc.output or b"").strip()==b"416":
+                    tmp.unlink(missing_ok=True)  # The server cannot go on from here.
+                elif before<there() and digest:
+                    failures=1  # A bad connection that still brings something.
+            elif isinstance(exc,ValueError):
+                tmp.unlink(missing_ok=True)
+            if failures==3:
                 raise
-            time.sleep(2)
+            time.sleep(2*failures)
 
 
 def models():

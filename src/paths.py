@@ -9,7 +9,16 @@ import os
 from pathlib import Path
 import uuid
 
-APPDATA = Path(os.environ.get("LOCALAPPDATA") or Path.home())/"LayerMotionStudio"
+
+def home():
+    """Image2Live in %LOCALAPPDATA%. An installation that began as LayerMotionStudio stays there,
+    because its tools contain that path. install.cmd and shortcut.ps1 follow the same rule."""
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    new, old = base/"Image2Live", base/"LayerMotionStudio"
+    return old if old.is_dir() and not new.is_dir() else new
+
+
+APPDATA = home()
 POINTER = APPDATA/"location.json"
 # Present after any tool was installed under a root.
 MARKERS = ("engine/env", "psd2live-3.15.0/portable", "ffmpeg-9.0.2/ffmpeg.exe",

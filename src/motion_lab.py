@@ -36,7 +36,10 @@ def project(app):
         path=app.custom_folder/"selected.json"
         if path.is_file():
             data=json.loads(path.read_text("utf8"))
-            return Path(data["project"]),data["clip"]
+            file=Path(data["project"])
+            # The path was written in full. After the work was moved, the project is still at the same place inside it.
+            near=(file,app.custom_folder/file.name,app.completed/file.parent.name/file.name,app.completed/file.name)
+            return next((p for p in near if p.is_file()),file),data["clip"]
         return app.custom_folder/"motion.psd2live","Audio Lip Sync"
     return limbs.project_for(app.completed),app.clip if app.clip and app.clip!="parts" else "idle"
 
@@ -101,7 +104,7 @@ def tools(app,source,data):
             if not dest:
                 return
             def copied(folder):
-                shutil.copyfile(folder/"template.json",dest)
+                shutil.copyfile(folder/"template.json",dest)  # director.create shows an OSError.
                 app.note("템플릿 저장 완료   ·   "+dest)
             win.dismiss()
             director.create(app,spec,source,copied)

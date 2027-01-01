@@ -250,14 +250,19 @@ class Review:
             self.say("AI 환경의 Python 실행 경로를 확인하세요.")
             return
         self.lock(True)
+        self.proc=proc
         self.activity.show("SAM 2.1 Tiny 설치" if sam else "배경 제거 모델 설치",name)
         def wait():
             if proc.poll() is None:
                 self.win.after(250,wait)
                 return
+            self.proc=None
             self.lock(False)
             self.refresh_scene()
             self.activity.hide()
+            if getattr(proc,"stop_requested",False):
+                self.say("설치를 중단했어요. 모델을 다시 선택하면 이어서 받습니다.")
+                return
             if proc.returncode or not ready():
                 self.say("모델 설치 실패 · 인터넷 연결과 저장 공간을 확인하고 다시 선택하세요.")
                 return
@@ -438,7 +443,7 @@ class Review:
 
     def leave(self):
         if self.busy:
-            self.say("작업이 끝나면 닫을 수 있어요. 자동 분리 중에는 작업 중단을 누르세요.")
+            self.say("작업이 끝나면 닫을 수 있어요." if self.proc is None else "진행 중인 작업은 작업 중단으로 멈출 수 있습니다.")
         elif not (self.edited and self.history) or messagebox.confirm_leave(self.win):
             self.close()
 

@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Optional, explicitly chosen local executables. No plugin imports."""
 import json
-import os
 from pathlib import Path
 import subprocess
 
-CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "LayerMotionStudio" / "tools.json"
+from paths import APPDATA
+
+CONFIG = APPDATA/"tools.json"
 
 
 def settings():

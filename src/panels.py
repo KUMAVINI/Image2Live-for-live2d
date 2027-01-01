@@ -314,7 +314,7 @@ def showinfo(title,message,parent=None):
 showwarning=showerror=showinfo
 
 
-IMAGES="*.png *.jpg *.jpeg *.webp"
+IMAGES="*.png *.jpg *.jpeg *.jfif *.webp *.avif *.gif *.bmp"
 
 
 def open_file(parent,title,folder="",kinds=(("이미지",IMAGES),)):

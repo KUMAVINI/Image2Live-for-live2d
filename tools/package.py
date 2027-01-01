@@ -30,13 +30,13 @@ def build():
     dist.mkdir(exist_ok=True)
     if dist.resolve() != dist:
         raise ValueError("Invalid distribution directory")
-    target = dist / "LayerMotionStudio-source.zip"
+    target = dist / "Image2Live-source.zip"
     from tempfile import NamedTemporaryFile
     with NamedTemporaryFile(dir=dist,delete=False) as f:
         staged = Path(f.name)
     with ZipFile(staged,"w", ZIP_DEFLATED) as archive:
         for name, raw in entries.items():
-            archive.writestr("LayerMotionStudio/"+name, raw)
+            archive.writestr("Image2Live/"+name, raw)
     with ZipFile(staged) as archive:
         if archive.testzip() or len(archive.namelist()) != len(FILES):
             raise ValueError("Invalid source archive")
